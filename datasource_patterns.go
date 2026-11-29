@@ -98,6 +98,21 @@ func splitSourceLogicalLines(text string, budget *parseBudget) []string {
 			i = token.end
 			continue
 		}
+		if strings.HasPrefix(text[i:], "//") {
+			relativeEnd := strings.IndexAny(text[i:], "\r\n")
+			if relativeEnd < 0 {
+				chargeCommentTrivia(budget, len(text)-i)
+				break
+			}
+			end := i + relativeEnd
+			chargeCommentTrivia(budget, end-i)
+			i = end
+			continue
+		}
+		if strings.HasPrefix(text[i:], "/*") {
+			i = skipBlockComment(text, i, budget)
+			continue
+		}
 		switch text[i] {
 		case '(', '[', '{':
 			depth++
@@ -119,6 +134,14 @@ func splitSourceLogicalLines(text string, budget *parseBudget) []string {
 }
 
 func (s *sourcePatternScan) parts(text string, parts []string, offset int, visit func(string, int)) {
+	// The split helpers return the original full text as their sole part when
+	// there is no top-level separator. There is no span search to perform in
+	// that case, and charging len(text) again made large comment trivia exhaust
+	// the shared budget despite already being bounded by the source scan.
+	if len(parts) == 1 {
+		visit(parts[0], offset)
+		return
+	}
 	s.budget.reserveWork(len(text) + len(parts))
 	cursor := 0
 	for _, part := range parts {

@@ -95,33 +95,102 @@ func lexicalLetAssignment(text string, budget *parseBudget) (string, string, boo
 // one-line comment after a let assignment. Strings are skipped lexically so
 // comment markers inside authored string tokens remain part of the value.
 func trimLetExpressionLineComments(text string, budget *parseBudget) string {
+	budget.check()
 	// The common path has no comment delimiter and needs no lexical work. This
 	// keeps large authored value lists within the same budget as before this
 	// preservation scan was introduced.
 	if !strings.Contains(text, "//") {
 		return text
 	}
+	depth := 0
+	terminated := false
 	for i := 0; i < len(text); {
 		if token, ok := compoundStringAt(text, i, budget); ok {
 			i = token.end
 			continue
 		}
+		if strings.HasPrefix(text[i:], "/*") {
+			end := skipBlockComment(text, i, budget)
+			i = end
+			continue
+		}
 		if strings.HasPrefix(text[i:], "//") {
-			end := i + 2
-			for end < len(text) && text[end] != '\r' && text[end] != '\n' {
-				budget.step()
-				end++
-			}
-			if end == len(text) {
+			budget.check()
+			if depth == 0 && terminated {
 				return text[:i]
 			}
+			relativeEnd := strings.IndexAny(text[i:], "\r\n")
+			if relativeEnd < 0 {
+				if depth == 0 {
+					return text[:i]
+				}
+				chargeCommentTrivia(budget, len(text)-i)
+				return text
+			}
+			end := i + relativeEnd
+			chargeCommentTrivia(budget, end-i)
 			i = end
 			continue
 		}
 		budget.step()
+		switch text[i] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			if depth > 0 {
+				depth--
+			}
+		case ';':
+			if depth == 0 {
+				terminated = true
+			}
+		}
 		i++
 	}
 	return text
+}
+
+// Block and line comments can be long trivia. Charge them in bounded chunks
+// rather than once per byte: source parsers already scan these bytes, and a
+// second per-byte charge made ordinary 40 KB comments exhaust the shared work
+// budget. Chunk accounting still scales with comment length and checks context.
+func chargeCommentTrivia(budget *parseBudget, bytes int) {
+	const chunkSize = 4096
+	for bytes > 0 {
+		budget.step()
+		if bytes <= chunkSize {
+			return
+		}
+		bytes -= chunkSize
+	}
+}
+
+func skipBlockComment(text string, start int, budget *parseBudget) int {
+	depth := 1
+	i := start + 2
+	scanned := 0
+	for i < len(text) {
+		if scanned%4096 == 0 {
+			budget.step()
+		}
+		switch {
+		case strings.HasPrefix(text[i:], "/*"):
+			depth++
+			i += 2
+			scanned += 2
+		case strings.HasPrefix(text[i:], "*/"):
+			depth--
+			i += 2
+			scanned += 2
+			if depth == 0 {
+				return i
+			}
+		default:
+			i++
+			scanned++
+		}
+	}
+	return len(text)
 }
 
 func quotedLetDeclaration(text string, budget *parseBudget) bool {

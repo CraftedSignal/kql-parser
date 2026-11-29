@@ -3,6 +3,7 @@ package kql
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -47,6 +48,56 @@ func TestDatatableSourceInventory(t *testing.T) {
 	}
 }
 
+func TestSourceLogicalLinesSkipsCommentDelimiterDecoys(t *testing.T) {
+	for _, tc := range []struct {
+		query string
+		count int
+	}{
+		{"let H=datatable(X:string) [\n \"x\", // ] ) [\n \"y\"\n];\nT", 2},
+		{`let H=datatable(X:string) ["x", /* ] ) [ */ "y"]; T`, 1},
+	} {
+		budget, stop := newParseBudget(context.Background(), defaultParseLimits())
+		lines := splitSourceLogicalLines(tc.query, budget)
+		stop()
+		if len(lines) != tc.count {
+			t.Fatalf("comment delimiter decoy produced %d logical lines, want %d: %#v", len(lines), tc.count, lines)
+		}
+		for _, line := range lines[:len(lines)-1] {
+			if strings.Contains(line, "T") {
+				t.Fatalf("comment delimiter decoy split the constructor incorrectly: %#v", lines)
+			}
+		}
+	}
+
+	for _, query := range []string{"//" + strings.Repeat("c", 8192) + "\n", "/*" + strings.Repeat("c", 8192) + "*/"} {
+		limits := defaultParseLimits()
+		limits.maxWork = 3
+		budget, stop := newParseBudget(context.Background(), limits)
+		func() {
+			defer stop()
+			defer func() {
+				if value := recover(); value == nil || !strings.Contains(parseFailure(value).Error(), "work budget") {
+					t.Errorf("expected bounded comment scan to reject low work budget, got %v", value)
+				}
+			}()
+			splitSourceLogicalLines(query, budget)
+		}()
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	budget, stop := newParseBudget(ctx, defaultParseLimits())
+	func() {
+		defer stop()
+		defer func() {
+			if value := recover(); value == nil || !strings.Contains(parseFailure(value).Error(), "context canceled") {
+				t.Errorf("expected canceled comment scan, got %v", value)
+			}
+		}()
+		splitSourceLogicalLines("/*"+strings.Repeat("c", 8192)+"*/", budget)
+	}()
+}
+
 func TestMultilineDatatableLetPreservesPublicSourceAndJSON(t *testing.T) {
 	for _, tc := range []struct{ query, wantLet string }{
 		{"let H = datatable(SHA256:string) [\n \"x\",\n \"y\"\n]; T", "datatable(SHA256:string) [\n \"x\",\n \"y\"\n]"},
@@ -86,6 +137,50 @@ func TestMultilineDatatableLetPreservesPublicSourceAndJSON(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestTrailingLetCommentDoesNotConsumeSharedWorkBudget(t *testing.T) {
+	for _, size := range []int{20_000, 40_000} {
+		long := strings.Repeat("c", size)
+		cases := []struct{ kind, query, expression string }{
+			{"trailing", `let H=datatable(X:string)["x"]; //` + long + "\nT", `datatable(X:string)["x"]`},
+			{"block in rows", `let H=datatable(X:string)["x", /*` + long + `*/ "y"]; T`, `datatable(X:string)["x", /*` + long + `*/ "y"]`},
+		}
+		if size == 20_000 {
+			cases = append(cases, struct{ kind, query, expression string }{
+				"line in rows", "let H=datatable(X:string)[\"x\", //" + long + "\n \"y\"]; T", "datatable(X:string)[\"x\", //" + long + "\n \"y\"]",
+			})
+		}
+		for _, tc := range cases {
+			t.Run(fmt.Sprintf("%s/%d", tc.kind, size), func(t *testing.T) {
+				for name, result := range map[string]any{
+					"extract":         ExtractConditions(tc.query),
+					"extract context": ExtractConditionsContext(context.Background(), tc.query),
+					"analyze":         AnalyzeQuery(tc.query),
+					"analyze context": AnalyzeQueryContext(context.Background(), tc.query),
+				} {
+					encoded, err := json.Marshal(result)
+					if err != nil {
+						t.Fatal(err)
+					}
+					var fields struct {
+						Errors        []string       `json:"errors"`
+						DataSources   []string       `json:"data_sources"`
+						LetStatements []LetStatement `json:"let_statements"`
+					}
+					if err := json.Unmarshal(encoded, &fields); err != nil {
+						t.Fatal(err)
+					}
+					if len(fields.Errors) != 0 || !reflect.DeepEqual(fields.DataSources, []string{"T"}) {
+						t.Fatalf("%s lost source or exceeded budget with a %d-byte comment: %s", name, size, encoded)
+					}
+					if len(fields.LetStatements) != 1 || fields.LetStatements[0].Expression != tc.expression {
+						t.Fatalf("%s changed expression around a %d-byte comment: %s", name, size, encoded)
+					}
+				}
+			})
+		}
 	}
 }
 
