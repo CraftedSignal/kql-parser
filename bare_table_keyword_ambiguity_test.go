@@ -248,6 +248,9 @@ func TestCaseDistinctKeywordLikeNamesRemainTables(t *testing.T) {
 		`Count`: `Count`, `Datatable`: `Datatable`, `True`: `True`, `False`: `False`,
 		`Parse`: `Parse`, `Take`: `Take`, `Top`: `Top`, `database('d').Count`: `Count`,
 		`count`: `count`, `take`: `take`, `top`: `top`, `parse`: `parse`,
+		`Dynamic`: `Dynamic`, `String`: `String`, `Int`: `Int`, `Long`: `Long`, `dYnamic`: `dYnamic`,
+		`database('d').Dynamic`: `Dynamic`, `database('d').String`: `String`,
+		`database('d').dYnamic`: `dYnamic`,
 	} {
 		result := ExtractConditions(query)
 		if len(result.Errors) != 0 || len(result.Conditions) != 0 || !reflect.DeepEqual(result.DataSources, []string{want}) {

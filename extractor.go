@@ -9434,7 +9434,7 @@ func exactRootTableIdentity(authored string, budget *parseBudget) string {
 // Keep this check root-only; quoted names and type keywords marked
 // CanBeIdentifier (for example bool, guid, and uuid) remain valid names.
 func isKustoNonIdentifierTypeKeyword(name string) bool {
-	switch strings.ToLower(name) {
+	switch name {
 	case "boolean", "byte", "char", "date", "datetime", "double", "dynamic", "float",
 		"int", "int16", "int32", "int64", "int8", "long", "real", "decimal", "string",
 		"time", "timespan", "uint", "uint16", "uint32", "uint64", "uint8", "ulong", "uniqueid":
