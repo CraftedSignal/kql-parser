@@ -7597,14 +7597,14 @@ func (e *conditionExtractor) handleHasAnyAllOperator(field, op string, exprList 
 
 // EnterNotExpression tracks negation
 func (e *conditionExtractor) EnterNotExpression(ctx *NotExpressionContext) {
-	if e.ownsDataflow(ctx) && ctx.NOT() != nil {
+	if e.ownsDataflow(ctx) && ctx.NOT() != nil && isKQLFilterContext(ctx, e.budget) {
 		e.negated = !e.negated
 	}
 }
 
 // ExitNotExpression resets negation
 func (e *conditionExtractor) ExitNotExpression(ctx *NotExpressionContext) {
-	if e.ownsDataflow(ctx) && ctx.NOT() != nil {
+	if e.ownsDataflow(ctx) && ctx.NOT() != nil && isKQLFilterContext(ctx, e.budget) {
 		e.negated = !e.negated
 	}
 }
