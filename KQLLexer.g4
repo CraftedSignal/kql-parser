@@ -1,5 +1,13 @@
 lexer grammar KQLLexer;
 
+@members {
+// Match the identifier alphabet below before accepting a multi-word keyword.
+func (l *KQLLexer) keywordBoundary() bool {
+    next := l.GetInputStream().LA(1)
+    return !((next >= 'a' && next <= 'z') || (next >= 'A' && next <= 'Z') || (next >= '0' && next <= '9') || next == '_')
+}
+}
+
 // =============================================================================
 // KQL (Kusto Query Language) Lexer Grammar
 // Production-ready lexer for Microsoft Sentinel / Azure Data Explorer queries
@@ -155,7 +163,7 @@ ENDSWITH        : 'endswith' ;
 NOT_ENDSWITH    : '!endswith' ;
 ENDSWITH_CS     : 'endswith_cs' ;
 NOT_ENDSWITH_CS : '!endswith_cs' ;
-MATCHES_REGEX   : 'matches' WS+ 'regex' ;
+MATCHES_REGEX   : 'matches' WS+ 'regex' {p.keywordBoundary()}? ;
 MATCHES         : 'matches' ;
 
 // -----------------------------------------------------------------------------
