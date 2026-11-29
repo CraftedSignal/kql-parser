@@ -368,6 +368,20 @@ func sourceSelectorsPossible(tokens []antlr.Token, budget *parseBudget) bool {
 }
 
 type sourceInventoryContext struct {
-	mapped *kqlMappedSource
-	tokens []antlr.Token
+	mapped    *kqlMappedSource
+	tokens    []antlr.Token
+	selectors *sourcePatternScan
+}
+
+// The span comes from authenticated normalized-to-authored occurrence mapping,
+// never a search by surrogate spelling. Selector spans are sorted and disjoint.
+func (s *sourcePatternScan) fullSourceSelector(origin kqlByteSpan, fallback string) string {
+	at := sort.Search(len(s.spans), func(i int) bool { s.budget.step(); return s.spans[i].End > origin.Start })
+	if at < len(s.spans) {
+		span := s.spans[at]
+		if s.patternSpans[span] && span.Start <= origin.Start && origin.End <= span.End {
+			return s.original[span.Start:span.End]
+		}
+	}
+	return fallback
 }

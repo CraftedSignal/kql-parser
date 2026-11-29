@@ -210,13 +210,21 @@ func (owners *kqlSourceOwners) authoredToken(token antlr.Token, budget *parseBud
 }
 
 func (owners *kqlSourceOwners) authoredSpan(span kqlByteSpan, budget *parseBudget) (string, bool) {
+	origin, ok := owners.authoredOrigin(span, budget)
+	if !ok {
+		return "", false
+	}
+	return owners.source.Original[origin.Start:origin.End], true
+}
+
+func (owners *kqlSourceOwners) authoredOrigin(span kqlByteSpan, budget *parseBudget) (kqlByteSpan, bool) {
 	at, start, end := 0, -1, -1
 	for _, piece := range owners.source.Pieces {
 		budget.step()
 		next := at + len(piece.Text)
 		if next > span.Start && at < span.End {
 			if piece.OccurrenceID < 0 {
-				return "", false
+				return kqlByteSpan{}, false
 			}
 			origin := piece.Origin
 			if piece.Exact {
@@ -232,10 +240,10 @@ func (owners *kqlSourceOwners) authoredSpan(span kqlByteSpan, budget *parseBudge
 		at = next
 	}
 	if start < 0 || end < start {
-		return "", false
+		return kqlByteSpan{}, false
 	}
 	checkedKQLSpan(kqlByteSpan{start, end}, owners.source.Original)
-	return owners.source.Original[start:end], true
+	return kqlByteSpan{Start: start, End: end}, true
 }
 
 func (owners *kqlSourceOwners) childSource(ctx antlr.ParserRuleContext, budget *parseBudget) (kqlExtractionSource, bool) {

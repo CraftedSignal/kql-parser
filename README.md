@@ -60,7 +60,23 @@ names, right-hand field references, stages, and pipelines. Literal equality to
 field and pipeline in source order; use `Expression` for Boolean semantics.
 
 `ExtractConditions` and `AnalyzeQuery` expose an additive `Dataflow` graph.
-Its ordered stages retain authored command/source text, immutable input and
+Named `Pipeline.Source` values and dataflow input-scope `Source` values retain
+the authenticated authored table/let reference, including qualification, quoting,
+compound strings, escapes, Unicode and internal trivia. Normalization surrogates
+are not source identities. These values remain empty for expression sources or
+when an authored named source cannot be established; generated inputs for
+operator-first queries are also empty. An explicitly authored table named
+`DummyTable` retains that name. Wildcard union sources retain their full
+selector, such as `K*`, rather than the wildcard-stripped parser token. Supported
+template placeholders such as `{SourceTable}` and `{{SourceTable}}` likewise
+retain authored spelling instead of the temporary table used for parsing.
+This is textual provenance, not server-side entity resolution; datasource
+inventory is a separate representation. Search inventory keeps its effective
+native names independently, so a supported `{SourceTable}` replacement can
+remain `SecurityEvent` in `DataSources` while graph source retains the template.
+Generated operator-first inputs are excluded from both representations.
+
+The graph's ordered stages retain authored command/source text, immutable input and
 output scopes, and bindings for supported assignments, projections, renames,
 and summaries. A condition's `StageID`, `InputScopeID`, and `FieldBinding`
 identify the field version it reads; typed field operands carry their own
