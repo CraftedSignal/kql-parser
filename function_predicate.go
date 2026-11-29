@@ -82,7 +82,7 @@ func recognizeKQLFunctionPredicate(tree antlr.Tree, budgets ...*parseBudget) (kq
 		switch operator {
 		case "isnull", "isnotnull", "isempty", "isnotempty":
 			arguments := ctx.ArgumentList().AllArgument()
-			if len(arguments) == 1 && arguments[0].Expression() != nil {
+			if len(arguments) == 1 && arguments[0].ASSIGN() == nil && arguments[0].Expression() != nil {
 				if operand := recognizeKQLOperand(arguments[0].Expression(), budget); operand.reference {
 					return kqlFunctionPredicate{field: operand.text, operator: operator}, true
 				}
