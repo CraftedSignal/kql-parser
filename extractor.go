@@ -8298,11 +8298,103 @@ func extractUnionSources(statement string, letNames map[string]bool, budgets ...
 	var sources []string
 	for _, part := range splitCommaList(rest) {
 		part = strings.TrimSpace(part)
+		if inner, ok := parenthesizedQueryExpression(part, budget); ok {
+			// A union leg may be a complete query expression. Inventory its
+			// authored tables through the same bounded scanner used for a query
+			// root, rather than treating the operator word inside the parens as
+			// a table name. This also preserves joins, lets, and dynamic markers.
+			for depth := 0; depth < 16; depth++ {
+				unwrapped, wrapped := parenthesizedQueryExpression(inner, budget)
+				if !wrapped {
+					break
+				}
+				inner = unwrapped
+			}
+			for _, source := range extractDataSourcesFromQuery(inner, letNames, budget) {
+				sources = appendUnique(sources, source)
+			}
+			continue
+		}
 		if source := sourcePositionDataSource(part, letNames, budget); source != "" {
 			sources = appendUnique(sources, source)
 		}
 	}
 	return sources
+}
+
+// parenthesizedQueryExpression returns the contents when statement consists
+// of one balanced parenthesized query expression, allowing KQL trivia around
+// it. The scan charges proportional to the inspected span and observes the
+// shared parse budget before allocating its protected-byte map.
+func parenthesizedQueryExpression(statement string, budget *parseBudget) (string, bool) {
+	budget = suppliedBudget([]*parseBudget{budget})
+	start := skipKQLTrivia(statement, 0, nil, budget)
+	if start >= len(statement) || statement[start] != '(' {
+		return "", false
+	}
+	budget.reserveWork(len(statement))
+	protected := protectedKQLBytes(statement, budget)
+	if protected[start] {
+		return "", false
+	}
+	depth := 0
+	close := -1
+	for i := start; i < len(statement); i++ {
+		if i&63 == 0 {
+			budget.step()
+		}
+		if protected[i] {
+			continue
+		}
+		switch statement[i] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				close = i
+				i = len(statement)
+			}
+		}
+	}
+	if close < 0 || skipKQLTrivia(statement, close+1, protected, budget) != len(statement) {
+		return "", false
+	}
+	return statement[start+1 : close], true
+}
+
+func skipKQLTrivia(statement string, at int, protected []bool, budget *parseBudget) int {
+	for at < len(statement) {
+		if at&63 == 0 {
+			budget.step()
+		}
+		if protected != nil && protected[at] {
+			break
+		}
+		if strings.ContainsRune(" \t\r\n", rune(statement[at])) {
+			at++
+			continue
+		}
+		if strings.HasPrefix(statement[at:], "//") {
+			for at < len(statement) && statement[at] != '\r' && statement[at] != '\n' {
+				if at&63 == 0 {
+					budget.step()
+				}
+				at++
+			}
+			continue
+		}
+		if strings.HasPrefix(statement[at:], "/*") {
+			if close := strings.Index(statement[at+2:], "*/"); close >= 0 {
+				budget.reserveWork(close + 4)
+				at += close + 4
+				continue
+			}
+			return len(statement)
+		}
+		break
+	}
+	return at
 }
 
 // operatorParameter matches one leading Name=Value parameter of a join or
