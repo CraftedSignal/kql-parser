@@ -1,0 +1,204 @@
+package kql
+
+import (
+	"sort"
+	"strings"
+
+	"github.com/antlr4-go/antlr/v4"
+)
+
+type sourceWrapper struct {
+	call, body kqlByteSpan
+	depth      int
+	tabular    bool
+}
+type sourceOccurrence struct {
+	name string
+	at   int
+}
+
+// Wrapper recognition uses authored lexer roles, excluding quoted identifiers,
+// comments and string contents. Each parenthesis/token is visited once.
+func sourceWrappers(query string, tokens []antlr.Token, budget *parseBudget) []sourceWrapper {
+	var positions []int
+	var stack []int
+	var wrappers []sourceWrapper
+	for i, token := range tokens {
+		budget.step()
+		if token.GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		switch token.GetTokenType() {
+		case KQLLexerLPAREN:
+			budget.reserveMetadata(1, 0)
+			stack = append(stack, i)
+		case KQLLexerRPAREN:
+			if len(stack) == 0 {
+				continue
+			}
+			open := stack[len(stack)-1]
+			depth := len(stack)
+			stack = stack[:len(stack)-1]
+			previous := open - 1
+			for previous >= 0 && tokens[previous].GetChannel() != antlr.TokenDefaultChannel {
+				budget.step()
+				previous--
+			}
+			if previous < 0 {
+				continue
+			}
+			kind := tokens[previous].GetTokenType()
+			if kind != KQLLexerMATERIALIZE && kind != KQLLexerTOSCALAR {
+				continue
+			}
+			before := previous - 1
+			for before >= 0 && tokens[before].GetChannel() != antlr.TokenDefaultChannel {
+				budget.step()
+				before--
+			}
+			if before >= 0 && (tokens[before].GetTokenType() == KQLLexerDOT || tokens[before].GetTokenType() == KQLLexerQUESTIONDOT) {
+				continue
+			}
+			if depth > 64 {
+				budget.reject("source inventory nesting")
+			}
+			if positions == nil {
+				positions = newKQLRuneByteIndex(query, budget)
+			}
+			start, end := tokens[previous].GetStart(), token.GetStop()+1
+			lo, hi := tokens[open].GetStop()+1, token.GetStart()
+			if start < 0 || end >= len(positions) || lo < 0 || hi < lo || hi >= len(positions) {
+				sourceAbort("wrapper source span unavailable")
+			}
+			body := kqlByteSpan{Start: positions[lo], End: positions[hi]}
+			tabular := kind == KQLLexerMATERIALIZE || provenTabularSource(query[body.Start:body.End], budget)
+			budget.reserveMetadata(1, 0)
+			wrappers = append(wrappers, sourceWrapper{call: kqlByteSpan{Start: positions[start], End: positions[end]}, body: body, depth: depth, tabular: tabular})
+		}
+	}
+	sort.Slice(wrappers, func(i, j int) bool { budget.step(); return wrappers[i].call.Start < wrappers[j].call.Start })
+	return wrappers
+}
+
+// toscalar accepts scalar and tabular values. A bare unknown identifier is
+// ambiguous without a server schema; declarations are inventoried independently.
+func provenTabularSource(text string, budget *parseBudget) bool {
+	budget.reserveWork(len(text))
+	text = stripOuterParens(strings.TrimSpace(stripKQLComments(text)))
+	if len(splitTopLevelPipeSegments(text)) > 1 {
+		return true
+	}
+	for _, keyword := range []string{"union", "search", "find", "range", "print", "datatable", "externaldata"} {
+		if hasSourceOperatorPrefix(text, keyword) {
+			return true
+		}
+	}
+	for _, name := range []string{"materialize", "table", "database", "cluster", "workspace", "app"} {
+		if strings.HasPrefix(text, name) {
+			at, ok := letHeaderTrivia(text, len(name), budget)
+			if ok && at < len(text) && text[at] == '(' {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (s *sourcePatternScan) exactSelector(text string, offset int) {
+	for span := range s.patternSpans {
+		s.budget.step()
+		if span.Start == offset {
+			return
+		}
+	}
+	name := sourcePositionDataSource(text, s.letNames, s.budget)
+	if name == "" {
+		return
+	}
+	s.budget.reserveMetadataStrings(1, name)
+	s.exact = append(s.exact, sourceOccurrence{name: name, at: offset})
+}
+
+func (s *sourcePatternScan) wrapperExactSources(letNames map[string]bool) []string {
+	if len(s.wrappers) == 0 {
+		return nil
+	}
+	s.collectExact = true
+	s.letNames = letNames
+	s.query(s.text, 0, 0)
+	for _, wrapper := range s.wrappers {
+		s.budget.step()
+		if wrapper.tabular {
+			s.query(s.text[wrapper.body.Start:wrapper.body.End], wrapper.body.Start, wrapper.depth)
+		}
+	}
+	s.collectExact = false
+	sort.SliceStable(s.exact, func(i, j int) bool { s.budget.step(); return s.exact[i].at < s.exact[j].at })
+	var sources []string
+	seen := map[string]bool{}
+	for _, source := range s.exact {
+		s.budget.step()
+		if !seen[source.name] {
+			seen[source.name] = true
+			s.budget.reserveMetadataStrings(1, source.name)
+			sources = append(sources, source.name)
+		}
+	}
+	return sources
+}
+
+func mergeSourceSpans(spans []kqlByteSpan, budget *parseBudget) []kqlByteSpan {
+	budget.reserveMetadata(len(spans), 0)
+	sort.Slice(spans, func(i, j int) bool { budget.step(); return spans[i].Start < spans[j].Start })
+	var out []kqlByteSpan
+	for _, span := range spans {
+		budget.step()
+		if len(out) > 0 && span.Start <= out[len(out)-1].End {
+			out[len(out)-1].End = max(out[len(out)-1].End, span.End)
+		} else {
+			out = append(out, span)
+		}
+	}
+	return out
+}
+
+func (s *sourcePatternScan) orderPatterns() {
+	sort.Slice(s.spans, func(i, j int) bool { s.budget.step(); return s.spans[i].Start < s.spans[j].Start })
+	s.budget.reserveMetadata(len(s.patterns), 0)
+	seen := make(map[string]bool, len(s.patterns))
+	s.patterns = s.patterns[:0]
+	for _, span := range s.spans {
+		s.budget.step()
+		if !s.patternSpans[span] {
+			continue
+		}
+		authored := s.original[span.Start:span.End]
+		if !seen[authored] {
+			seen[authored] = true
+			s.patterns = append(s.patterns, authored)
+		}
+	}
+}
+
+// Strip complete grouping only, retaining exact authored offsets and charging
+// repeated delimiter scans. Partial prefixes remain the existing opaque input.
+func unwrapSourceQuery(text string, offset, depth int, budget *parseBudget) (string, int) {
+	for {
+		budget.reserveWork(len(text))
+		trimmed := strings.TrimSpace(text)
+		offset += strings.Index(text, trimmed)
+		text = trimmed
+		if len(text) < 2 || text[0] != '(' {
+			return text, offset
+		}
+		if findMatchingParen(text, 0) != len(text)-1 {
+			return text, offset
+		}
+		depth++
+		if depth > 64 {
+			budget.reject("source inventory nesting")
+		}
+		text = text[1 : len(text)-1]
+		offset++
+	}
+}

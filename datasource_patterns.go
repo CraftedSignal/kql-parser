@@ -21,6 +21,10 @@ type sourcePatternScan struct {
 	seen         map[kqlByteSpan]bool
 	patternSeen  map[string]bool
 	budget       *parseBudget
+	wrappers     []sourceWrapper
+	exact        []sourceOccurrence
+	letNames     map[string]bool
+	collectExact bool
 }
 
 func authoredDataSourcePatterns(query string, budget *parseBudget, tokenLists ...[]antlr.Token) *sourcePatternScan {
@@ -34,14 +38,25 @@ func authoredDataSourcePatterns(query string, budget *parseBudget, tokenLists ..
 		}
 	} else {
 		budget.reserveWork(len(query))
-		if !strings.Contains(query, "*") && !strings.Contains(query, "table") {
+		if !strings.Contains(query, "*") && !strings.Contains(query, "table") && !strings.Contains(query, "materialize") && !strings.Contains(query, "toscalar") {
 			return scan
 		}
 	}
 	budget.reserveWork(len(query))
 	text := stripKQLComments(query)
 	scan.text = text
+	if len(tokenLists) > 0 {
+		scan.wrappers = sourceWrappers(query, tokenLists[0], budget)
+	} else {
+		scan.wrappers = sourceWrappers(query, searchTokens(query, budget), budget)
+	}
 	scan.query(text, 0, 0)
+	for _, wrapper := range scan.wrappers {
+		if wrapper.tabular {
+			scan.query(text[wrapper.body.Start:wrapper.body.End], wrapper.body.Start, wrapper.depth)
+		}
+	}
+	scan.orderPatterns()
 	return scan
 }
 
@@ -50,6 +65,7 @@ func (s *sourcePatternScan) query(text string, offset, depth int) {
 	if depth > 64 {
 		s.budget.reject("source inventory nesting")
 	}
+	text, offset = unwrapSourceQuery(text, offset, depth, s.budget)
 	// Match the existing inventory's line-based let accommodation as well as
 	// ordinary semicolon-separated query statements.
 	s.parts(text, strings.Split(text, "\n"), offset, func(part string, at int) {
@@ -98,6 +114,14 @@ func (s *sourcePatternScan) statement(text string, offset int, leading bool, dep
 	}
 	lower := strings.ToLower(text)
 	switch {
+	case strings.HasPrefix(lower, "search in"), strings.HasPrefix(lower, "find in"):
+		open := strings.IndexByte(text, '(')
+		if open >= 0 {
+			if close := findMatchingParen(text, open); close > open {
+				body := text[open+1 : close]
+				s.parts(body, splitCommaList(body), offset+open+1, func(part string, at int) { s.selector(part, at) })
+			}
+		}
 	case hasSourceOperatorPrefix(lower, "union"):
 		rest := skipOperatorParameters(strings.TrimSpace(text[len("union"):]))
 		at := offset + strings.Index(text, rest)
@@ -127,6 +151,9 @@ func (s *sourcePatternScan) selector(text string, offset int) {
 	text = trimmed
 	if text == "" {
 		return
+	}
+	if s.collectExact {
+		defer s.exactSelector(text, offset)
 	}
 	cursor := 0
 	qualifierPattern := false
@@ -255,12 +282,20 @@ func hasSourceOperatorPrefix(text, keyword string) bool {
 // equals a wildcard-stripped table. Synthetic overlapping pieces are withheld
 // conservatively; they cannot establish independent authored table identity.
 func (s *sourcePatternScan) normalizedQuery(text string, mapped *kqlMappedSource) string {
-	if len(s.spans) == 0 {
+	if len(s.spans) == 0 && len(s.wrappers) == 0 {
 		return text
 	}
 	if mapped == nil || mapped.Original != s.original || mapped.Text != text {
 		return ""
 	}
+	s.budget.reserveMetadata(len(s.spans)+len(s.wrappers), 0)
+	spans := make([]kqlByteSpan, len(s.spans), len(s.spans)+len(s.wrappers))
+	copy(spans, s.spans)
+	for _, wrapper := range s.wrappers {
+		s.budget.step()
+		spans = append(spans, wrapper.call)
+	}
+	spans = mergeSourceSpans(spans, s.budget)
 	s.budget.reserveWork(len(text))
 	s.budget.reserveMetadata(1, len(text))
 	masked := make([]bool, len(text))
@@ -268,12 +303,12 @@ func (s *sourcePatternScan) normalizedQuery(text string, mapped *kqlMappedSource
 	for _, piece := range mapped.Pieces {
 		s.budget.step()
 		end := at + len(piece.Text)
-		for i := sort.Search(len(s.spans), func(i int) bool { s.budget.step(); return s.spans[i].End > piece.Origin.Start }); i < len(s.spans) && s.spans[i].Start < piece.Origin.End; i++ {
+		for i := sort.Search(len(spans), func(i int) bool { s.budget.step(); return spans[i].End > piece.Origin.Start }); i < len(spans) && spans[i].Start < piece.Origin.End; i++ {
 			s.budget.step()
 			lo, hi := at, end
 			if piece.Exact && len(piece.Text) == piece.Origin.End-piece.Origin.Start {
-				lo = at + max(s.spans[i].Start, piece.Origin.Start) - piece.Origin.Start
-				hi = at + min(s.spans[i].End, piece.Origin.End) - piece.Origin.Start
+				lo = at + max(spans[i].Start, piece.Origin.Start) - piece.Origin.Start
+				hi = at + min(spans[i].End, piece.Origin.End) - piece.Origin.Start
 			}
 			s.budget.reserveWork(hi - lo)
 			for j := lo; j < hi; j++ {
@@ -308,6 +343,8 @@ func sourceSelectorsPossible(tokens []antlr.Token, budget *parseBudget) bool {
 	for _, token := range tokens {
 		budget.step()
 		switch token.GetTokenType() {
+		case KQLLexerTOSCALAR, KQLLexerMATERIALIZE:
+			return true
 		case KQLLexerUNION:
 			union = true
 		case KQLLexerSTAR:

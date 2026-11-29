@@ -213,7 +213,27 @@ This corrects older releases that reported wildcard-stripped normalization
 placeholders such as `K` as physical table names. Consumers needing wildcard
 source dependencies must adopt the additive pattern field. Source discovery
 remains a bounded first-source heuristic: it does not promise all transitive
-sources inside arbitrary union expressions or functions. Normalization source
+sources inside arbitrary union expressions or functions.
+
+Recognized [`materialize()`](https://learn.microsoft.com/en-us/kusto/query/materialize-function)
+and [`toscalar()`](https://learn.microsoft.com/en-us/kusto/query/toscalar-function)
+query arguments are inventoried recursively, including nested wrappers and
+expression-position subqueries. Exact sources and wildcard selectors retain
+first authored occurrence order independently. For example,
+`let n=toscalar(SourceA | count); Logs | where N>n` reports `SourceA` and
+`Logs`, while `materialize(union K*,Other)` preserves `Other` and pattern `K*`.
+Ordinary function callees such as `bool` or `strlen` are not physical tables;
+bare or quoted tables with those names remain eligible sources. Constant
+`table()` and qualified namespace selectors retain their existing identities.
+`materialize` arguments are tabular. Because `toscalar` also accepts scalar
+expressions, an unresolved bare argument such as `toscalar(Name)` does not
+establish a physical dependency; known let declarations are inventoried
+separately. Arbitrary user-defined function dependencies are not expanded.
+Wrapper recognition uses authored keyword tokens, excluding comments and
+literal contents. It shares parsing work/metadata limits and caps inventory
+nesting at 64; limit exhaustion returns diagnostics without source certainty.
+Only wrapper-owned normalization spans are withheld from fallback discovery;
+unrelated normalized source occurrences remain eligible. Normalization source
 mappings withhold selector-owned placeholders from exact
 inventory; synthetic overlapping pieces are conservatively omitted. Separately
 authored exact sources survive in source order. The private scanner without a
