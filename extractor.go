@@ -9096,7 +9096,7 @@ func portableLetPredicates(bindings []LetStatement, fullQuery string, referenced
 	lists := extractLetLists(fullQuery)
 	var conditions []Condition
 	for _, binding := range bindings {
-		key := strings.ToLower(binding.Name)
+		key := binding.Name
 		if referenced != nil && !referenced[key] {
 			continue
 		}
@@ -9124,14 +9124,18 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, bud
 	if query == nil || len(bindings) == 0 {
 		return referenced
 	}
+	byName := make(map[string]LetStatement, len(bindings))
+	for _, binding := range bindings {
+		budget.step()
+		byName[binding.Name] = binding
+	}
+	queue := make([]string, 0, len(bindings))
 	match := func(name string) {
 		budget.step()
-		name = strings.ToLower(name)
-		for _, binding := range bindings {
-			budget.step()
-			if name == strings.ToLower(binding.Name) {
-				referenced[strings.ToLower(binding.Name)] = true
-			}
+		name = decodeKQLIdentifier(name, budget)
+		if _, exists := byName[name]; exists && !referenced[name] {
+			referenced[name] = true
+			queue = appendTemporary(queue, budget, name)
 		}
 	}
 	var visitTabular func(ITabularExpressionContext)
@@ -9140,28 +9144,71 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, bud
 		if tabular == nil {
 			return
 		}
-		if source := tabular.TabularSource(); source != nil && source.TableName() != nil {
-			match(source.TableName().GetText())
+		if source := tabular.TabularSource(); source != nil {
+			if source.TableName() != nil {
+				match(source.TableName().GetText())
+			}
+			if source.TabularExpression() != nil {
+				visitTabular(source.TabularExpression())
+			}
 		}
 		for _, operator := range tabular.AllTabularOperator() {
 			budget.step()
 			union := operator.UnionOperator()
-			if union == nil || union.UnionTables() == nil {
-				continue
-			}
-			for _, table := range union.UnionTables().AllUnionTable() {
-				budget.step()
-				if table.TableName() != nil {
-					match(table.TableName().GetText())
+			if union != nil && union.UnionTables() != nil {
+				for _, table := range union.UnionTables().AllUnionTable() {
+					budget.step()
+					if table.TableName() != nil {
+						match(table.TableName().GetText())
+					}
+					if table.TabularExpression() != nil {
+						visitTabular(table.TabularExpression())
+					}
 				}
-				if table.TabularExpression() != nil {
-					visitTabular(table.TabularExpression())
+			}
+			if join := operator.JoinOperator(); join != nil {
+				if join.TableName() != nil {
+					match(join.TableName().GetText())
+				}
+				if join.TabularExpression() != nil {
+					visitTabular(join.TabularExpression())
 				}
 			}
 		}
 	}
 	visitTabular(query.TabularExpression())
+	// A referenced let can be an alias for another tabular let. Follow only
+	// source references from each reachable binding's parsed tabular AST; scalar
+	// identifiers and string literals never create edges in this graph.
+	for len(queue) > 0 {
+		budget.step()
+		name := queue[0]
+		queue = queue[1:]
+		binding, ok := byName[name]
+		if !ok {
+			continue
+		}
+		expressionQuery := parseLetTabularExpression(binding.Expression, budget)
+		if expressionQuery != nil {
+			visitTabular(expressionQuery.TabularExpression())
+		}
+	}
 	return referenced
+}
+
+func parseLetTabularExpression(expression string, budget *parseBudget) IQueryContext {
+	budget.reserveWork(len(expression))
+	lexerErrors := &errorListener{budget: budget}
+	stream := preflight(expression, budget, true, lexerErrors)
+	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: stream, budget: budget})
+	parser.RemoveErrorListeners()
+	parserErrors := &errorListener{budget: budget}
+	parser.AddErrorListener(parserErrors)
+	query := parser.Query()
+	if len(lexerErrors.errors) > 0 || len(parserErrors.errors) > 0 || query == nil {
+		return nil
+	}
+	return query
 }
 
 func rootReferencesAnyLetBinding(referenced map[string]bool) bool {

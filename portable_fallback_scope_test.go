@@ -158,6 +158,135 @@ func TestReferencedLetFallbackIsUnownedAndDiagnosed(t *testing.T) {
 	}
 }
 
+func TestPortableFallbackTracksReferencedLetsThroughJoinAndChains(t *testing.T) {
+	tests := []struct {
+		name   string
+		query  string
+		fields []string
+	}{
+		{
+			name:   "join source",
+			query:  `let A=(T|where X==1|project K); B|extend Z=1|where Z==2|join (A) on K`,
+			fields: []string{"X"},
+		},
+		{
+			name:   "transitive let chain",
+			query:  `let A=(T|where X==1|project K); let C=(A|where Y==2|project K); C|extend Z=1|where Z==3`,
+			fields: []string{"X", "Y"},
+		},
+		{
+			name:   "union branch source",
+			query:  `let A=(T|where X==1|project K); union A, B|extend Z=1|where Z==3`,
+			fields: []string{"X"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			result := ExtractConditions(tc.query)
+			got := make(map[string]Condition)
+			for _, condition := range result.Conditions {
+				got[condition.Field] = condition
+			}
+			for _, field := range tc.fields {
+				condition, ok := got[field]
+				if !ok || condition.Pipeline != -1 || condition.StageID != "" || condition.InputScopeID != "" {
+					t.Fatalf("reachable let predicate %s missing or falsely owned: %+v errors=%v", field, result.Conditions, result.Errors)
+				}
+			}
+			if !containsString(result.Errors, portableLetPredicateScopeNote) {
+				t.Fatalf("reachable let predicates need explicit scope uncertainty: %+v", result.Errors)
+			}
+			if root, ok := got["Z"]; !ok || root.Pipeline != 0 || root.StageID == "" || root.InputScopeID == "" {
+				t.Fatalf("native root predicate lost its authored provenance: %+v", result.Conditions)
+			}
+			encoded, err := json.Marshal(result)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var decoded ParseResult
+			if err := json.Unmarshal(encoded, &decoded); err != nil {
+				t.Fatal(err)
+			}
+			if !containsString(decoded.Errors, portableLetPredicateScopeNote) {
+				t.Fatalf("JSON dropped let ownership uncertainty: %+v", decoded)
+			}
+			semantic := AnalyzeQuery(tc.query)
+			if !containsString(semantic.Errors, portableLetPredicateScopeNote) {
+				t.Fatalf("semantic API dropped let ownership uncertainty: %+v", semantic)
+			}
+			if _, hasRootLetLeaf := got[tc.fields[0]]; !hasRootLetLeaf {
+				t.Fatalf("expected reachable candidate to remain visible: %+v", result.Conditions)
+			}
+		})
+	}
+}
+
+func TestPortableFallbackMatchesQuotedLetNamesExactly(t *testing.T) {
+	tests := []struct {
+		name  string
+		query string
+	}{
+		{"single quoted identifier", `let ['A']=(T|where X==1|project X); ['A']|extend Z=1|where Z==2`},
+		{"quoted identifier with space", `let ['my A']=(T|where X==1|project X); ['my A']|extend Z=1|where Z==2`},
+		{"double quoted identifier with unicode", `let ["mí A"]=(T|where X==1|project X); ["mí A"]|extend Z=1|where Z==2`},
+		{"escaped quoted identifier", `let ['A''B']=(T|where X==1|project X); ['A''B']|extend Z=1|where Z==2`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			result := ExtractConditions(tc.query)
+			if !containsString(result.Errors, portableLetPredicateScopeNote) {
+				t.Fatalf("quoted reachable let was silently lost: conditions=%+v errors=%v", result.Conditions, result.Errors)
+			}
+			found := false
+			for _, condition := range result.Conditions {
+				if condition.Field == "X" && condition.Pipeline == -1 {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatalf("quoted reachable predicate missing: %+v", result.Conditions)
+			}
+		})
+	}
+}
+
+func TestPortableFallbackDoesNotFoldCaseDistinctLetNames(t *testing.T) {
+	query := `let A=(T|where X==1|project X); let a=(T|where Y==2|project Y); A|extend Z=1|where Z==3`
+	result := ExtractConditions(query)
+	fields := make(map[string]bool)
+	for _, condition := range result.Conditions {
+		fields[condition.Field] = true
+	}
+	if !fields["X"] || fields["Y"] {
+		t.Fatalf("KQL case-sensitive let references were conflated: %+v errors=%v", result.Conditions, result.Errors)
+	}
+	if !containsString(result.Errors, portableLetPredicateScopeNote) {
+		t.Fatalf("reachable let condition needs an ownership diagnostic: %v", result.Errors)
+	}
+}
+
+func TestPortableFallbackDoesNotTreatScalarReferencesAsLetSources(t *testing.T) {
+	query := `let A=(T|where X==1|project X); let Names=dynamic(["a"]); B|where Y in (Names)`
+	result := ExtractConditions(query)
+	for _, condition := range result.Conditions {
+		if condition.Field == "X" {
+			t.Fatalf("scalar let reference incorrectly made tabular let reachable: %+v errors=%v", result.Conditions, result.Errors)
+		}
+	}
+	if !containsConditionField(result.Conditions, "Y") {
+		t.Fatalf("root scalar-list predicate was lost: %+v errors=%v", result.Conditions, result.Errors)
+	}
+}
+
+func containsConditionField(conditions []Condition, field string) bool {
+	for _, condition := range conditions {
+		if condition.Field == field {
+			return true
+		}
+	}
+	return false
+}
+
 func TestPortableLetPredicateScanUsesSharedWorkBudget(t *testing.T) {
 	binding := LetStatement{Name: "A", Expression: `T | where X == 1`}
 	budget, cancel := newParseBudget(context.Background(), parseLimits{maxWork: 2})
