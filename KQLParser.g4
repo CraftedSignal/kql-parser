@@ -491,6 +491,7 @@ unionTables
 unionTable
     : LPAREN tabularExpression RPAREN
     | tableName
+    | WITH_SOURCE
     ;
 
 // -----------------------------------------------------------------------------

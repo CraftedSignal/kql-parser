@@ -209,6 +209,55 @@ func TestMalformedUnionOptionsAreDiagnosedWithoutInventingSources(t *testing.T) 
 	}
 }
 
+func TestUnionOptionWordsWithoutEqualsRemainSources(t *testing.T) {
+	cases := []struct {
+		query   string
+		sources []string
+	}{
+		{"union kind", []string{"kind"}},
+		{"union withsource", []string{"withsource"}},
+		{"union with_source", []string{"with_source"}},
+		{"union kind, T1", []string{"kind", "T1"}},
+		{"T0 | union kind", []string{"T0", "kind"}},
+		{"union withsource | where OriginalField==1", []string{"withsource"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.query, func(t *testing.T) {
+			parsed := ExtractConditions(tc.query)
+			if len(parsed.Errors) != 0 || !reflect.DeepEqual(parsed.DataSources, tc.sources) {
+				t.Fatalf("ExtractConditions = sources %q, errors %q", parsed.DataSources, parsed.Errors)
+			}
+			encoded, err := json.Marshal(parsed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var decoded ParseResult
+			if err := json.Unmarshal(encoded, &decoded); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(decoded.DataSources, tc.sources) {
+				t.Errorf("ParseResult JSON sources = %q, want %q", decoded.DataSources, tc.sources)
+			}
+
+			semantic := AnalyzeQuery(tc.query)
+			if len(semantic.Errors) != 0 || !reflect.DeepEqual(semantic.DataSources, tc.sources) {
+				t.Fatalf("AnalyzeQuery = sources %q, errors %q", semantic.DataSources, semantic.Errors)
+			}
+			encoded, err = json.Marshal(semantic)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var decodedSemantic SemanticQuery
+			if err := json.Unmarshal(encoded, &decodedSemantic); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(decodedSemantic.DataSources, tc.sources) {
+				t.Errorf("SemanticQuery JSON sources = %q, want %q", decodedSemantic.DataSources, tc.sources)
+			}
+		})
+	}
+}
+
 func TestUnionParameterNormalizationRespectsLimitsAndCancellation(t *testing.T) {
 	query := `union withsource=Src kind=outer T1,T2 | where OriginalField == 1`
 	ctx, cancel := context.WithCancel(context.Background())

@@ -3641,6 +3641,12 @@ func scanUnionParameterSpans(input string, recorder *kqlSourceRecorder) []unionP
 				if word != "isfuzzy" && word != "withsource" && word != "with_source" && word != "kind" {
 					break
 				}
+				assignmentAt := skipUnionTrivia(input, protected, wordEnd, recorder)
+				if assignmentAt >= len(input) || view[assignmentAt] != '=' {
+					// These option-shaped words are also valid table identifiers.
+					// Only consume them as metadata when an assignment operator follows.
+					break
+				}
 				valueEnd, valid := unionParameterValue(input, lower, protected, wordEnd, recorder)
 				if !valid {
 					// A malformed option makes the header opaque; do not turn it
