@@ -425,9 +425,9 @@ func normalizeBudgetedMetadata(query string, strict bool, budget *parseBudget, m
 		budget.input(normalized)
 	}
 	if metadata != nil {
-		normalized = inlineLetConstantsWithSource(normalized, extractLetStatements(normalized), budget, metadata.typed, kqlRecorder(metadata, budget))
+		normalized = inlineLetConstantsWithSource(normalized, extractLetStatements(normalized, budget), budget, metadata.typed, kqlRecorder(metadata, budget))
 	} else {
-		normalized = inlineLetConstants(normalized, extractLetStatements(normalized), budget)
+		normalized = inlineLetConstants(normalized, extractLetStatements(normalized, budget), budget)
 	}
 	budget.input(normalized)
 	budget.step()
@@ -871,7 +871,7 @@ func skipLetStatements(query string) int {
 		}
 
 		// Check for let statement
-		if i+4 <= n && strings.ToLower(query[i:i+4]) == "let " {
+		if letKeywordEnd(query, i) != i {
 			// Skip the let statement entirely
 			i = skipLetStatement(query, i)
 			continue
@@ -1005,8 +1005,8 @@ func skipLineTrackingDepth(query string, i int, depth *int) int {
 func skipLetStatement(query string, i int) int {
 	n := len(query)
 
-	// Skip past "let "
-	i += 4
+	// Skip the keyword; the declaration may start with any lexical trivia.
+	i += 3
 
 	// Find the semicolon that ends this let statement, tracking nesting
 	parenDepth := 0
@@ -1019,6 +1019,14 @@ func skipLetStatement(query string, i int) int {
 				return n
 			}
 			i = end
+			continue
+		}
+		if strings.HasPrefix(query[i:], "/*") {
+			end := strings.Index(query[i+2:], "*/")
+			if end < 0 {
+				return n
+			}
+			i += end + 4
 			continue
 		}
 		c := query[i]
@@ -5946,7 +5954,13 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		typed:               normalization.typed,
 		subqueryMarkers:     normalization.subqueryOffsets,
 	}
-	letStatements := extractLetStatements(query)
+	budget.reserveWork(len(source.LexicalLets))
+	for name := range source.LexicalLets {
+		budget.step()
+		budget.reserveMetadataStrings(1, name)
+		extractor.letNames[name] = true
+	}
+	letStatements := extractLetStatements(query, budget)
 	for _, binding := range letStatements {
 		budget.step()
 		extractor.letNames[binding.Name] = true
@@ -6052,7 +6066,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 	}
 
-	dataSources := extractPortableDataSources(query, normalizedQuery, budget)
+	dataSources := extractPortableDataSourcesWithLets(query, normalizedQuery, source.LexicalLets, budget)
 	if searchCount > 0 {
 		dataSources = searchSources(extractor, budget)
 	}
@@ -6172,6 +6186,7 @@ func (e *conditionExtractor) extractTabularExpressionSource(ctx ITabularExpressi
 				finishKQLRecorded(child.Mapped.Text, reinserted, recorder)
 			}
 		}
+		child.LexicalLets = e.letNames
 		return child, true
 	}
 	return kqlExtractionSource{}, false
@@ -7131,8 +7146,17 @@ func (e *conditionExtractor) EnterComparisonExpression(ctx *ComparisonExpression
 		}
 	}()
 
-	if groupedKQLExpression(ctx, e.budget) == nil && kqlContainsLetReference(ctx, e.letNames, e.budget) {
+	if groupedKQLExpression(ctx, e.budget) == nil && kqlContainsLetReferenceWithIdentity(ctx, e.letNames, e.budget, e.authoredIdentifier) {
 		scalar()
+		if e.sourceOwners != nil {
+			authored, ok := e.sourceOwners.authoredContext(ctx, e.budget)
+			if !ok {
+				sourceAbort("let predicate lacks authored occurrence")
+			}
+			e.expressionLeaves[ctx].Scalar.Text = authored
+		} else if e.typed != nil {
+			e.expressionLeaves[ctx].Scalar.Text = e.typed.sourceOf(ctx)
+		}
 		return
 	}
 	if e.typed.hasOpaqueReference(ctx) {
@@ -7659,9 +7683,18 @@ func kqlValueIsFieldReference(raw, value string) bool {
 }
 
 func extractPortableDataSources(originalQuery, normalizedQuery string, budgets ...*parseBudget) []string {
-	budget := suppliedBudget(budgets)
-	letNames := extractLetNames(originalQuery)
-	for name := range extractLetNames(normalizedQuery) {
+	return extractPortableDataSourcesWithLets(originalQuery, normalizedQuery, nil, suppliedBudget(budgets))
+}
+
+func extractPortableDataSourcesWithLets(originalQuery, normalizedQuery string, inherited map[string]bool, budget *parseBudget) []string {
+	letNames := extractLetNames(originalQuery, budget)
+	budget.reserveWork(len(inherited))
+	for name := range inherited {
+		budget.step()
+		budget.reserveMetadataStrings(1, name)
+		letNames[strings.ToLower(name)] = true
+	}
+	for name := range extractLetNames(normalizedQuery, budget) {
 		letNames[name] = true
 	}
 
@@ -7674,11 +7707,15 @@ func extractPortableDataSources(originalQuery, normalizedQuery string, budgets .
 	return sources
 }
 
-func extractLetStatements(query string) []LetStatement {
+func extractLetStatements(query string, budgets ...*parseBudget) []LetStatement {
+	budget := suppliedBudget(budgets)
 	var statements []LetStatement
 	for _, statement := range splitStatements(normalizeNewlines(query)) {
 		cleaned := trimLeadingComments(statement)
-		name, expression, ok := parseLetAssignment(strings.TrimSpace(cleaned))
+		name, expression, ok := parseLetAssignment(strings.TrimSpace(cleaned), budget)
+		if (!ok || expression == "") && quotedLetDeclaration(cleaned, budget) {
+			sourceAbort("unsupported quoted let declaration")
+		}
 		if !ok || expression == "" {
 			continue
 		}
@@ -7732,16 +7769,17 @@ func hasPortableFieldConditions(conditions []Condition) bool {
 	return false
 }
 
-func extractLetNames(query string) map[string]bool {
+func extractLetNames(query string, budgets ...*parseBudget) map[string]bool {
+	budget := suppliedBudget(budgets)
 	names := make(map[string]bool)
 	for _, statement := range splitStatements(normalizeNewlines(query)) {
-		name, _, ok := parseLetAssignment(strings.TrimSpace(trimLeadingComments(statement)))
+		name, _, ok := parseLetAssignment(strings.TrimSpace(trimLeadingComments(statement)), budget)
 		if ok {
 			names[strings.ToLower(name)] = true
 		}
 	}
 	for _, line := range strings.Split(normalizeNewlines(query), "\n") {
-		name, _, ok := parseLetAssignment(strings.TrimSpace(line))
+		name, _, ok := parseLetAssignment(strings.TrimSpace(line), budget)
 		if ok {
 			names[strings.ToLower(name)] = true
 		}
@@ -7754,7 +7792,7 @@ func extractDataSourcesFromQuery(query string, letNames map[string]bool, budgets
 	query = stripLineComments(normalizeNewlines(query))
 	var sources []string
 	for _, line := range strings.Split(query, "\n") {
-		_, rhs, ok := parseLetAssignment(strings.TrimSpace(line))
+		_, rhs, ok := parseLetAssignment(strings.TrimSpace(line), budget)
 		if !ok {
 			continue
 		}
@@ -7855,7 +7893,7 @@ func extractDataSourcesFromStatement(statement string, letNames map[string]bool,
 		return nil
 	}
 
-	if _, rhs, ok := parseLetAssignment(statement); ok {
+	if _, rhs, ok := parseLetAssignment(statement, budget); ok {
 		return extractDataSourcesFromStatement(rhs, letNames, true, budget)
 	}
 
@@ -7889,7 +7927,7 @@ func extractDataSourcesFromStatement(statement string, letNames map[string]bool,
 // qualifiedDataSource returns the table a statement starts with when it is
 // written in another scope, such as workspace("w").T, app("a").T or
 // cluster("c").database("d").T, or named by table("T").
-func qualifiedDataSource(statement string, letNames map[string]bool, budgets ...*parseBudget) string {
+func qualifiedDataSource(statement string, _ map[string]bool, budgets ...*parseBudget) string {
 	budget := suppliedBudget(budgets)
 	rest := strings.TrimSpace(statement)
 	scoped := false
@@ -7921,7 +7959,19 @@ func qualifiedDataSource(statement string, letNames map[string]bool, budgets ...
 	if !scoped {
 		return ""
 	}
-	return leadingDataSource(rest, letNames)
+	// An explicitly qualified entity is not a local let reference.
+	if strings.HasPrefix(rest, "[") {
+		end, _, valid := columnNameSpan(rest, 0, budget)
+		if !valid {
+			sourceAbort("unsupported qualified table identity")
+		}
+		name, valid := decodedColumnName(rest[:end], budget)
+		if !valid || name == "" {
+			sourceAbort("unsupported qualified table identity")
+		}
+		return name
+	}
+	return leadingDataSource(rest, nil)
 }
 
 func extractParenthesizedSources(statement, keyword string, letNames map[string]bool) []string {
@@ -8911,21 +8961,8 @@ func extractLeadingSearchKeyword(query string) string {
 	return value
 }
 
-func parseLetAssignment(line string) (string, string, bool) {
-	line = trimLineComment(line)
-	if !strings.HasPrefix(strings.ToLower(line), "let ") {
-		return "", "", false
-	}
-	rest := strings.TrimSpace(line[len("let "):])
-	eq := indexOutsideQuotesAndParens(rest, "=")
-	if eq <= 0 {
-		return "", "", false
-	}
-	name := strings.TrimSpace(rest[:eq])
-	if !isSimpleIdentifier(name) {
-		return "", "", false
-	}
-	return name, strings.TrimSpace(rest[eq+1:]), true
+func parseLetAssignment(line string, budgets ...*parseBudget) (string, string, bool) {
+	return lexicalLetAssignment(line, suppliedBudget(budgets))
 }
 
 func extractFinalIdentifier(query string) string {

@@ -208,17 +208,25 @@ func cloneScalarPredicate(scalar *ScalarPredicate, budgets ...*parseBudget) *Sca
 
 func kqlContainsLetReference(tree antlr.Tree, names map[string]bool, budgets ...*parseBudget) bool {
 	budget := suppliedBudget(budgets)
-	budget.step()
+	return kqlContainsLetReferenceWithIdentity(tree, names, budget, func(ctx antlr.ParserRuleContext) string { return decodeKQLIdentifier(ctx.GetText(), budget) })
+}
 
-	if primary, ok := tree.(IPrimaryExpressionContext); ok && primary.QUOTED_IDENTIFIER() != nil && names[decodeKQLIdentifier(primary.QUOTED_IDENTIFIER().GetText(), budget)] {
+// Authored identity keeps normalized compound references in the same lexical
+// namespace as their declarations. It never searches string-literal contents.
+func kqlContainsLetReferenceWithIdentity(tree antlr.Tree, names map[string]bool, budget *parseBudget, identity func(antlr.ParserRuleContext) string) bool {
+	budget.step()
+	if len(names) == 0 {
+		return false
+	}
+	if primary, ok := tree.(IPrimaryExpressionContext); ok && primary.QUOTED_IDENTIFIER() != nil && names[identity(primary)] {
 		return true
 	}
-	if identifier, ok := tree.(IIdentifierContext); ok && names[identifier.GetText()] {
+	if identifier, ok := tree.(IIdentifierContext); ok && names[identity(identifier)] {
 		return true
 	}
 	for i := 0; i < tree.GetChildCount(); i++ {
 		budget.step()
-		if kqlContainsLetReference(tree.GetChild(i), names, budget) {
+		if kqlContainsLetReferenceWithIdentity(tree.GetChild(i), names, budget, identity) {
 			return true
 		}
 	}

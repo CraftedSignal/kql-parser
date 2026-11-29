@@ -32,6 +32,28 @@ retained. Consumers must handle or reject these leaves: search no longer emits
 fabricated `_keyword_` Conditions. See the migration guide for failure semantics
 and the distinction from normalized ordinary scalar predicates.
 
+Quoted `let` declaration names use the same exact-case identifier decoding as
+quoted references. For example, `let ['some number']=5; T | where Value > ['some number']`
+records `LetStatements[0].Name == "some number"` and its authored RHS `5`.
+Single/double-quoted names, escaped quotes, verbatim literals, and supported
+compound quoted identities retain their semantic identity without lowercasing.
+Header whitespace and comments are recognized lexically. Declaration/source
+inventories retain these bindings rather than inventing a physical source named
+`let` or treating the scalar binding as an input column.
+
+The existing conservative substitution policy still applies: references not
+proven safe for literal substitution remain complete `BooleanScalar` predicates
+with their authored text. Duplicate identities, shadowing, function scopes, and
+nonliteral calculations are not evaluated. Recursive child extraction inherits
+only the lexical binding inventory, without fabricated declarations or values;
+local shadowing stays conservative. A quoted and unquoted spelling of
+the same identifier share an identity; differently cased names remain distinct
+in semantic binding lookup. Unsupported quoted declaration shapes produce a
+diagnostic instead of fabricated field operands. Header scans and identity
+decoding share the request's work/input/cancellation bounds. Datasource-name
+case policy remains a separate compatibility behavior. See Microsoft's
+[let-name syntax and scope](https://learn.microsoft.com/en-us/kusto/query/let-statement).
+
 OR grouping and `DeduplicateConditions` now distinguish case-sensitive column
 names, right-hand field references, stages, and pipelines. Literal equality to
 `"*"` is retained. The dedup helper keeps only the latest stage for each exact

@@ -59,10 +59,11 @@ type kqlSourceOwners struct {
 }
 
 type kqlExtractionSource struct {
-	Authored  string
-	Mapped    *kqlMappedSource
-	OwnerID   int
-	Inherited map[string]letOrigin
+	Authored    string
+	Mapped      *kqlMappedSource
+	OwnerID     int
+	Inherited   map[string]letOrigin
+	LexicalLets map[string]bool
 }
 
 func associateKQLSource(tree antlr.Tree, src *kqlMappedSource, budget *parseBudget) *kqlSourceOwners {
