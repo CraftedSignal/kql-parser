@@ -8145,7 +8145,9 @@ func isPortableDataSourceCandidate(token string, letNames map[string]bool) bool 
 	}
 	lower := strings.ToLower(token)
 	switch lower {
-	case "dummytable", "lookuptable", "alltables", "true", "false", "t":
+	// This check is used only at source positions. T and t are authored
+	// table identifiers, not normalizer placeholders or Boolean literals.
+	case "dummytable", "lookuptable", "alltables", "true", "false":
 		return false
 	}
 	if _, err := strconv.ParseFloat(token, 64); err == nil {

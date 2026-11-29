@@ -178,6 +178,10 @@ stage/command metadata to 128 KiB; exhaustion returns true. Opaque predicate
 text is never parsed or evaluated. Ordinary no-WHERE search/extend/project
 results remain false. These checks do not authenticate caller-supplied metadata.
 
+`DataSources` retains authored physical table names `T` and `t` as distinct
+identifiers in source positions; neither is an internal normalizer placeholder
+or a Kusto Boolean literal.
+
 `DataSources` excludes let aliases by exact identifier identity: for
 `let Local=SourceA; local | where X==1`, it retains both `SourceA` and the
 physical table `local`; referring to `Local` excludes that local alias instead.

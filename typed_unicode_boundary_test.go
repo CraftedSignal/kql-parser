@@ -66,10 +66,11 @@ func TestTypedOperandInvalidEightDigitUnicodeEscapesRemainDiagnosed(t *testing.T
 }
 
 // Preserve the existing diagnosed/no-typed-condition contract. Syntax recovery
-// may retain a legacy ScalarPredicate independently of those diagnostics.
+// may retain a legacy ScalarPredicate and the authored physical source T
+// independently of those diagnostics. Source inventory is not a typed model.
 func requireRejectedUnicodeModels(t *testing.T, p *ParseResult, s *SemanticQuery) {
 	t.Helper()
-	if len(p.Errors) == 0 || len(s.Errors) == 0 || len(p.Conditions) != 0 || len(s.Conditions) != 0 || p.Dataflow != nil || s.Dataflow != nil || len(p.DataSources) != 0 || len(s.DataSources) != 0 {
+	if len(p.Errors) == 0 || len(s.Errors) == 0 || len(p.Conditions) != 0 || len(s.Conditions) != 0 || p.Dataflow != nil || s.Dataflow != nil || (len(p.DataSources) != 1 || p.DataSources[0] != "T") || (len(s.DataSources) != 1 || s.DataSources[0] != "T") {
 		t.Fatalf("invalid Unicode escape exposed a model: %+v / %+v", p, s)
 	}
 }
