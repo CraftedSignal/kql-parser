@@ -69,7 +69,7 @@ func (s *sourcePatternScan) query(text string, offset, depth int) {
 	text, offset = unwrapSourceQuery(text, offset, depth, s.budget)
 	// Match the existing inventory's line-based let accommodation as well as
 	// ordinary semicolon-separated query statements.
-	s.parts(text, strings.Split(text, "\n"), offset, func(part string, at int) {
+	s.parts(text, splitSourceLogicalLines(text, s.budget), offset, func(part string, at int) {
 		if _, rhs, ok := parseLetAssignment(strings.TrimSpace(part), s.budget); ok {
 			s.statement(rhs, at+strings.Index(part, rhs), true, depth+1)
 		}
@@ -82,6 +82,40 @@ func (s *sourcePatternScan) query(text string, offset, depth int) {
 		cursor = index + len(segment)
 		s.parts(segment, splitStatements(segment), offset+index, func(part string, at int) { s.statement(part, at, i == 0 || i < len(segments)-1, depth+1) })
 	}
+}
+
+// splitSourceLogicalLines keeps the line-based let fallback while joining
+// physical lines that belong to a quoted or bracketed expression. In
+// particular, datatable row data may span lines, and inspecting its first
+// line as a complete source selector would falsely reject its open bracket.
+func splitSourceLogicalLines(text string, budget *parseBudget) []string {
+	budget.step()
+	var lines []string
+	start, depth := 0, 0
+	for i := 0; i < len(text); {
+		budget.step()
+		if token, ok := compoundStringAt(text, i, budget); ok {
+			i = token.end
+			continue
+		}
+		switch text[i] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			if depth > 0 {
+				depth--
+			}
+		case '\n':
+			if depth == 0 {
+				budget.reserveOutput(1)
+				lines = appendTemporary(lines, budget, text[start:i])
+				start = i + 1
+			}
+		}
+		i++
+	}
+	budget.reserveOutput(1)
+	return appendTemporary(lines, budget, text[start:])
 }
 
 func (s *sourcePatternScan) parts(text string, parts []string, offset int, visit func(string, int)) {

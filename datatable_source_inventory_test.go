@@ -3,6 +3,7 @@ package kql
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -36,8 +37,47 @@ func TestDatatableSourceInventory(t *testing.T) {
 		{`datatable(X:string)["DatatableResult ] [ 源"] | union database("D").['A B'] | where X=="x"`, []string{"A B"}},
 		{`datatable(X:string)["a" "b"] | union _dyn | where X=="ab"`, []string{"_dyn"}},
 		{`let n=toscalar(SourceA | count); datatable(X:long)[1] | union DatatableResult | where X==n`, []string{"SourceA", "DatatableResult"}},
+		{"let H = datatable(SHA256:string) [\n \"x\",\n \"y\"\n]; T", []string{"T"}},
+		{"let H = datatable(SHA256:string) [\r\n \"é\", // row one\r\n \"x\"\r\n];\r\nT", []string{"T"}},
+		{"let H = datatable(P:dynamic) [\n dynamic({\"a\":[1,2],\"quoted\":\"] , // [\"}),\n dynamic({\"b\":[3,4]})\n]; T", []string{"T"}},
+		{"datatable(X:string) [\n \"a]\",\n \"b\"\n]", nil},
+		{"T | join (datatable(Id:string) [\n \"x\",\n \"y\"\n]) on Id", []string{"T"}},
 	} {
 		t.Run(tc.query, func(t *testing.T) { assertShortSourceAPIs(t, tc.query, tc.want) })
+	}
+}
+
+func TestMultilineDatatableLetPreservesPublicSourceAndJSON(t *testing.T) {
+	query := "let H = datatable(SHA256:string) [\n \"x\",\n \"y\"\n]; T"
+	wantLet := "datatable(SHA256:string) [\n \"x\",\n \"y\"\n]"
+	for name, result := range map[string]any{
+		"extract":         ExtractConditions(query),
+		"extract context": ExtractConditionsContext(context.Background(), query),
+		"analyze":         AnalyzeQuery(query),
+		"analyze context": AnalyzeQueryContext(context.Background(), query),
+	} {
+		encoded, err := json.Marshal(result)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fields struct {
+			Errors        []string       `json:"errors"`
+			DataSources   []string       `json:"data_sources"`
+			LetStatements []LetStatement `json:"let_statements"`
+			Dataflow      *QueryDataflow `json:"dataflow"`
+		}
+		if err := json.Unmarshal(encoded, &fields); err != nil {
+			t.Fatal(err)
+		}
+		if len(fields.Errors) != 0 || !reflect.DeepEqual(fields.DataSources, []string{"T"}) {
+			t.Fatalf("%s failed multiline let inventory/source mapping: %s", name, encoded)
+		}
+		if len(fields.LetStatements) != 1 || fields.LetStatements[0].Expression != wantLet {
+			t.Fatalf("%s changed authored multiline let span: %s", name, encoded)
+		}
+		if fields.Dataflow == nil || len(fields.Dataflow.Scopes) == 0 || fields.Dataflow.Scopes[0].Source != "T" {
+			t.Fatalf("%s lost following query stage source: %s", name, encoded)
+		}
 	}
 }
 
@@ -104,7 +144,7 @@ func TestGeneratedTabularSourcesDoNotBecomeKeywordSearches(t *testing.T) {
 }
 
 func TestDatatableSourceInventoryLimitsAndRecovery(t *testing.T) {
-	q := `datatable(X:long)[1] | union DatatableResult | where X==1`
+	q := "let H = datatable(X:string) [\n \"x\",\n \"y\"\n]; T"
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	limits := defaultParseLimits()
@@ -117,7 +157,7 @@ func TestDatatableSourceInventoryLimitsAndRecovery(t *testing.T) {
 	if r := AnalyzeQueryContext(ctx, q); len(r.Errors) == 0 || len(r.DataSources) != 0 {
 		t.Fatalf("canceled semantic inventory: %+v", r)
 	}
-	for _, q := range []string{`datatable /* unterminated`, `datatable(X:long)[1`, `datatable(X:string)["unterminated]`, `datatable(X:long)[1] trailing`} {
+	for _, q := range []string{`datatable /* unterminated`, `datatable(X:long)[1`, `datatable(X:string)["unterminated]`, `datatable(X:long)[1] trailing`, "datatable(X:string) [\n \"x\""} {
 		for _, r := range []*ParseResult{ExtractConditions(q), ExtractConditionsContext(context.Background(), q)} {
 			if len(r.Errors) == 0 {
 				t.Fatalf("malformed constructor accepted: %+v", r)
