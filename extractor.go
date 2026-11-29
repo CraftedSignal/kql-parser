@@ -8228,6 +8228,14 @@ func splitStatements(query string) []string {
 
 func extractDataSourcesFromStatement(statement string, letNames map[string]bool, allowLeadingSource bool, budgets ...*parseBudget) []string {
 	budget := suppliedBudget(budgets)
+	statement = strings.TrimSpace(statement)
+	for depth := 0; depth < 16; depth++ {
+		inner, wrapped := parenthesizedQueryExpression(statement, budget)
+		if !wrapped {
+			break
+		}
+		statement = inner
+	}
 	statement = strings.TrimLeft(statement, " \t\r\n(),")
 	statement = stripOuterParens(statement)
 	if statement == "" {
