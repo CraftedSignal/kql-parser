@@ -247,10 +247,32 @@ func TestCaseDistinctKeywordLikeNamesRemainTables(t *testing.T) {
 	for query, want := range map[string]string{
 		`Count`: `Count`, `Datatable`: `Datatable`, `True`: `True`, `False`: `False`,
 		`Parse`: `Parse`, `Take`: `Take`, `Top`: `Top`, `database('d').Count`: `Count`,
+		`count`: `count`, `take`: `take`, `top`: `top`, `parse`: `parse`,
 	} {
 		result := ExtractConditions(query)
 		if len(result.Errors) != 0 || len(result.Conditions) != 0 || !reflect.DeepEqual(result.DataSources, []string{want}) {
 			t.Fatalf("case-distinct identifier was not kept as the exact table name: %q: %+v", query, result)
+		}
+	}
+}
+
+func TestUnquotedTypeKeywordsAreNotBareTableIdentities(t *testing.T) {
+	for _, name := range []string{`dynamic`, `string`, `int`, `long`, `datetime`, `real`, `timespan`} {
+		t.Run(name, func(t *testing.T) {
+			result := ExtractConditions(name)
+			if len(result.Errors) == 0 || len(result.DataSources) != 0 {
+				t.Fatalf("unquoted type keyword was accepted as a table identity: %+v", result)
+			}
+		})
+	}
+
+	for query, want := range map[string]string{
+		`['dynamic']`: `dynamic`, `['string']`: `string`, `['int']`: `int`, `['long']`: `long`,
+		`['datetime']`: `datetime`, `['real']`: `real`, `['timespan']`: `timespan`,
+	} {
+		result := ExtractConditions(query)
+		if len(result.Errors) != 0 || len(result.Conditions) != 0 || !reflect.DeepEqual(result.DataSources, []string{want}) {
+			t.Fatalf("quoted type name was not kept as an exact source: %q: %+v", query, result)
 		}
 	}
 }

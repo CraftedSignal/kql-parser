@@ -9421,10 +9421,27 @@ func exactRootTableIdentity(authored string, budget *parseBudget) string {
 	if !isSimpleIdentifier(name) || name == "true" || name == "false" {
 		return ""
 	}
+	if isKustoNonIdentifierTypeKeyword(name) {
+		return ""
+	}
 	if _, err := strconv.ParseFloat(name, 64); err == nil {
 		return ""
 	}
 	return name
+}
+
+// Kusto's SyntaxFacts marks these type keywords as not usable as identifiers.
+// Keep this check root-only; quoted names and type keywords marked
+// CanBeIdentifier (for example bool, guid, and uuid) remain valid names.
+func isKustoNonIdentifierTypeKeyword(name string) bool {
+	switch strings.ToLower(name) {
+	case "boolean", "byte", "char", "date", "datetime", "double", "dynamic", "float",
+		"int", "int16", "int32", "int64", "int8", "long", "real", "decimal", "string",
+		"time", "timespan", "uint", "uint16", "uint32", "uint64", "uint8", "ulong", "uniqueid":
+		return true
+	default:
+		return false
+	}
 }
 
 func looksLikeURL(value string) bool {
