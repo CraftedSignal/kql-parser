@@ -30,7 +30,8 @@ type sourcePatternScan struct {
 func authoredDataSourcePatterns(query string, budget *parseBudget, tokenLists ...[]antlr.Token) *sourcePatternScan {
 	budget.step()
 	scan := &sourcePatternScan{text: query, original: query, patternSpans: map[kqlByteSpan]bool{}, seen: map[kqlByteSpan]bool{}, patternSeen: map[string]bool{}, budget: budget}
-	// Most IOC queries contain neither wildcard syntax nor table() selectors.
+	// Most IOC queries contain no wildcard, table(), bracketed selectors, or
+	// tabular wrappers.
 	// Do not repeat the statement/let scan for those already bounded inputs.
 	if len(tokenLists) > 0 {
 		if !sourceSelectorsPossible(tokenLists[0], budget) {
@@ -38,7 +39,7 @@ func authoredDataSourcePatterns(query string, budget *parseBudget, tokenLists ..
 		}
 	} else {
 		budget.reserveWork(len(query))
-		if !strings.Contains(query, "*") && !strings.Contains(query, "table") && !strings.Contains(query, "materialize") && !strings.Contains(query, "toscalar") {
+		if !strings.Contains(query, "*") && !strings.Contains(query, "table") && !strings.Contains(query, "[") && !strings.Contains(query, "materialize") && !strings.Contains(query, "toscalar") {
 			return scan
 		}
 	}
@@ -200,9 +201,6 @@ func (s *sourcePatternScan) selector(text string, offset int) {
 	}
 	rest := text[cursor:]
 	if strings.HasPrefix(rest, "[") {
-		if !qualifierPattern {
-			return
-		}
 		end, _, ok := columnNameSpan(rest, 0, s.budget)
 		if !ok {
 			return
@@ -210,7 +208,9 @@ func (s *sourcePatternScan) selector(text string, offset int) {
 		if _, valid := decodedColumnName(rest[:end], s.budget); !valid || !sourceSelectorBoundary(rest, end) {
 			return
 		}
-		s.add(text[:cursor+end], offset, true)
+		// Exact quoted names remain in the authored inventory. Mask their
+		// mapped normalized copies, which may be property-access surrogates.
+		s.add(text[:cursor+end], offset, qualifierPattern)
 		return
 	}
 	end := 0
@@ -336,10 +336,11 @@ func (s *sourcePatternScan) normalizedQuery(text string, mapped *kqlMappedSource
 }
 
 // Inspect the already-budgeted raw tokens rather than rescanning large literal
-// IOC lists. Only union can introduce wildcard tables/databases; table() needs
-// protection even without a wildcard. String predicates are not source roles.
+// IOC lists. Only union can introduce wildcard tables/databases. table() and
+// qualified bracket names need protection without wildcards as well. String
+// predicates are not source roles.
 func sourceSelectorsPossible(tokens []antlr.Token, budget *parseBudget) bool {
-	union, star, database := false, false, false
+	union, star, database, qualifier, bracket := false, false, false, false, false
 	for _, token := range tokens {
 		budget.step()
 		switch token.GetTokenType() {
@@ -349,16 +350,21 @@ func sourceSelectorsPossible(tokens []antlr.Token, budget *parseBudget) bool {
 			union = true
 		case KQLLexerSTAR:
 			star = true
+		case KQLLexerQUOTED_IDENTIFIER, KQLLexerLBRACKET:
+			bracket = true
 		case KQLLexerIDENTIFIER:
 			switch token.GetText() {
 			case "table":
 				return true
 			case "database":
 				database = true
+				qualifier = true
+			case "cluster", "workspace", "app":
+				qualifier = true
 			}
 		}
 	}
-	return union && (star || database)
+	return union && (star || database) || qualifier && bracket
 }
 
 type sourceInventoryContext struct {
