@@ -6020,9 +6020,15 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		var extracted []Condition
 		// A join child (source.Mapped set) parsed as a tabular expression in
 		// its parent, so a lone name there is a table, not a bare term.
+		rootBareTable := hasRootBareTableExpression(tree, budget)
+		if source.Mapped == nil && rootBareTable && len(letStatements) == 0 && len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 &&
+			!hasGeneratedRootSource(tree, extractor, budget) &&
+			!hasAuthenticatedRootBareTableSource(tree, owners, rawStream.GetAllTokens(), budget) {
+			budget.reserveOutput(1)
+			return &ParseResult{Conditions: []Condition{}, Errors: []string{"invalid bare table source: expected a nonempty authored table name"}}
+		}
 		allowGenericKeyword := source.Mapped == nil && (len(lexerErrors.errors) != 0 || len(parserErrors.errors) != 0 ||
-			(!hasStructuredKQLQuery(tree, budget) && len(letStatements) == 0 && !hasGeneratedRootSource(tree, extractor, budget) &&
-				!hasCompleteRootBareTableSource(tree, budget)))
+			(!hasStructuredKQLQuery(tree, budget) && len(letStatements) == 0 && !hasGeneratedRootSource(tree, extractor, budget) && !rootBareTable))
 		extracted, note = extractPortableConditions(query, normalizedQuery, allowGenericKeyword)
 		portableStart := len(conditions)
 		for _, condition := range extracted {
@@ -8358,10 +8364,9 @@ func hasGeneratedRootSource(query IQueryContext, extractor *conditionExtractor, 
 	)
 }
 
-// A complete root expression containing only a table reference is a valid
-// datasource query. A lone identifier is ambiguous with a generic keyword,
-// but KQL gives the table-name interpretation priority when parsing succeeds.
-func hasCompleteRootBareTableSource(query IQueryContext, budget *parseBudget) bool {
+// A complete root expression containing only a table reference is the shape
+// where a single word is ambiguous with generic keyword recovery.
+func hasRootBareTableExpression(query IQueryContext, budget *parseBudget) bool {
 	budget.step()
 	if query == nil || len(query.AllStatement()) != 0 {
 		return false
@@ -8371,6 +8376,51 @@ func hasCompleteRootBareTableSource(query IQueryContext, budget *parseBudget) bo
 		return false
 	}
 	return tabular.TabularSource().TableName() != nil
+}
+
+// The normalized parse tree is insufficient here: earlier normalization may
+// remove wildcard bytes. Authenticate the complete table-name token span back
+// to authored input and require the existing datasource decoder to recognize
+// one nonempty exact identity (including explicitly quoted literal-like names).
+func hasAuthenticatedRootBareTableSource(query IQueryContext, owners *kqlSourceOwners, rawTokens []antlr.Token, budget *parseBudget) bool {
+	budget.step()
+	if !hasRootBareTableExpression(query, budget) || owners == nil || owners.source == nil || len(owners.source.Occurrences) == 0 {
+		return false
+	}
+	tableName := query.TabularExpression().TabularSource().TableName()
+	authored, ok := owners.authoredContext(tableName, budget)
+	if !ok {
+		return false
+	}
+	sources := extractDataSourcesFromQuery(authored, nil, budget)
+	if len(sources) != 1 || sources[0] == "" {
+		return false
+	}
+	tableSpan, ok := owners.contextSpan(tableName)
+	if !ok {
+		return false
+	}
+	authoredSpan, ok := owners.authoredOrigin(tableSpan, budget)
+	if !ok {
+		return false
+	}
+	rootSpan := owners.source.Occurrences[0].Span
+	originalBytes := newKQLRuneByteIndex(owners.source.Original, budget)
+	for _, token := range rawTokens {
+		budget.step()
+		if token == nil || token.GetTokenType() == antlr.TokenEOF || token.GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		start, stop := token.GetStart(), token.GetStop()
+		if start < 0 || stop < start || stop+1 >= len(originalBytes) {
+			return false
+		}
+		span := kqlByteSpan{originalBytes[start], originalBytes[stop+1]}
+		if span.Start < rootSpan.Start || span.End > rootSpan.End || span.Start < authoredSpan.Start || span.End > authoredSpan.End {
+			return false
+		}
+	}
+	return true
 }
 
 // Read explicit piped searches from the parse tree, rather than treating an

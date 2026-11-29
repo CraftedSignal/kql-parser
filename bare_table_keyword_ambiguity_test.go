@@ -126,3 +126,68 @@ func TestBareTableKeywordRulePreservesMappedAndWildcardSources(t *testing.T) {
 		}
 	}
 }
+
+func TestInvalidBareTableSourcesAreDiagnosed(t *testing.T) {
+	for _, query := range []string{
+		`malware*`, `*A`, `A*`, `['']`, `true`, `false`, `1`, `42`,
+		`database("d").true`, `database("d").['']`,
+	} {
+		t.Run(query, func(t *testing.T) {
+			for _, api := range []struct {
+				name string
+				call func(string) any
+			}{
+				{"extract", func(query string) any { return ExtractConditions(query) }},
+				{"extract context", func(query string) any { return ExtractConditionsContext(context.Background(), query) }},
+				{"analyze", func(query string) any { return AnalyzeQuery(query) }},
+				{"analyze context", func(query string) any { return AnalyzeQueryContext(context.Background(), query) }},
+			} {
+				t.Run(api.name, func(t *testing.T) {
+					encoded, err := json.Marshal(api.call(query))
+					if err != nil {
+						t.Fatal(err)
+					}
+					var got struct {
+						Errors             []string    `json:"errors"`
+						Conditions         []Condition `json:"conditions"`
+						DataSources        []string    `json:"data_sources"`
+						DataSourcePatterns []string    `json:"data_source_patterns"`
+					}
+					if err := json.Unmarshal(encoded, &got); err != nil {
+						t.Fatal(err)
+					}
+					if len(got.Errors) == 0 || len(got.Conditions) != 0 || len(got.DataSources) != 0 || len(got.DataSourcePatterns) != 0 {
+						t.Fatalf("invalid bare table was silently accepted or fabricated metadata: %s", encoded)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestQuotedLiteralLikeBareTableNamesRemainExactSources(t *testing.T) {
+	for query, want := range map[string]string{`['1']`: `1`, `['true']`: `true`} {
+		for _, result := range []any{
+			ExtractConditions(query),
+			ExtractConditionsContext(context.Background(), query),
+			AnalyzeQuery(query),
+			AnalyzeQueryContext(context.Background(), query),
+		} {
+			encoded, err := json.Marshal(result)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got struct {
+				Errors      []string    `json:"errors"`
+				Conditions  []Condition `json:"conditions"`
+				DataSources []string    `json:"data_sources"`
+			}
+			if err := json.Unmarshal(encoded, &got); err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Errors) != 0 || len(got.Conditions) != 0 || !reflect.DeepEqual(got.DataSources, []string{want}) {
+				t.Fatalf("quoted literal-like source changed: %s", encoded)
+			}
+		}
+	}
+}

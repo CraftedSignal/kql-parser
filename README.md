@@ -41,7 +41,9 @@ explicit `search` operator to search for words, for example `search "malware"`
 or `SecurityEvent | search "malware"`. This follows Kusto's
 [table-reference syntax](https://learn.microsoft.com/en-us/kusto/query/schema-entities/tables)
 and [search operator](https://learn.microsoft.com/en-us/kusto/query/search-operator).
-Generic keyword recovery remains available for malformed or prose-like input.
+Malformed bare-source spellings that normalize to a different or empty
+selector are diagnosed instead of being reported as exact tables. Generic
+keyword recovery remains available for other malformed or prose-like input.
 
 Quoted `let` declaration names use the same exact-case identifier decoding as
 quoted references. For example, `let ['some number']=5; T | where Value > ['some number']`
