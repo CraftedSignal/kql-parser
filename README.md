@@ -86,6 +86,32 @@ containing search, including older JSON graphs that label search as preserving.
 This is a deliberate conservative compatibility change; ordinary where/filter
 proofs and the documented legacy singleton fallback remain available.
 
+Known tuple-producing scalar functions, including `series_stats`, the tuple
+series-fit/decomposition functions, and multi-array `array_sort_asc`/`desc`,
+make an owning `extend` or `project` stage opaque even with a single alias.
+Microsoft's reference binder renames only the first tuple member for a simple
+assignment and adds the remaining output columns; treating that alias as the
+entire output would fabricate a complete schema. Source text, input scopes,
+predicates, and earlier bindings remain available, while downstream fields
+through that output have unknown provenance. No tuple member names or positions
+are invented. Later explicit scalar assignments can establish new bindings.
+
+Ordinary single-output functions, scalar wrappers/member selection, `_dynamic`
+series counterparts, and array sort with one positional array (optionally
+followed by literal `true`/`false`) keep their existing behavior. An unresolved
+final array-sort argument can be an array or a Boolean, so its arity is opaque.
+Recognition is exact-case and limited to direct unqualified built-in spellings;
+local shadowing of one of those spellings remains opaque because its return
+type is unresolved. Unknown
+or qualified functions retain the existing syntax-only behavior, without a new
+promise to resolve UDF return types. Parenthesized direct calls are recognized.
+The [pinned reference function definitions](https://github.com/microsoft/Kusto-Query-Language/blob/18b93df72dfc77f9bd396e87412fc2ff35a090e2/src/Kusto.Language/Functions.cs)
+return a decomposition tuple for `series_decompose_forecast`, although its
+[public documentation](https://learn.microsoft.com/en-us/kusto/query/series-decompose-forecast-function)
+describes one dynamic array; this disagreement is conservatively opaque too.
+See [multi-column extend results](https://learn.microsoft.com/en-us/kusto/query/extend-operator)
+and [series_stats output](https://learn.microsoft.com/en-us/kusto/query/series-stats-function).
+
 An unaliased integer literal in `project` has a generated output name outside
 this graph's finite naming contract, so the whole projection remains opaque.
 Explicit aliases and quoted numeric column references remain distinct supported

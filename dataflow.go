@@ -399,7 +399,7 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 		}
 		for _, item := range items.AllExtendItem() {
 			b.budget.step()
-			if item.ColumnName() == nil || item.Expression() == nil {
+			if item.ColumnName() == nil || item.Expression() == nil || unrepresentedTupleFunctionOutput(item.Expression(), b.budget) {
 				stage.Effect = "opaque"
 				break
 			}
@@ -425,7 +425,7 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 			}
 			for _, item := range projection.ProjectItemList().AllProjectItem() {
 				b.budget.step()
-				if item.Expression() == nil {
+				if item.Expression() == nil || unrepresentedTupleFunctionOutput(item.Expression(), b.budget) {
 					stage.Effect = "opaque"
 					break
 				}
