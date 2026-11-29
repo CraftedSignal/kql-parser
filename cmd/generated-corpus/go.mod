@@ -4,7 +4,7 @@ go 1.25.0
 
 require (
 	github.com/craftedsignal/kql-parser v0.0.0
-	github.com/craftedsignal/sigma-parser v0.0.0
+	github.com/craftedsignal/sigma-parser v0.4.24
 	gopkg.in/yaml.v3 v3.0.1
 )
 
@@ -14,5 +14,3 @@ require (
 )
 
 replace github.com/craftedsignal/kql-parser => ../..
-
-replace github.com/craftedsignal/sigma-parser => ../../../sigma-parser
