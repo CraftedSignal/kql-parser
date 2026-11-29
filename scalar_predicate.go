@@ -84,9 +84,12 @@ func recognizeKQLOperand(tree antlr.Tree, budgets ...*parseBudget) kqlOperand {
 		case "int", "long", "real", "double", "decimal", "bool", "boolean", "string", "datetime", "date", "timespan", "time", "guid", "dynamic":
 			if args := ctx.ArgumentList(); args != nil && len(args.AllArgument()) == 1 {
 				argument := args.AllArgument()[0]
+				if argument.ASSIGN() != nil || argument.Expression() == nil {
+					return kqlOperand{}
+				}
 				// These documented real literals have identifier-shaped payloads,
 				// but nan and signed inf do not refer to query columns here.
-				if name == "real" && argument.ASSIGN() == nil && argument.Expression() != nil {
+				if name == "real" {
 					switch argument.Expression().GetText() {
 					case "nan", "+inf", "-inf":
 						return kqlOperand{text: text, literal: true, rhs: &Operand{Kind: OperandTyped, Source: text, Type: name}}
