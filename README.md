@@ -230,6 +230,19 @@ Aggregate function symbols also retain their case. An unaliased `SUM(Value)`
 does not acquire the built-in `sum_Value` output: its summarize stage remains
 opaque because the parser cannot determine that function's result schema.
 
+Standalone bracket-quoted column selectors are supported in `project-away`,
+`project-keep`, and `distinct`, including escaped, verbatim and compound string
+identities. For example, `T | project ['A B']=src, Keep | project-away ['A B']`
+removes the exact decoded column `A B` and preserves `Keep` and its binding.
+This follows Kusto's [quoted identifier rules](https://learn.microsoft.com/en-us/kusto/query/schema-entities/entity-names)
+and [project-away semantics](https://learn.microsoft.com/en-us/kusto/query/project-away-operator).
+Quoted selectors retain their authored stage source and remain separate from
+unquoted wildcard patterns; quoted-name suffix forms such as `['Prefix']*`
+are not admitted. Unquoted wildcard removal and `project-keep`/`distinct`
+continue to use the existing conservative opaque dataflow representation.
+The exported `project-reorder` quoted-token accessor and parse-tree shape are
+unchanged; quoted list selectors add accessors without replacing existing ones.
+
 ## Usage
 
 ### Basic Condition Extraction
