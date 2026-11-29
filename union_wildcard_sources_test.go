@@ -44,6 +44,12 @@ func TestUnionWildcardSourceInventoryPublic(t *testing.T) {
 		{`union database('D*').K,K`, []string{"K"}, []string{"database('D*').K"}},
 		{`union database('D*').K,k`, []string{"k"}, []string{"database('D*').K"}},
 		{`union hint.concurrency=2 hint.spread=1 K*,Other`, []string{"Other"}, []string{"K*"}},
+		{`union (union A*,B*), C*`, nil, []string{"A*", "B*", "C*"}},
+		{`union (union A*,B*), A`, []string{"A"}, []string{"A*", "B*"}},
+		{`union (A* | union B*,C*), D*`, nil, []string{"A*", "B*", "C*", "D*"}},
+		{`union (union database('D*').K*, ['literal*']), C*`, []string{"literal*"}, []string{`database('D*').K*`, "C*"}},
+		{`union (union ['Å A*'], database("D É").K*), C*`, []string{"Å A*"}, []string{`database("D É").K*`, "C*"}},
+		{`union (A | join (union B*,C*) on Key),D*`, []string{"A"}, []string{"B*", "C*", "D*"}},
 		{`union *_CL,Other`, []string{"Other"}, []string{"*_CL"}},
 		{`union K*,K*,Other`, []string{"Other"}, []string{"K*"}},
 		{`let Local=Other; union K*,Local`, []string{"Other"}, []string{"K*"}},
@@ -75,6 +81,21 @@ func TestUnionWildcardSourceInventoryPublic(t *testing.T) {
 	}
 }
 
+func TestUnionWildcardNestedCommentSpanOwnership(t *testing.T) {
+	query := `union ( /*nested*/ union A*, B* /*leg*/ ), C*`
+	budget, cancel := newParseBudget(context.Background(), defaultParseLimits())
+	defer cancel()
+	scan := authoredDataSourcePatterns(query, budget)
+	if !reflect.DeepEqual(scan.patterns, []string{"A*", "B*", "C*"}) {
+		t.Fatalf("patterns %q", scan.patterns)
+	}
+	for _, span := range scan.spans {
+		if !scan.patternSpans[span] || query[span.Start:span.End] == "" {
+			t.Fatalf("unowned pattern span %+v", span)
+		}
+	}
+}
+
 func TestUnionWildcardNestedSourceAndOwnership(t *testing.T) {
 	q := `Logs | join (union K*,Other | where Marker==1) on Id`
 	r := ExtractConditions(q)
@@ -99,10 +120,34 @@ func TestUnionWildcardNestedSourceAndOwnership(t *testing.T) {
 	}
 }
 
+func TestNestedUnionWildcardInventoryKeepsOpaqueOutput(t *testing.T) {
+	result := AnalyzeQuery(`union (union A*,B*), C*`)
+	if len(result.Errors) > 0 || result.Dataflow == nil || result.Dataflow.Complete {
+		t.Fatalf("expected a valid but opaque union result: %+v", result)
+	}
+	if !reflect.DeepEqual(result.DataSourcePatterns, []string{"A*", "B*", "C*"}) || len(result.DataSources) != 0 {
+		t.Fatalf("inventory sources=%q patterns=%q", result.DataSources, result.DataSourcePatterns)
+	}
+	foundOpaqueWarning := false
+	for _, warning := range result.Warnings {
+		if strings.Contains(warning, "unsupported_stage_dataflow") && strings.Contains(warning, "unrepresented union output") {
+			foundOpaqueWarning = true
+		}
+	}
+	if !foundOpaqueWarning {
+		t.Fatalf("missing opaque union warning: %v", result.Warnings)
+	}
+}
+
 func TestUnionWildcardInventoryBudgets(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	for _, result := range []*ParseResult{ExtractConditionsContext(ctx, `union K*,Other`), extractConditionsContext(context.Background(), `union K*,Other`, parseLimits{maxInputBytes: 128 << 10, maxNestingDepth: 16, maxTokens: 4096, maxWork: 1, maxOutputItems: 4096, maxMetadataItems: 4096, maxMetadataBytes: 1 << 20})} {
+	for _, result := range []*ParseResult{
+		ExtractConditionsContext(ctx, `union K*,Other`),
+		ExtractConditionsContext(ctx, `union (union A*,B*),C*`),
+		extractConditionsContext(context.Background(), `union K*,Other`, parseLimits{maxInputBytes: 128 << 10, maxNestingDepth: 16, maxTokens: 4096, maxWork: 1, maxOutputItems: 4096, maxMetadataItems: 4096, maxMetadataBytes: 1 << 20}),
+		extractConditionsContext(context.Background(), `union (union A*,B*),C*`, parseLimits{maxInputBytes: 128 << 10, maxNestingDepth: 16, maxTokens: 4096, maxWork: 1, maxOutputItems: 4096, maxMetadataItems: 4096, maxMetadataBytes: 1 << 20}),
+	} {
 		if len(result.Errors) == 0 || len(result.DataSources) > 0 || len(result.DataSourcePatterns) > 0 {
 			t.Fatalf("partial inventory after failure: %+v", result)
 		}

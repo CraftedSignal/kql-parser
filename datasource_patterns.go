@@ -126,7 +126,22 @@ func (s *sourcePatternScan) statement(text string, offset int, leading bool, dep
 	case hasSourceOperatorPrefix(lower, "union"):
 		rest := skipOperatorParameters(strings.TrimSpace(text[len("union"):]))
 		at := offset + strings.Index(text, rest)
-		s.parts(rest, splitCommaList(rest), at, func(part string, start int) { s.selector(part, start) })
+		s.parts(rest, splitCommaList(rest), at, func(part string, start int) {
+			trimmed := strings.TrimSpace(part)
+			leading := strings.Index(part, trimmed)
+			if leading >= 0 && len(trimmed) >= 2 && trimmed[0] == '(' {
+				// A union operand may be a complete parenthesized query, including
+				// another union or a pipeline with nested source operators. Scan it
+				// recursively so wildcard selector spans are authenticated before
+				// normalized source inventory is collected.
+				s.budget.reserveWork(len(trimmed))
+				if findMatchingParen(trimmed, 0) == len(trimmed)-1 {
+					s.query(trimmed, start+leading, depth+1)
+					return
+				}
+			}
+			s.selector(part, start)
+		})
 	case strings.HasPrefix(lower, "join "), strings.HasPrefix(lower, "lookup "):
 		space := strings.IndexByte(text, ' ')
 		rest := skipOperatorParameters(strings.TrimSpace(text[space+1:]))
