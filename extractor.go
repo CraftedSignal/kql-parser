@@ -85,7 +85,7 @@ type Pipeline struct {
 	Operator  string `json:"operator,omitempty"` // How it nests: union, join, lookup or subquery; empty for the query and parenthesized sources
 	PipeStage int    `json:"pipe_stage"`         // Stage of the nesting operator in Parent
 	Operators int    `json:"operators"`          // Tabular operators the pipeline applies to its source
-	Source    string `json:"source,omitempty"`   // Table or let name the pipeline reads, as written; empty when it reads an expression
+	Source    string `json:"source,omitempty"`   // Table or let name the pipeline reads, as written; empty for expressions or unavailable authored source
 }
 
 // FieldProvenance indicates where a field originates relative to a join
@@ -146,7 +146,8 @@ type conditionExtractor struct {
 	aggregateLists      map[antlr.Tree]*aggregateListProgress
 	aggregationContexts []*AggregationItemContext // Positional owners parallel to aggregations
 
-	sourceOwners *kqlSourceOwners
+	sourceOwners    *kqlSourceOwners
+	sourceSelectors *sourcePatternScan
 	*BaseKQLParserListener
 	conditions          []Condition
 	computedFields      map[string]string // Fields created by extend/project: computed field -> source field
@@ -155,6 +156,7 @@ type conditionExtractor struct {
 	groupByExpressions  []string          // Unaliased summarize BY expressions that are not plain columns
 	aggregations        []Aggregation     // Aggregations computed by summarize
 	pipelines           []Pipeline        // Tabular pipelines, in query order
+	inventorySources    []string          // Effective native source names, separate from authored graph text
 	pipelineStack       []int             // Pipelines enclosing the current tree position
 	operatorStages      []int             // Stages of the tabular operators enclosing the current tree position
 	queryPipeline       int               // The query's own pipeline, or -1
@@ -5937,10 +5939,12 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 	}
 
+	selectors := authoredDataSourcePatterns(query, budget, rawStream.GetAllTokens())
 	extractor := &conditionExtractor{
 		budget:              budget,
 		emptyColumnStages:   emptyColumns,
 		sourceOwners:        owners,
+		sourceSelectors:     selectors,
 		conditions:          make([]Condition, 0),
 		computedFields:      make(map[string]string), // computed field -> source field
 		computedExpressions: make(map[string]string), // computed field -> expression
@@ -6067,7 +6071,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 	}
 
-	dataSources, dataSourcePatterns, protectedSourceInventory := extractPortableSourceInventory(query, normalizedQuery, source.LexicalLets, budget, sourceInventoryContext{mapped: mappedSource, tokens: rawStream.GetAllTokens()})
+	dataSources, dataSourcePatterns, protectedSourceInventory := extractPortableSourceInventory(query, normalizedQuery, source.LexicalLets, budget, sourceInventoryContext{mapped: mappedSource, tokens: rawStream.GetAllTokens(), selectors: selectors})
 	if searchCount > 0 && !protectedSourceInventory {
 		dataSources = searchSources(extractor, budget)
 	}
@@ -6298,11 +6302,12 @@ func (e *conditionExtractor) EnterTabularExpression(ctx *TabularExpressionContex
 	case *LookupOperatorContext:
 		operator = "lookup"
 	}
-	source := ""
+	source, effectiveSource := "", ""
 	if ctx.TabularSource() != nil && ctx.TabularSource().TableName() != nil {
-		source = ctx.TabularSource().TableName().GetText()
+		source = e.authoredPipelineSource(ctx.TabularSource().TableName())
+		effectiveSource = ctx.TabularSource().TableName().GetText()
 	}
-	e.pushPipeline(operator, source)
+	e.pushPipeline(operator, source, effectiveSource)
 	if e.dataflowPipelines == nil {
 		e.dataflowPipelines = make(map[*TabularExpressionContext]int)
 	}
@@ -6329,12 +6334,50 @@ func (e *conditionExtractor) EnterUnionTable(ctx *UnionTableContext) {
 		return
 	}
 	if ctx.TableName() != nil {
-		e.pushPipeline("union", ctx.TableName().GetText())
+		e.pushPipeline("union", e.authoredPipelineSource(ctx.TableName()), ctx.TableName().GetText())
 		e.pipelineStack = e.pipelineStack[:len(e.pipelineStack)-1]
 	}
 }
 
-func (e *conditionExtractor) pushPipeline(operator, source string) {
+// authoredPipelineSource accepts only the mapped occurrence of a named source.
+// Generated table placeholders have no authored occurrence and remain empty;
+// a same-spelled table explicitly present in the input is retained.
+func (e *conditionExtractor) authoredPipelineSource(ctx antlr.ParserRuleContext) string {
+	e.budget.step()
+	if ctx == nil || e.sourceOwners == nil {
+		return ""
+	}
+	source, ok := e.sourceOwners.authoredContext(ctx, e.budget)
+	if !ok {
+		return ""
+	}
+	// A generated table token can map to the entire authored operator that
+	// required it. Ownership alone does not make that operator a named input.
+	if source != ctx.GetText() && (strings.HasPrefix(strings.TrimSpace(source), "|") || isKQLLeadingOperator(source, 0, len(source))) {
+		return ""
+	}
+	// Deleting a wildcard can leave the surviving table token narrower than
+	// its authored selector. Restore only a verified containing occurrence.
+	if selectors := e.sourceSelectors; selectors != nil && selectors.original == e.sourceOwners.source.Original {
+		if span, valid := e.sourceOwners.contextSpan(ctx); valid {
+			if origin, owned := e.sourceOwners.authoredOrigin(span, e.budget); owned {
+				source = selectors.fullSourceSelector(origin, source)
+			}
+		}
+	}
+	e.budget.reserveMetadataStrings(1, source)
+	return source
+}
+
+func (e *conditionExtractor) pushPipeline(operator, source, effectiveSource string) {
+	// A synthetic or expression input has no effective physical source either.
+	// Actual named inputs retain the native inventory spelling independently
+	// of graph text (for example, workbook template replacement tables).
+	if source == "" {
+		effectiveSource = ""
+	}
+	e.budget.reserveMetadataStrings(1, effectiveSource)
+	e.inventorySources = append(e.inventorySources, effectiveSource)
 	// A source feeds its pipeline before the first operator; other nested
 	// pipelines feed the operator that contains them.
 	stage := e.currentStage
@@ -7709,7 +7752,9 @@ func extractPortableSourceInventory(originalQuery, normalizedQuery string, inher
 	}
 
 	var scan *sourcePatternScan
-	if len(contexts) > 0 {
+	if len(contexts) > 0 && contexts[0].selectors != nil && contexts[0].selectors.original == originalQuery {
+		scan = contexts[0].selectors
+	} else if len(contexts) > 0 {
 		scan = authoredDataSourcePatterns(originalQuery, budget, contexts[0].tokens)
 	} else {
 		scan = authoredDataSourcePatterns(originalQuery, budget)

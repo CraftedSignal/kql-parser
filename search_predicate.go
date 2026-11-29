@@ -167,11 +167,15 @@ func equalSearchPredicate(a, b *SearchPredicate, budget *parseBudget) bool {
 func searchSources(extractor *conditionExtractor, budget *parseBudget) []string {
 	budget.step()
 	var sources []string
-	for _, pipeline := range extractor.pipelines {
+	for index, pipeline := range extractor.pipelines {
 		budget.step()
-		if pipeline.Source != "" && !strings.EqualFold(pipeline.Source, "search") {
+		source := pipeline.Source
+		if index < len(extractor.inventorySources) {
+			source = extractor.inventorySources[index]
+		}
+		if source != "" && !strings.EqualFold(source, "search") {
 			budget.reserveOutput(1)
-			sources = appendUnique(sources, pipeline.Source)
+			sources = appendUnique(sources, source)
 		}
 	}
 	for _, context := range extractor.searchOrder {
