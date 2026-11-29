@@ -101,6 +101,153 @@ func TestUnionQueryExpressionSourcesAreInventoriedRecursively(t *testing.T) {
 	}
 }
 
+func TestTopLevelCommentWrappedSourceInventory(t *testing.T) {
+	cases := []struct {
+		name    string
+		query   string
+		sources []string
+	}{
+		{
+			name:    "nested union through block-comment wrappers",
+			query:   `( /* outer Ghost,Missing */ ((union A,B)) /* inner Ghost,Missing */ )`,
+			sources: []string{"A", "B"},
+		},
+		{
+			name:    "pipeline through block-comment wrappers",
+			query:   `( /* outer Ghost,Missing */ ((A | where Value == 1)) /* inner Ghost,Missing */ )`,
+			sources: []string{"A"},
+		},
+		{
+			name:    "table through block-comment wrappers",
+			query:   `( /* outer Ghost,Missing */ (A) /* inner Ghost,Missing */ )`,
+			sources: []string{"A"},
+		},
+		{
+			name: "line-comment control",
+			query: `( // outer Ghost,Missing
+ ((union A,B)) // inner Ghost,Missing
+)`,
+			sources: []string{"A", "B"},
+		},
+		{
+			name:    "string decoy in wrapped pipeline",
+			query:   `( /* outer Ghost,Missing */ (A | where Value == "union Ghost,Missing") /* inner Ghost,Missing */ )`,
+			sources: []string{"A"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			check := func(name string, value any, errors []string) {
+				t.Helper()
+				data, err := json.Marshal(value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var restored struct {
+					DataSources []string `json:"data_sources"`
+				}
+				if err := json.Unmarshal(data, &restored); err != nil {
+					t.Fatal(err)
+				}
+				if len(errors) != 0 || !reflect.DeepEqual(restored.DataSources, tc.sources) {
+					t.Errorf("%s sources=%q errors=%q; want %q", name, restored.DataSources, errors, tc.sources)
+				}
+			}
+			parsed := ExtractConditions(tc.query)
+			check("extract", parsed, parsed.Errors)
+			parsed = ExtractConditionsContext(context.Background(), tc.query)
+			check("extract context", parsed, parsed.Errors)
+			semantic := AnalyzeQuery(tc.query)
+			check("analyze", semantic, semantic.Errors)
+			semantic = AnalyzeQueryContext(context.Background(), tc.query)
+			check("analyze context", semantic, semantic.Errors)
+		})
+	}
+}
+
+func TestWrappedUnionInventoryInJoinSubquery(t *testing.T) {
+	query := `T | join (union ( /* outer Ghost,Missing */ ((union A,B)) /* inner Ghost,Missing */ ), C) on Id`
+	for _, result := range []*ParseResult{ExtractConditions(query), ExtractConditionsContext(context.Background(), query)} {
+		if len(result.Errors) != 0 || len(result.Joins) != 1 || result.Joins[0].Subsearch == nil || !reflect.DeepEqual(result.Joins[0].Subsearch.DataSources, []string{"A", "B", "C"}) {
+			t.Errorf("extract join inventory=%+v", result)
+		}
+	}
+	for _, result := range []*SemanticQuery{AnalyzeQuery(query), AnalyzeQueryContext(context.Background(), query)} {
+		if len(result.Errors) != 0 || len(result.Joins) != 1 || result.Joins[0].Subquery == nil || !reflect.DeepEqual(result.Joins[0].Subquery.DataSources, []string{"A", "B", "C"}) {
+			t.Errorf("analyze join inventory=%+v", result)
+		}
+	}
+}
+
+func TestTopLevelCommentWrappedInventoryMalformedAndResourceBounds(t *testing.T) {
+	malformed := `( /* outer Ghost,Missing */ ((union A,B))`
+	for name, result := range map[string]struct {
+		sources []string
+		errors  []string
+	}{
+		"extract": {ExtractConditions(malformed).DataSources, ExtractConditions(malformed).Errors},
+		"analyze": {AnalyzeQuery(malformed).DataSources, AnalyzeQuery(malformed).Errors},
+	} {
+		if len(result.errors) == 0 {
+			t.Errorf("%s accepted malformed wrapper", name)
+		}
+		for _, source := range result.sources {
+			if source == "Ghost" || source == "Missing" {
+				t.Errorf("%s included a comment decoy source: %q", name, result.sources)
+			}
+		}
+	}
+
+	const query = `( /* outer Ghost,Missing */ ((union A,B)) /* inner Ghost,Missing */ )`
+	ctx, stop := context.WithCancel(context.Background())
+	stop()
+	if result := ExtractConditionsContext(ctx, query); len(result.Errors) == 0 || len(result.DataSources) != 0 {
+		t.Fatalf("canceled extraction returned partial inventory: %+v", result)
+	}
+	if result := AnalyzeQueryContext(ctx, query); len(result.Errors) == 0 || len(result.DataSources) != 0 {
+		t.Fatalf("canceled analysis returned partial inventory: %+v", result)
+	}
+	limits := defaultParseLimits()
+	limits.maxWork = 1
+	if result := extractConditionsContext(context.Background(), query, limits); len(result.Errors) == 0 || len(result.DataSources) != 0 {
+		t.Fatalf("work-limited extraction returned partial inventory: %+v", result)
+	}
+	if result := analyzeQueryContext(context.Background(), query, limits); len(result.Errors) == 0 || len(result.DataSources) != 0 {
+		t.Fatalf("work-limited analysis returned partial inventory: %+v", result)
+	}
+
+	b, cancel := newParseBudget(context.Background(), defaultParseLimits())
+	got := extractDataSourcesFromQuery(query, nil, b)
+	used := b.work
+	cancel()
+	if !reflect.DeepEqual(got, []string{"A", "B"}) {
+		t.Fatalf("bounded recursive inventory=%q", got)
+	}
+	for _, tc := range []struct {
+		limit int
+		want  string
+	}{{used, ""}, {used - 1, "work budget"}} {
+		limits := defaultParseLimits()
+		limits.maxWork = tc.limit
+		budget, cancel := newParseBudget(context.Background(), limits)
+		func() {
+			defer func() {
+				got := recover()
+				if tc.want == "" && got != nil {
+					t.Errorf("exact source-inventory budget rejected: %v", got)
+				}
+				if tc.want != "" && (got == nil || !strings.Contains(parseFailure(got).Error(), tc.want)) {
+					t.Errorf("one-short source-inventory budget did not reject: %v", got)
+				}
+			}()
+			if result := extractDataSourcesFromQuery(query, nil, budget); tc.want == "" && !reflect.DeepEqual(result, []string{"A", "B"}) {
+				t.Errorf("exact budget inventory=%q", result)
+			}
+		}()
+		cancel()
+	}
+}
+
 func TestNestedUnionInventoryPreservesAuthoredCondition(t *testing.T) {
 	query := `union withsource=Src kind=outer (union A,B), C | where OriginalField == 1`
 	parsed := ExtractConditions(query)
