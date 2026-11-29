@@ -455,6 +455,13 @@ func newKQLMappedSource(query string, budget *parseBudget) *kqlMappedSource {
 	if len(sourceText) >= len("materialize") && strings.EqualFold(sourceText[:len("materialize")], "materialize") && strings.HasPrefix(strings.TrimSpace(sourceText[len("materialize"):]), "(") {
 		appendNestedKQLInventory(src, query, sourceSpan, 0, budget)
 	}
+	// A parenthesized main query has the same tabular operators as its body,
+	// but the top-level delimiter pass above intentionally ignores pipes at
+	// nonzero depth. Inventory that body so those operators retain authored
+	// spans just like a parenthesized join/union leg.
+	if isKQLFullyParenthesized(query, selected, budget) {
+		appendNestedKQLInventory(src, query, selected, 0, budget)
+	}
 	// Partition the immutable original once so every text byte has one owner.
 	budget.outputSize(4 + 2*len(src.Occurrences))
 	boundaries := []int{0, len(query), selected.Start, selected.End}
@@ -573,6 +580,52 @@ func trimKQLSpan(text string, lo, hi int) kqlByteSpan {
 		hi--
 	}
 	return kqlByteSpan{lo, hi}
+}
+
+func skipKQLSourceTrivia(text string, at, end int, budget *parseBudget) int {
+	for at < end {
+		if isKQLSpaceByte(text[at]) {
+			budget.step()
+			at++
+			continue
+		}
+		if isKQLCommentStart(text, at, end) {
+			next, _ := skipKQLLexicalRegion(text, at, end, budget)
+			at = next
+			continue
+		}
+		break
+	}
+	return at
+}
+
+// isKQLFullyParenthesized recognizes a query whose first nontrivia token is
+// an opening parenthesis and whose matching close is the last nontrivia token.
+// It is deliberately lexical: parentheses inside comments and literals do
+// not affect the wrapper boundary.
+func isKQLFullyParenthesized(text string, span kqlByteSpan, budget *parseBudget) bool {
+	lo := skipKQLSourceTrivia(text, span.Start, span.End, budget)
+	if lo >= span.End || text[lo] != '(' {
+		return false
+	}
+	depth := 0
+	for at := lo; at < span.End; at++ {
+		budget.step()
+		if next, ok := skipKQLLexicalRegion(text, at, span.End, budget); ok {
+			at = next - 1
+			continue
+		}
+		switch text[at] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				return skipKQLSourceTrivia(text, at+1, span.End, budget) == span.End
+			}
+		}
+	}
+	return false
 }
 
 func appendKQLStageInventory(src *kqlMappedSource, query string, lo, hi, ordinal, ownerID int, budget *parseBudget) {
@@ -804,6 +857,12 @@ func appendNestedKQLInventory(src *kqlMappedSource, query string, span kqlByteSp
 					}
 					stageStart = i + 1
 				}
+			}
+			// A redundant wrapper hides its inner pipe from the level-zero scan
+			// above. Continue only when the complete body is itself parenthesized;
+			// this avoids treating scalar function arguments as tabular queries.
+			if pipe < 0 && parentStage == 0 && isKQLFullyParenthesized(query, body, budget) {
+				scan(body.Start, body.End)
 			}
 			at = close - 1
 		}
