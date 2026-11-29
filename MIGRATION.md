@@ -131,3 +131,15 @@ Its existing latest-stage projection now runs independently for each exact
 field and pipeline. It preserves literal equality to `"*"`; that value is a
 literal, not an unrestricted search. This helper projects flat conditions and
 does not replace the expression tree or simplify its Boolean semantics.
+
+## Search output provenance
+
+`search` predicates retain their original input scope, text, kind, table selectors,
+and stage/pipeline identity. Their output is now an opaque dataflow scope with a
+bounded diagnostic and `Dataflow.Complete == false`: search generates `$table`
+and has schema-dependent `project-smart` output. Do not carry prior field bindings
+through that scope. Later explicit assignments retain their own bindings, while
+unknown input dependencies remain unknown. Extraction/analysis still preserve
+valid queries without parse errors. The input-event-type proof excludes search,
+including persisted pre-fix graphs marked as complete preserving filters. Use
+where/filter-only proofs or treat the event type as unknown.

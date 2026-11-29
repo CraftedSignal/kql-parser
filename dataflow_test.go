@@ -330,7 +330,7 @@ func TestDataflowParameterReplacementKeepsAuthoredRHS(t *testing.T) {
 
 func TestDataflowSearchAfterAssignmentKeepsReadScope(t *testing.T) {
 	result := ExtractConditions(`T | extend x=src | search "needle" | where x=="a"`)
-	if len(result.Errors) != 0 || result.Dataflow == nil || !result.Dataflow.Complete || len(result.Dataflow.Stages) != 3 || result.Dataflow.Stages[1].Effect != "filter" || result.Dataflow.Stages[1].Source != `search "needle"` {
+	if len(result.Errors) != 0 || result.Dataflow == nil || result.Dataflow.Complete || len(result.Dataflow.Stages) != 3 || result.Dataflow.Stages[1].Effect != "opaque" || result.Dataflow.Stages[1].Source != `search "needle"` {
 		t.Fatalf("search stage ownership changed: %+v", result)
 	}
 	if result.Expression == nil || len(result.Expression.Children) != 2 || result.Expression.Children[0].Search == nil || result.Expression.Children[0].Search.StageID != result.Dataflow.Stages[1].ID || result.Expression.Children[0].Search.InputScopeID != result.Dataflow.Stages[0].OutputScopeID {
