@@ -7993,17 +7993,59 @@ func extractPortableSourceInventory(originalQuery, normalizedQuery string, inher
 	}
 	sources := scan.wrapperExactSources(letNames)
 	authored := extractDataSourcesFromQuery(scan.exactQuery(), letNames, budget)
+	budget.reserveMetadata(len(sources)+len(authored), 0)
+	authoredSources := make(map[string]bool, len(sources)+len(authored))
 	for _, name := range authored {
 		sources = appendUnique(sources, name)
+	}
+	for _, name := range sources {
+		budget.step()
+		authoredSources[name] = true
 	}
 	var mapped *kqlMappedSource
 	if len(contexts) > 0 {
 		mapped = contexts[0].mapped
 	}
+	syntheticAliases := kqlMappedSourceAliases(mapped, budget)
 	for _, name := range extractDataSourcesFromQuery(scan.normalizedQuery(normalizedQuery, mapped), letNames, budget) {
+		// A normalized name can be generated from a bracketed Unicode table
+		// identity. Suppress only aliases whose non-exact source-map piece owns
+		// that authored selector; other normalized-only sources remain eligible.
+		if syntheticAliases[name] && !authoredSources[name] {
+			continue
+		}
 		sources = appendUnique(sources, name)
 	}
 	return sources, scan.patterns, len(scan.spans) > 0 || len(scan.wrappers) > 0
+}
+
+func kqlMappedSourceAliases(mapped *kqlMappedSource, budget *parseBudget) map[string]bool {
+	if mapped == nil {
+		return nil
+	}
+	budget.reserveMetadata(len(mapped.Pieces), 0)
+	aliases := make(map[string]bool, len(mapped.Pieces))
+	for _, piece := range mapped.Pieces {
+		budget.step()
+		if piece.Exact || piece.Origin.Start < 0 || piece.Origin.End > len(mapped.Original) || piece.Origin.Start >= piece.Origin.End {
+			continue
+		}
+		authored := strings.TrimSpace(mapped.Original[piece.Origin.Start:piece.Origin.End])
+		if !strings.HasPrefix(authored, "[") || !strings.HasSuffix(authored, "]") {
+			continue
+		}
+		authoredName := sourcePositionDataSource(authored, nil, budget)
+		if authoredName == "" {
+			continue
+		}
+		normalized := strings.TrimSpace(piece.Text)
+		normalized = strings.TrimPrefix(normalized, ".")
+		if isSimpleIdentifier(normalized) && normalized != authoredName {
+			budget.reserveMetadataStrings(1, normalized)
+			aliases[normalized] = true
+		}
+	}
+	return aliases
 }
 
 func extractLetStatements(query string, budgets ...*parseBudget) []LetStatement {

@@ -176,3 +176,115 @@ func TestNestedUnionRecoveryDoesNotInventUnionSource(t *testing.T) {
 		}
 	}
 }
+
+func TestNestedUnionUnicodeSourcesDoNotLeakNormalizedAliases(t *testing.T) {
+	cases := []struct {
+		name    string
+		query   string
+		sources []string
+	}{
+		{
+			name:    "qualified bracketed unicode",
+			query:   `union (union database("D").['B É']), C`,
+			sources: []string{"B É", "C"},
+		},
+		{
+			name:    "quoted unicode",
+			query:   `union (union ['Å A'], database("D").['B É']), C`,
+			sources: []string{"Å A", "B É", "C"},
+		},
+		{
+			name:    "double quoted unicode identity",
+			query:   `union (union database("D").["B É"]), C`,
+			sources: []string{"B É", "C"},
+		},
+		{
+			name:    "authored underscore alias remains distinct",
+			query:   `union (union database("D").['B É'], _B___), C`,
+			sources: []string{"B É", "_B___", "C"},
+		},
+		{
+			name:    "quoted unicode with let and dynamic leg",
+			query:   `let U = database("D").['B É']; union (union U,_dyn), C`,
+			sources: []string{"B É", "_dyn", "C"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			check := func(name string, value any, errors []string) {
+				t.Helper()
+				data, err := json.Marshal(value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var restored struct {
+					DataSources []string `json:"data_sources"`
+				}
+				if err := json.Unmarshal(data, &restored); err != nil {
+					t.Fatal(err)
+				}
+				if len(errors) != 0 || !reflect.DeepEqual(restored.DataSources, tc.sources) {
+					t.Errorf("%s sources=%q errors=%q; want %q", name, restored.DataSources, errors, tc.sources)
+				}
+			}
+			r := ExtractConditions(tc.query)
+			check("extract", r, r.Errors)
+			r = ExtractConditionsContext(context.Background(), tc.query)
+			check("extract context", r, r.Errors)
+			s := AnalyzeQuery(tc.query)
+			check("analyze", s, s.Errors)
+			s = AnalyzeQueryContext(context.Background(), tc.query)
+			check("analyze context", s, s.Errors)
+		})
+	}
+}
+
+func TestNestedUnicodeSourceInJoinKeepsMappedOwnership(t *testing.T) {
+	query := `T0 | join (database("D").['B É'] | where X == 1) on Key`
+	for _, result := range []*ParseResult{ExtractConditions(query), ExtractConditionsContext(context.Background(), query)} {
+		assertDatasourceCaseLevels(t, result, [][]string{{"T0", "B É"}, {"B É"}})
+		assertShortSourceParseRoundTrip(t, result)
+		if len(result.Errors) != 0 || len(result.Joins) != 1 || len(result.Joins[0].Subsearch.Conditions) != 1 || result.Joins[0].Subsearch.Conditions[0].Field != "X" {
+			t.Fatalf("mapped join source/condition changed: %+v", result)
+		}
+	}
+	for _, result := range []*SemanticQuery{AnalyzeQuery(query), AnalyzeQueryContext(context.Background(), query)} {
+		assertSemanticDatasourceCaseLevels(t, result, [][]string{{"T0", "B É"}, {"B É"}})
+		data, err := json.Marshal(result)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var decoded SemanticQuery
+		if err := json.Unmarshal(data, &decoded); err != nil {
+			t.Fatal(err)
+		}
+		assertSemanticDatasourceCaseLevels(t, &decoded, [][]string{{"T0", "B É"}, {"B É"}})
+	}
+}
+
+func TestNestedUnicodeSourceAliasBudgetAndMalformedRecovery(t *testing.T) {
+	query := `union (union database("D").['B É']), C`
+	limits := defaultParseLimits()
+	limits.maxWork = 1
+	for _, result := range []*ParseResult{extractConditionsContext(context.Background(), query, limits)} {
+		if len(result.Errors) == 0 || len(result.DataSources) != 0 {
+			t.Fatalf("partial source inventory after budget exhaustion: %+v", result)
+		}
+	}
+	semantic := analyzeQueryContext(context.Background(), query, limits)
+	if len(semantic.Errors) == 0 || len(semantic.DataSources) != 0 {
+		t.Fatalf("partial semantic source inventory after budget exhaustion: %+v", semantic)
+	}
+
+	malformed := `union (union database("D").['B É']),`
+	for _, result := range []*ParseResult{ExtractConditions(malformed), ExtractConditionsContext(context.Background(), malformed)} {
+		if len(result.Errors) == 0 {
+			t.Fatalf("malformed nested source accepted: %+v", result)
+		}
+		for _, source := range result.DataSources {
+			if source == "_B___" {
+				t.Fatalf("malformed nested source leaked normalized alias: %+v", result)
+			}
+		}
+	}
+}
