@@ -7714,7 +7714,7 @@ func extractPortableSourceInventory(originalQuery, normalizedQuery string, inher
 	} else {
 		scan = authoredDataSourcePatterns(originalQuery, budget)
 	}
-	var sources []string
+	sources := scan.wrapperExactSources(letNames)
 	authored := extractDataSourcesFromQuery(scan.exactQuery(), letNames, budget)
 	for _, name := range authored {
 		sources = appendUnique(sources, name)
@@ -7726,7 +7726,7 @@ func extractPortableSourceInventory(originalQuery, normalizedQuery string, inher
 	for _, name := range extractDataSourcesFromQuery(scan.normalizedQuery(normalizedQuery, mapped), letNames, budget) {
 		sources = appendUnique(sources, name)
 	}
-	return sources, scan.patterns, len(scan.spans) > 0
+	return sources, scan.patterns, len(scan.spans) > 0 || len(scan.wrappers) > 0
 }
 
 func extractLetStatements(query string, budgets ...*parseBudget) []LetStatement {
@@ -8091,11 +8091,11 @@ func leadingDataSource(statement string, letNames map[string]bool, budgets ...*p
 		// identifiers. Keep authored spelling elsewhere; only inventory is decoded.
 		return name
 	}
-	// Failed namespace resolution must not fabricate its selector function as
-	// a physical table. Ordinary function-source inventory remains unchanged.
+	// Calls name computations or table-valued functions, not physical tables.
+	// Recognized constant/qualified selectors are handled before this fallback.
 	if open := strings.IndexByte(statement, '('); open > 0 {
-		switch strings.TrimSpace(statement[:open]) {
-		case "database", "cluster", "workspace", "app", "table":
+		name := strings.TrimSpace(statement[:open])
+		if isSimpleIdentifier(name) {
 			return ""
 		}
 	}
