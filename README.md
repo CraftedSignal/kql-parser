@@ -194,6 +194,11 @@ stage/command metadata to 128 KiB; exhaustion returns true. Opaque predicate
 text is never parsed or evaluated. Ordinary no-WHERE search/extend/project
 results remain false. These checks do not authenticate caller-supplied metadata.
 
+`datatable` constructs rows inside the query and does not add a physical
+`DatatableResult` datasource. Its normalization surrogate is excluded by
+source occurrence; a separately authored table named `DatatableResult` remains
+in the inventory, including beside constructors and inside tabular wrappers.
+
 `DataSources` preserves qualified bracketed table identities such as
 `database("D").['A B']`; normalized parser surrogates are excluded by source
 occurrence, while independently authored tables with those spellings remain.
