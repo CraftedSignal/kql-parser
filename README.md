@@ -131,9 +131,35 @@ text is never parsed or evaluated. Ordinary no-WHERE search/extend/project
 results remain false. These checks do not authenticate caller-supplied metadata.
 
 Parser-produced `ComputedFields` and `ComputedExpressions` use exact-case keys.
-`ClassifyFieldProvenance` also compares exact column names: `User` and `user`
-can originate on different sides of a join. Callers constructing `ParseResult`
-values must preserve the authored case in computed-field map keys.
+`ClassifyFieldProvenance` compares exact column names. It now proves output
+origins from validated dataflow rather than historical condition/computed-field
+summaries. It supports a single selected-pipeline join followed by row filters
+or schema-preserving operators. `joined` requires a known right output and
+proven absence on the left; collisions or open left schemas are ambiguous.
+Left-only and right-only semi/anti flavors restrict origins to their returned
+side. Later projection, rename, assignment, additional joins, missing or malformed
+graphs, and exhausted inference budgets return `ambiguous`. `join_key` denotes an
+ON-clause role, not a guarantee that the named column survives in the output;
+this bounded explicit role lookup remains available without dataflow, including
+for multiple joins. Output-origin certainty requires the validated graph.
+The helper revalidates reconstructed graphs and ignores stale `ExposedFields`;
+structural validation does not authenticate caller-authored metadata. Work is
+bounded to 65,536 items/steps and 128 KiB of inspected text per classification.
+
+`JoinInfo.ExposedFields` (and the semantic equivalent) is a sorted list of the
+right input's proven final column names when that side is returned by the join.
+It follows supported closed scopes through assignment, rename and removal. It
+is empty for left-only flavors and unknown/open/incomplete child outputs;
+empty does not assert that an unknown child has no columns. Historical fields
+and left-only ON keys are no longer included. Names describe the right input
+before collision suffixes; they are not a full joined-result schema. Join keys
+remain separately available in `JoinFields`, `LeftFields` and `RightFields`.
+This follows Microsoft's [projection](https://learn.microsoft.com/en-us/kusto/query/project-operator)
+and [join flavor](https://learn.microsoft.com/en-us/kusto/query/join-operator)
+contracts. `User` and `user` remain distinct.
+
+Callers constructing `ParseResult` values must preserve authored case in
+computed-field map keys.
 For `extend Fresh=src`, look up `"Fresh"`, not `"fresh"`; a separate raw field
 named `fresh` remains distinct. These legacy maps describe the latest value
 for each exact name. Use `Dataflow.Bindings` to retain successive assignments.

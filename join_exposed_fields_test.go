@@ -5,9 +5,8 @@ import (
 	"testing"
 )
 
-// The fields a join's right side exposes are collected from projections,
-// conditions, computed columns and join keys. Identical calls must return
-// them in the same order in both public APIs.
+// Proven final right-input fields retain the existing sorted ordering.
+// Identical calls must return them in the same order in both public APIs.
 func TestJoinExposedFieldsOrderIsDeterministic(t *testing.T) {
 	query := `SecurityEvent | join kind=inner (Heartbeat | where OSType == "Linux" | extend Up = 1 | project Computer, OSType, Version, Up) on Computer`
 	want := []string{"Computer", "OSType", "Up", "Version"}

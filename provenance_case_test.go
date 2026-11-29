@@ -12,6 +12,7 @@ func TestFieldProvenancePreservesColumnCase(t *testing.T) {
 	result := ExtractConditions(`LeftTable
 | where Main == "left"
 | extend Computed = Main
+| project Key, Main, Computed
 | join (RightTable | project Key, main, computed, Joined) on Key`)
 	if len(result.Joins) != 1 {
 		t.Fatalf("joins = %v", result.Joins)
@@ -34,7 +35,7 @@ func TestFieldProvenancePreservesColumnCase(t *testing.T) {
 }
 
 func TestFieldProvenancePreservesQualifiedJoinKeyCase(t *testing.T) {
-	result := ExtractConditions(`LeftTable | join (RightTable | project RightKey, leftkey, rightkey) on $left.LeftKey == $right.RightKey`)
+	result := ExtractConditions(`LeftTable | project LeftKey | join (RightTable | project RightKey, leftkey, rightkey) on $left.LeftKey == $right.RightKey`)
 	if len(result.Joins) != 1 {
 		t.Fatalf("joins = %v", result.Joins)
 	}
@@ -97,7 +98,7 @@ func assertCaseDistinctColumnMetadata(t *testing.T, conditions []Condition, comp
 }
 
 func TestFieldProvenanceNestedJoinCase(t *testing.T) {
-	result := ExtractConditions(`T | join (U | where Inner == "x" | join (V | project Key, inner) on Key) on Key`)
+	result := ExtractConditions(`T | join (U | where Inner == "x" | project Key, Inner | join (V | project Key, inner) on Key) on Key`)
 	if len(result.Joins) != 1 || result.Joins[0].Subsearch == nil {
 		t.Fatalf("missing nested query: %+v", result)
 	}

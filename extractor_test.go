@@ -1414,6 +1414,7 @@ func TestJoinExtraction_LeftRightSyntax(t *testing.T) {
 func TestJoinExtraction_FieldProvenance(t *testing.T) {
 	query := `SecurityEvent
 | where EventID == 4625
+| project TargetUserName, EventID
 | join kind=inner (
     SecurityEvent
     | where EventID == 4624
