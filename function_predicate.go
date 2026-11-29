@@ -1,8 +1,6 @@
 package kql
 
 import (
-	"strings"
-
 	"github.com/antlr4-go/antlr/v4"
 )
 
@@ -78,7 +76,7 @@ func recognizeKQLFunctionPredicate(tree antlr.Tree, budgets ...*parseBudget) (kq
 		if ctx.Identifier() == nil || ctx.ArgumentList() == nil {
 			return kqlFunctionPredicate{}, false
 		}
-		operator := strings.ToLower(ctx.Identifier().GetText())
+		operator := ctx.Identifier().GetText()
 		switch operator {
 		case "isnull", "isnotnull", "isempty", "isnotempty":
 			arguments := ctx.ArgumentList().AllArgument()
@@ -133,7 +131,7 @@ func kqlBooleanLiteral(tree antlr.Tree, budgets ...*parseBudget) (bool, bool) {
 	budget.step()
 
 	if text, ok := tree.(interface{ GetText() string }); ok {
-		switch strings.ToLower(text.GetText()) {
+		switch text.GetText() {
 		case "true":
 			return true, true
 		case "false":
