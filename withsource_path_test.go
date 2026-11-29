@@ -117,6 +117,11 @@ func TestUnionParameterNormalizationIsScopedToHeaders(t *testing.T) {
 		{"options with comments and unicode", "union /* café */ withsource=Src kind=outer T1 | where X == 1", "union /* café */ T1 | where X == 1"},
 		{"comments around options", "union /* x */ withsource = Src /* y */ kind = outer\nT1,T2 | where X==1", "union /* x */ /* y */\nT1,T2 | where X==1"},
 		{"comment between name and equals", "union withsource /* x */ = Src T1,T2", "union T1,T2"},
+		{"trivia after equals", "union withsource= Src T1,T2", "union T1,T2"},
+		{"comment after equals", "union withsource= /* x */ Src T1,T2", "union T1,T2"},
+		{"bracketed source column", "union withsource=['Source Name'] T1,T2", "union T1,T2"},
+		{"escaped bracketed source column", `union withsource = ['Source \'Name\''] T1,T2`, "union T1,T2"},
+		{"kind trivia after equals", "union kind= /* x */ outer T1,T2", "union T1,T2"},
 		{"nested union", "T | join (union withsource=Src T1, T2) on Id", "T | join (union T1, T2) on Id"},
 		{"operator case", "UNION WITH_SOURCE=Src T1,T2", "UNION T1,T2"},
 		{"missing equals stays", "union withsource T1,T2", "union withsource T1,T2"},
@@ -151,13 +156,28 @@ func TestUnionNormalizationKeepsAuthoredConditionSourceSpan(t *testing.T) {
 
 func TestUnionParameterCommentsDoNotConsumeFirstSource(t *testing.T) {
 	for _, query := range []string{
-		"union /* x */ withsource = Src /* y */ kind = outer\nT1,T2 | where X==1",
-		"union withsource=Src /* y */ T1,T2 | where X==1",
-		"union withsource /* x */ = Src T1,T2 | where X==1",
+		"union /* x */ withsource = Src /* y */ kind = outer\nT1,T2 | where OriginalField==1",
+		"union withsource=Src /* y */ T1,T2 | where OriginalField==1",
+		"union withsource /* x */ = Src T1,T2 | where OriginalField==1",
+		"union withsource= Src T1,T2 | where OriginalField==1",
+		"union withsource= /* c */ Src T1,T2 | where OriginalField==1",
+		"union withsource /* c */ = /* d */ Src T1,T2 | where OriginalField==1",
+		"union kind= outer T1,T2 | where OriginalField==1",
+		"union kind= /* c */ outer T1,T2 | where OriginalField==1",
+		"union withsource=['Source Name'] T1,T2 | where OriginalField==1",
+		`union withsource = ['Source \'Name\''] T1,T2 | where OriginalField==1`,
+		"union withsource= /* c */ ['Source \"Name\"'] T1,T2 | where OriginalField==1",
 	} {
 		result := ExtractConditions(query)
 		if len(result.Errors) != 0 || !reflect.DeepEqual(result.DataSources, []string{"T1", "T2"}) {
 			t.Errorf("query %q: sources=%q errors=%q normalized=%q", query, result.DataSources, result.Errors, NormalizeQueryForDebug(query))
+		}
+		if len(result.Conditions) != 1 || result.Conditions[0].Field != "OriginalField" {
+			t.Errorf("query %q: source-mapped conditions=%#v errors=%q", query, result.Conditions, result.Errors)
+		}
+		semantic := AnalyzeQuery(query)
+		if len(semantic.Errors) != 0 || !reflect.DeepEqual(semantic.DataSources, []string{"T1", "T2"}) {
+			t.Errorf("analyze %q: sources=%q errors=%q", query, semantic.DataSources, semantic.Errors)
 		}
 	}
 }
@@ -165,6 +185,7 @@ func TestUnionParameterCommentsDoNotConsumeFirstSource(t *testing.T) {
 func TestMalformedUnionOptionsAreDiagnosedWithoutInventingSources(t *testing.T) {
 	for _, query := range []string{
 		"union withsource= T1,T2 | where X==1",
+		"union withsource= /* c */ | where X==1",
 		"union withsource=Src kind= T1,T2 | where X==1",
 		"union withsource=Src, kind=outer T1,T2 | where X==1",
 	} {

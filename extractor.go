@@ -3497,25 +3497,75 @@ func unionWordEnd(view string, at int) int {
 	return at
 }
 
+func unionBracketedNameEnd(input string, at int, recorder *kqlSourceRecorder) (int, bool) {
+	if at >= len(input) || input[at] != '[' || at+1 >= len(input) || !isStringLiteralStart(input, at+1) {
+		return at, false
+	}
+	unionScanStep(recorder)
+	literalEnd := unionStringLiteralEnd(input, at+1, recorder)
+	if literalEnd <= at+2 || literalEnd >= len(input) || input[literalEnd] != ']' {
+		return at, false
+	}
+	unionScanStep(recorder)
+	return literalEnd + 1, true
+}
+
+func unionStringLiteralEnd(input string, start int, recorder *kqlSourceRecorder) int {
+	if start < 0 || start >= len(input) {
+		return -1
+	}
+	for _, delimiter := range []string{"```", `"""`} {
+		if strings.HasPrefix(input[start:], delimiter) {
+			for at := start + len(delimiter); at+len(delimiter) <= len(input); at++ {
+				unionScanStepChunked(recorder, at)
+				if strings.HasPrefix(input[at:], delimiter) {
+					return at + len(delimiter)
+				}
+			}
+			return -1
+		}
+	}
+	verbatim := input[start] == '@'
+	at := start
+	if verbatim {
+		at++
+	}
+	quote := input[at]
+	for at++; at < len(input); at++ {
+		unionScanStepChunked(recorder, at)
+		switch {
+		case verbatim && input[at] == quote && at+1 < len(input) && input[at+1] == quote:
+			at++
+		case !verbatim && input[at] == '\\':
+			at++
+		case input[at] == quote:
+			return at + 1
+		}
+	}
+	return -1
+}
+
+func isUnionBracketedName(value string, recorder *kqlSourceRecorder) bool {
+	end, ok := unionBracketedNameEnd(value, 0, recorder)
+	return ok && end == len(value)
+}
+
 func unionParameterValue(input, view string, protected []bool, at int, recorder *kqlSourceRecorder) (int, bool) {
-	optionEnd := at
 	at = skipUnionTrivia(input, protected, at, recorder)
 	if at >= len(input) || view[at] != '=' {
 		return at, false
 	}
-	hasSpaceBeforeEquals := at > optionEnd
 	at++
-	// Keep a missing option value from consuming the first source token as
-	// though it were metadata. Whitespace before '=' is allowed; when '=' is
-	// attached directly to the option name, its value must also be adjacent.
-	// Spaced assignments such as `withsource = Src` remain accepted.
-	hasTriviaAfterEquals := at < len(input) && (input[at] == ' ' || input[at] == '\t' || input[at] == '\r' || input[at] == '\n' ||
-		(at+1 < len(input) && input[at] == '/' && (input[at+1] == '/' || input[at+1] == '*')))
-	if at >= len(input) || (!hasSpaceBeforeEquals && hasTriviaAfterEquals) {
+	// Kusto parses option values after lexical trivia, regardless of whether
+	// whitespace appears before or after '='. An absent value still fails when
+	// the next token is a separator or when the candidate value runs directly
+	// into the comma-delimited source list (checked by the caller).
+	at = skipUnionTrivia(input, protected, at, recorder)
+	if at >= len(input) || protected[at] || isUnionHeaderSeparator(input[at]) {
 		return at, false
 	}
-	if hasSpaceBeforeEquals {
-		at = skipUnionTrivia(input, protected, at, recorder)
+	if input[at] == '[' {
+		return unionBracketedNameEnd(input, at, recorder)
 	}
 	start := at
 	for at < len(input) && !protected[at] && !isUnionHeaderSeparator(input[at]) {
@@ -3606,6 +3656,8 @@ func scanUnionParameterSpans(input string, recorder *kqlSourceRecorder) []unionP
 						spans = append(spans, unionParameterSpan{-1, -1})
 						break
 					}
+				} else if word == "withsource" && isUnionBracketedName(input[valueStart:valueEnd], recorder) {
+					// Bracketed Kusto names may include spaces and escaped quotes.
 				} else if !isSimpleIdentifier(value) || strings.Contains(value, ".") {
 					spans = append(spans, unionParameterSpan{-1, -1})
 					break
