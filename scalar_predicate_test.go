@@ -296,12 +296,12 @@ func TestLiteralListsDoNotFabricateReferences(t *testing.T) {
 
 func TestRangeBoundsKeepTypedReferences(t *testing.T) {
 	for _, operator := range []string{"between", "!between"} {
-		for _, bounds := range []string{`low .. high`, `['5'] .. 10`, `1 .. ['high']`} {
+		for _, bounds := range []string{`low .. 10`, `1 .. high`, `['5'] .. 10`, `1 .. ['high']`} {
 			r := ExtractConditions(`T | where a ` + operator + ` (` + bounds + `)`)
 			if len(r.Conditions) != 2 {
 				t.Fatalf("range lost: %s %s: %#v", operator, bounds, r)
 			}
-			wantRefs := map[string][2]string{`low .. high`: {"low", "high"}, `['5'] .. 10`: {"5", ""}, `1 .. ['high']`: {"", "high"}}[bounds]
+			wantRefs := map[string][2]string{`low .. 10`: {"low", ""}, `1 .. high`: {"", "high"}, `['5'] .. 10`: {"5", ""}, `1 .. ['high']`: {"", "high"}}[bounds]
 			for index, condition := range r.Conditions {
 				if condition.ValueReference != wantRefs[index] || wantRefs[index] != "" && condition.Value != "" || condition.Negated != (operator == "!between") {
 					t.Errorf("bound typing changed: %s %s: %#v", operator, bounds, condition)

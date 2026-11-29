@@ -316,22 +316,21 @@ func TestTypedReviewReferenceRestorationAcrossOperators(t *testing.T) {
 			}
 		}
 	}
-	boundsParsed, boundsSemantic := ExtractConditions(`T | where x between (3lo .. 3hi)`), AnalyzeQuery(`T | where x between (3lo .. 3hi)`)
-	for _, result := range []struct {
-		name       string
-		conditions []Condition
-		errors     []string
-	}{
-		{"parse", boundsParsed.Conditions, boundsParsed.Errors},
-		{"semantic", boundsSemantic.Conditions, boundsSemantic.Errors},
-	} {
-		if len(result.errors) != 0 || len(result.conditions) != 2 {
-			t.Fatalf("%s bounds: %#v / %#v", result.name, result.conditions, result.errors)
-		}
-		for i, expected := range []struct{ operator, name string }{{">=", "3lo"}, {"<=", "3hi"}} {
-			c := result.conditions[i]
-			if c.Field != "x" || c.Operator != expected.operator || c.ValueReference != expected.name || c.Value != "" || c.RHS == nil || c.RHS.Kind != OperandField || c.RHS.Source != expected.name || c.RHS.Value != expected.name {
-				t.Errorf("%s bound %d: %+v", result.name, i, c)
+	for _, fixture := range []struct{ bounds, lower, upper string }{{"3lo .. 10", "3lo", ""}, {"1 .. 3hi", "", "3hi"}} {
+		query := `T | where x between (` + fixture.bounds + `)`
+		boundsParsed, boundsSemantic := ExtractConditions(query), AnalyzeQuery(query)
+		for name, conditions := range map[string][]Condition{"parse": boundsParsed.Conditions, "semantic": boundsSemantic.Conditions} {
+			if len(boundsParsed.Errors)+len(boundsSemantic.Errors) != 0 || len(conditions) != 2 {
+				t.Fatalf("%s bounds: %+v / %v / %v", name, conditions, boundsParsed.Errors, boundsSemantic.Errors)
+			}
+			for i, expected := range []struct{ operator, reference string }{{">=", fixture.lower}, {"<=", fixture.upper}} {
+				c := conditions[i]
+				if c.Field != "x" || c.Operator != expected.operator || c.ValueReference != expected.reference || c.RHS == nil {
+					t.Errorf("%s bound %d: %+v", name, i, c)
+				}
+				if expected.reference != "" && (c.Value != "" || c.RHS.Kind != OperandField || c.RHS.Source != expected.reference || c.RHS.Value != expected.reference) {
+					t.Errorf("%s reference %d: %+v", name, i, c)
+				}
 			}
 		}
 	}

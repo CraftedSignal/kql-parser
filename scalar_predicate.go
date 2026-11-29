@@ -257,3 +257,22 @@ func containsScalarExpression(expression *ConditionExpression, budgets ...*parse
 	}
 	return false
 }
+
+// Field types are unavailable without a schema. Keep ranges opaque whenever
+// datetime/datetime/timespan remains a possible overload, while definite
+// numeric and timespan starts or numeric/datetime ends retain ordinary bounds.
+func kqlBetweenMayUseDurationEnd(low, high kqlOperand) bool {
+	isType := func(operand kqlOperand, names ...string) bool {
+		if operand.rhs == nil || operand.rhs.Kind != OperandTyped {
+			return false
+		}
+		for _, name := range names {
+			if operand.rhs.Type == name {
+				return true
+			}
+		}
+		return false
+	}
+	return (low.reference || isType(low, "datetime", "date")) &&
+		(high.reference || isType(high, "timespan", "time"))
+}
