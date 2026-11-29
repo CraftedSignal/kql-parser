@@ -67,7 +67,7 @@ search predicates establish no event type. Negated, field-valued, constructor,
 computed, or ambiguous values are not evaluated.
 
 Inference requires an internally consistent, complete single-input dataflow
-chain containing only WHERE/search filters. Stage/scope references must match
+chain containing only WHERE (including its `filter` alias) or search filters. Stage/scope references must match
 that chain. Projections, aliases, assignments, joins, nested pipelines,
 aggregations, other operators (including `take`), lets, warnings and errors
 currently return an empty string, even where a future lineage proof could
@@ -87,6 +87,31 @@ bounded independently of parsing: 4096 expression nodes, depth 64, a shared
 4096-item condition/operand/dataflow metadata budget, and 128 KiB of inspected
 metadata text. Larger models return an empty string without expanding Boolean
 alternatives or executing any predicates.
+
+`HasComplexWhereConditions` treats the documented `filter` alias as WHERE in
+both native and legacy metadata. It inspects `Dataflow.Stages` as well as
+legacy `Commands`: native WHERE operators need not appear in `Commands`.
+It reports unevaluated scalar row filters such as `strlen(User)>2`, negation,
+and the existing complex operator names (including native `matches regex`).
+It does not execute predicates or bind inline function calls. Simple equality
+and faithfully lowered constant-list term predicates keep their existing false
+result. See Microsoft's [WHERE semantics](https://learn.microsoft.com/en-us/kusto/query/where-operator)
+and [strlen function](https://learn.microsoft.com/en-us/kusto/query/strlen-function).
+
+Local stage IDs, pipe-stage numbers, and pipeline IDs distinguish WHERE leaves
+from known search or assignment stages. Nested pipelines retained in the same
+result are inspected; separately parsed join/lookup children must be checked
+independently. Unknown or conflicting stage attribution on a potentially
+complex predicate is conservative. Unknown flat conditions and search leaves
+need an established WHERE command or stage before they imply complexity.
+A metadata-poor `BooleanScalar` is itself
+evidence of a potentially complex row filter; a separate `BooleanSearch` alone
+is not evidence of WHERE. Errored or malformed WHERE results and cycles return
+true rather than claiming simple filters. Shared equality subtrees are allowed.
+The iterative helper bounds structural work to 65,536 steps and inspected
+stage/command metadata to 128 KiB; exhaustion returns true. Opaque predicate
+text is never parsed or evaluated. Ordinary no-WHERE search/extend/project
+results remain false. These checks do not authenticate caller-supplied metadata.
 
 Parser-produced `ComputedFields` and `ComputedExpressions` use exact-case keys.
 `ClassifyFieldProvenance` also compares exact column names: `User` and `user`

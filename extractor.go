@@ -9609,46 +9609,12 @@ func HasUnmappedComputedFields(result *ParseResult) bool {
 	return false
 }
 
-// HasComplexWhereConditions checks if the query has where clauses with complex functions
-// (regex matching, CIDR matching, etc.) that can't be validated statically
+// HasComplexWhereConditions reports unevaluated scalar predicates, complex
+// operators, and negated conditions in this result's own WHERE/filter stages. It uses
+// dataflow stage/pipeline metadata, with conservative legacy reconstruction.
+// Separately parsed join/lookup children must be checked independently.
 func HasComplexWhereConditions(result *ParseResult) bool {
-	if result == nil {
-		return false
-	}
-	// Check if "where" command is used
-	hasWhere := false
-	for _, cmd := range result.Commands {
-		if cmd == "where" {
-			hasWhere = true
-			break
-		}
-	}
-	if !hasWhere {
-		return false
-	}
-
-	// Check for conditions with complex operators
-	// KQL complex operators: matches regex, ipv4_is_in_range, etc.
-	complexOperators := map[string]bool{
-		"matches":          true, // regex matching
-		"matches_regex":    true, // explicit regex
-		"ipv4_is_in_range": true, // CIDR matching (equivalent to SPL cidrmatch)
-		"ipv6_is_in_range": true, // IPv6 CIDR matching
-		"has_any":          true, // dynamic list matching
-		"has_all":          true, // dynamic list matching
-	}
-
-	for _, cond := range result.Conditions {
-		if complexOperators[cond.Operator] {
-			return true
-		}
-		// Also check for negated conditions in where clauses
-		if cond.Negated && cond.PipeStage > 0 {
-			return true
-		}
-	}
-
-	return false
+	return classifyComplexWhere(result)
 }
 
 // GetEventTypeFromConditions conservatively proves a required input EventID.

@@ -139,7 +139,7 @@ func eventTypeProof(result *ParseResult) string {
 	return eventIDName(proof)
 }
 
-// Only a single unmodified input followed by WHERE/search filters is proven.
+// Only a single unmodified input followed by WHERE/filter/search filters is proven.
 // This intentionally excludes even harmless projections/aliases: a full lineage
 // interpreter would need stronger guarantees than this categorical helper.
 func eventFilterChain(r *ParseResult, b *eventProofBudget) (map[string]DataflowStage, bool) {
@@ -170,7 +170,7 @@ func eventFilterChain(r *ParseResult, b *eventProofBudget) (map[string]DataflowS
 	seenScopes := map[string]bool{previous: true}
 	lastPipe := -1
 	for _, s := range f.Stages {
-		if s.ID == "" || s.Pipeline != 0 || s.PipeStage <= lastPipe || s.Effect != "filter" || s.Command != "where" && s.Command != "search" || len(s.BindingIDs) > 0 || len(s.Inputs) != 1 || s.Inputs[0].QueryPath != "" || s.Inputs[0].ScopeID != previous || !b.take(0, s.ID, s.Command, s.Source, s.Effect, s.OutputScopeID, s.Inputs[0].ScopeID) {
+		if s.ID == "" || s.Pipeline != 0 || s.PipeStage <= lastPipe || s.Effect != "filter" || !isKQLWhereCommand(s.Command) && s.Command != "search" || len(s.BindingIDs) > 0 || len(s.Inputs) != 1 || s.Inputs[0].QueryPath != "" || s.Inputs[0].ScopeID != previous || !b.take(0, s.ID, s.Command, s.Source, s.Effect, s.OutputScopeID, s.Inputs[0].ScopeID) {
 			return nil, false
 		}
 		if _, exists := stages[s.ID]; exists {
