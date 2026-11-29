@@ -58,6 +58,11 @@ func TestAuthoredPipelineSourcePublic(t *testing.T) {
 	}{
 		{`{SourceTable} | where X==1`, []string{`{SourceTable}`}},
 		{`{{SourceTable}} | where X==1`, []string{`{{SourceTable}}`}},
+		{`(union A, B)`, []string{"", "A", "B"}},
+		{`((A | where x == 1))`, []string{"", "", "A"}},
+		{`/* lead */ ((A | where x == "literal ) |") /* tail */)`, []string{"", "", "A"}},
+		{`(union (A | where x == 1), B)`, []string{"", "A", "B"}},
+		{`(A | join (B | where x == 1) on Id)`, []string{"", "A", "B"}},
 	}...)
 	cases = append(cases, []struct {
 		query   string
@@ -102,14 +107,15 @@ func TestAuthoredPipelineSourcePublic(t *testing.T) {
 }
 
 func TestAuthoredPipelineSourceResources(t *testing.T) {
-	query := `database("D").['A B'] | where X==1`
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	limits := defaultParseLimits()
 	limits.maxWork = 1
-	for _, result := range []*ParseResult{ExtractConditionsContext(ctx, query), extractConditionsContext(context.Background(), query, limits)} {
-		if len(result.Errors) == 0 || result.Dataflow != nil || len(result.Pipelines) > 0 {
-			t.Fatalf("resource failure returned source graph: %+v", result)
+	for _, query := range []string{`database("D").['A B'] | where X==1`, `((A | where x == 1))`} {
+		for _, result := range []*ParseResult{ExtractConditionsContext(ctx, query), extractConditionsContext(context.Background(), query, limits)} {
+			if len(result.Errors) == 0 || result.Dataflow != nil || len(result.Pipelines) > 0 {
+				t.Fatalf("resource failure returned source graph for %q: %+v", query, result)
+			}
 		}
 	}
 	if got := ExtractConditions(`/* leading */ extend x=1 | where x==1`); len(got.Errors) == 0 {

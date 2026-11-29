@@ -55,6 +55,23 @@ func TestKQLSourceAssociationUsesTokenOrigin(t *testing.T) {
 	}
 }
 
+func TestKQLParenthesizedRootInventoryKeepsExactStageSpan(t *testing.T) {
+	query := `/* lead */ ((A | where x == "literal ) |") /* tail */)`
+	budget, cancel := newParseBudget(context.Background(), defaultParseLimits())
+	defer cancel()
+	src := newKQLMappedSource(query, budget)
+	var stages []string
+	for _, occurrence := range src.Occurrences {
+		if occurrence.Kind == "stage" && occurrence.Command == "where" {
+			checkedKQLSpan(occurrence.Span, query)
+			stages = append(stages, query[occurrence.Span.Start:occurrence.Span.End])
+		}
+	}
+	if !reflect.DeepEqual(stages, []string{`where x == "literal ) |"`}) {
+		t.Fatalf("parenthesized stage spans: %q", stages)
+	}
+}
+
 func TestKQLNestedSourceOwnerStaysInsideJoin(t *testing.T) {
 	query := `T | extend x=1 | join (U | extend x=1 | where x==1) on Key | where x==1`
 	budget, cancel := newParseBudget(context.Background(), defaultParseLimits())
