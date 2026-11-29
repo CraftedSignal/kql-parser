@@ -604,3 +604,53 @@ func TestJoinCommentTriviaPreservesRootAndChildSourceInventory(t *testing.T) {
 		})
 	}
 }
+
+func TestJoinMissingOperandDoesNotInventoryOnAsSource(t *testing.T) {
+	queries := []string{
+		`T | join/*no-operand*/ on Id`,
+		`T | join /*comment*/ on Id`,
+		`T | join/*comment*/ kind=inner on Id`,
+	}
+	for _, query := range queries {
+		t.Run(query, func(t *testing.T) {
+			for name, result := range map[string]*ParseResult{
+				"extract": ExtractConditions(query),
+				"context": ExtractConditionsContext(context.Background(), query),
+			} {
+				if !reflect.DeepEqual(result.DataSources, []string{"T"}) {
+					t.Errorf("%s sources=%q; want only left source T", name, result.DataSources)
+				}
+				if len(result.Errors) == 0 {
+					t.Errorf("%s expected a parser error for missing join operand", name)
+				}
+				raw, err := json.Marshal(result)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var restored ParseResult
+				if err := json.Unmarshal(raw, &restored); err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(restored.DataSources, []string{"T"}) || !reflect.DeepEqual(restored.Errors, result.Errors) {
+					t.Errorf("%s JSON sources=%q errors=%v; want only T and original errors %v", name, restored.DataSources, restored.Errors, result.Errors)
+				}
+			}
+		})
+	}
+
+	for query, sources := range map[string][]string{
+		`T | join ['on'] on Id`:   {"T", "on"},
+		`T | join on on Id`:       {"T", "on"},
+		`T | join on_table on Id`: {"T", "on_table"},
+	} {
+		t.Run("valid_"+query, func(t *testing.T) {
+			result := ExtractConditions(query)
+			if len(result.Errors) != 0 {
+				t.Fatalf("unexpected errors: %v", result.Errors)
+			}
+			if !reflect.DeepEqual(result.DataSources, sources) {
+				t.Errorf("sources=%q; want %q", result.DataSources, sources)
+			}
+		})
+	}
+}

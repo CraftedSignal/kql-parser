@@ -8466,9 +8466,42 @@ func extractJoinSources(statement string, letNames map[string]bool, budgets ...*
 		}
 	}
 	if source := leadingDataSource(rest[open:], letNames, budget); source != "" {
+		if kqlJoinMissingOperandBeforeOn(rest[open:], budget) {
+			return nil
+		}
 		return []string{source}
 	}
 	return nil
+}
+
+func kqlJoinMissingOperandBeforeOn(text string, budget *parseBudget) bool {
+	start := skipKQLSourceTrivia(text, 0, len(text), budget)
+	if start+2 > len(text) || !strings.EqualFold(text[start:start+2], "on") {
+		return false
+	}
+	after := start + 2
+	if after < len(text) {
+		r, _ := utf8.DecodeRuneInString(text[after:])
+		if isKQLIdentifierRune(r) {
+			return false
+		}
+	}
+	// A real table named `on` can still be represented when it is quoted, or
+	// when followed by its own ON clause (`join on on Id`). Without that second
+	// clause token, a leading unquoted `on` is the join predicate introducer,
+	// not an authored table operand.
+	next := skipKQLSourceTrivia(text, after, len(text), budget)
+	if next+2 <= len(text) && strings.EqualFold(text[next:next+2], "on") {
+		end := next + 2
+		if end == len(text) {
+			return false
+		}
+		r, _ := utf8.DecodeRuneInString(text[end:])
+		if !isKQLIdentifierRune(r) {
+			return false
+		}
+	}
+	return next < len(text)
 }
 
 func findKQLMatchingParen(text string, open int, budget *parseBudget) int {
