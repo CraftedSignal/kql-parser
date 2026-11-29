@@ -8254,7 +8254,7 @@ func extractDataSourcesFromStatement(statement string, letNames map[string]bool,
 		return extractParenthesizedSources(statement, "find in", letNames, budget)
 	case hasSourceOperatorPrefix(lower, "union"):
 		return extractUnionSources(statement, letNames, budget)
-	case strings.HasPrefix(lower, "join "):
+	case hasKQLSourceOperatorPrefix(statement, "join", budget):
 		return extractJoinSources(statement, letNames, budget)
 	case strings.HasPrefix(lower, "lookup "):
 		// A lookup's right side has the form of a join's.
@@ -8271,6 +8271,21 @@ func extractDataSourcesFromStatement(statement string, letNames map[string]bool,
 		return []string{source}
 	}
 	return nil
+}
+
+func hasKQLSourceOperatorPrefix(text, keyword string, budget *parseBudget) bool {
+	if len(text) <= len(keyword) || !strings.EqualFold(text[:len(keyword)], keyword) {
+		return false
+	}
+	budget.step()
+	next, _ := utf8.DecodeRuneInString(text[len(keyword):])
+	if isKQLIdentifierRune(next) {
+		return false
+	}
+	if next == '(' {
+		return true
+	}
+	return skipKQLSourceTrivia(text, len(keyword), len(text), budget) > len(keyword)
 }
 
 // qualifiedDataSource returns the table a statement starts with when it is
@@ -8423,10 +8438,13 @@ func skipOperatorParameters(text string) string {
 
 func extractJoinSources(statement string, letNames map[string]bool, budgets ...*parseBudget) []string {
 	budget := suppliedBudget(budgets)
-	rest := statement[len("join "):]
-	rest = rest[skipKQLTrivia(rest, 0, nil, budget):]
+	if len(statement) < len("join") || !strings.EqualFold(statement[:len("join")], "join") {
+		return nil
+	}
+	rest := statement[len("join"):]
+	rest = rest[skipKQLSourceTrivia(rest, 0, len(rest), budget):]
 	rest = skipOperatorParameters(strings.TrimSpace(rest))
-	open := skipKQLTrivia(rest, 0, nil, budget)
+	open := skipKQLSourceTrivia(rest, 0, len(rest), budget)
 	if open < len(rest) && rest[open] == '(' {
 		close := findKQLMatchingParen(rest, open, budget)
 		if close > open {

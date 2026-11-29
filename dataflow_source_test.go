@@ -546,3 +546,45 @@ func TestKQLChildSourceUsesCanceledSharedBudget(t *testing.T) {
 	}()
 	owners.childSource(child, budget)
 }
+
+func TestJoinCommentTriviaPreservesRootAndChildSourceInventory(t *testing.T) {
+	tests := []struct {
+		query        string
+		rootSources  []string
+		childSources []string
+	}{
+		{`T | join/*sep*/ ((B)) on Id`, []string{"T", "B"}, []string{"B"}},
+	}
+	for _, test := range tests {
+		t.Run(test.query, func(t *testing.T) {
+			for name, result := range map[string]*ParseResult{
+				"extract": ExtractConditions(test.query),
+				"context": ExtractConditionsContext(context.Background(), test.query),
+			} {
+				if len(result.Errors) != 0 {
+					t.Fatalf("%s errors: %v", name, result.Errors)
+				}
+				if !reflect.DeepEqual(result.DataSources, test.rootSources) {
+					t.Errorf("%s root sources=%q; want %q", name, result.DataSources, test.rootSources)
+				}
+				if len(result.Joins) != 1 || result.Joins[0].Subsearch == nil {
+					t.Fatalf("%s missing join child: %+v", name, result.Joins)
+				}
+				if !reflect.DeepEqual(result.Joins[0].Subsearch.DataSources, test.childSources) {
+					t.Errorf("%s child sources=%q; want %q", name, result.Joins[0].Subsearch.DataSources, test.childSources)
+				}
+				raw, err := json.Marshal(result)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var restored ParseResult
+				if err := json.Unmarshal(raw, &restored); err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(restored.DataSources, test.rootSources) || len(restored.Joins) != 1 || restored.Joins[0].Subsearch == nil || !reflect.DeepEqual(restored.Joins[0].Subsearch.DataSources, test.childSources) {
+					t.Errorf("%s JSON sources root=%q child=%+v", name, restored.DataSources, restored.Joins)
+				}
+			}
+		})
+	}
+}
