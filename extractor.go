@@ -3428,55 +3428,313 @@ func hasOperatorTokenAt(query string, idx int, token string) bool {
 	return after == len(query) || !isIdentChar(query[after])
 }
 
-// removeUnionParam removes all occurrences of a case-insensitive parameter (e.g., "isfuzzy")
-// along with its =value and any trailing comma/whitespace, using a single-pass Builder.
-func removeUnionParam(input string, paramLower string, paramLen int, recorder *kqlSourceRecorder) string {
-	lowerInput := kqlSyntaxView(input, recorder)
-	var b strings.Builder
-	b.Grow(len(input))
-	lastCopied := 0
-	changed := false
-	searchFrom := 0
+type unionParameterSpan struct{ start, end int }
 
-	for {
-		idx := strings.Index(lowerInput[searchFrom:], paramLower)
-		if idx == -1 {
-			break
-		}
-		idx += searchFrom
-
-		// Find the end of the parameter (next whitespace, comma, or newline)
-		end := idx + paramLen
-		// Skip any = and value
-		for end < len(input) && (input[end] == '=' || input[end] == ' ' || input[end] == '\t') {
-			end++
-		}
-		// Skip the value (true/false or identifier)
-		for end < len(input) && input[end] != ' ' && input[end] != '\t' && input[end] != '\n' && input[end] != ',' && input[end] != '(' {
-			end++
-		}
-		// Skip any trailing comma
-		for end < len(input) && (input[end] == ',' || input[end] == ' ' || input[end] == '\t') {
-			end++
-		}
-		b.WriteString(input[lastCopied:idx])
-		if recorder != nil {
-			recorder.Replace(idx, end, "", "normalizeUnionParameters")
-		}
-		lastCopied = end
-		searchFrom = end
-		changed = true
+func unionScanStep(recorder *kqlSourceRecorder) {
+	if recorder != nil {
+		recorder.Budget.step()
 	}
+}
 
-	if !changed {
+func unionScanStepChunked(recorder *kqlSourceRecorder, offset int) {
+	if offset&63 == 0 {
+		unionScanStep(recorder)
+	}
+}
+
+func hasUnionKeywordCandidate(input string, recorder *kqlSourceRecorder) bool {
+	for at := 0; at+5 <= len(input); at++ {
+		unionScanStepChunked(recorder, at)
+		if input[at] != 'u' && input[at] != 'U' {
+			continue
+		}
+		if strings.EqualFold(input[at:at+5], "union") {
+			return true
+		}
+	}
+	return false
+}
+
+func skipUnionTrivia(input string, protected []bool, at int, recorder *kqlSourceRecorder) int {
+	for at < len(input) {
+		unionScanStep(recorder)
+		if input[at] == ' ' || input[at] == '\t' || input[at] == '\r' || input[at] == '\n' {
+			at++
+			continue
+		}
+		if at+1 < len(input) && input[at] == '/' && (input[at+1] == '/' || input[at+1] == '*') {
+			if input[at+1] == '/' {
+				at += 2
+				for at < len(input) && input[at] != '\r' && input[at] != '\n' {
+					unionScanStep(recorder)
+					at++
+				}
+				continue
+			}
+			at += 2
+			for at+1 < len(input) && (input[at] != '*' || input[at+1] != '/') {
+				unionScanStep(recorder)
+				at++
+			}
+			if at+1 < len(input) {
+				at += 2
+			}
+			continue
+		}
+		// A protected non-comment byte belongs to a string literal, not trivia.
+		if protected[at] {
+			return at
+		}
+		break
+	}
+	return at
+}
+
+func unionWordEnd(view string, at int) int {
+	for at < len(view) && (isIdentChar(view[at]) || view[at] == '-') {
+		at++
+	}
+	return at
+}
+
+func unionBracketedNameEnd(input string, at int, recorder *kqlSourceRecorder) (int, bool) {
+	if at >= len(input) || input[at] != '[' || at+1 >= len(input) || !isStringLiteralStart(input, at+1) {
+		return at, false
+	}
+	unionScanStep(recorder)
+	literalEnd := unionStringLiteralEnd(input, at+1, recorder)
+	if literalEnd <= at+2 || literalEnd >= len(input) || input[literalEnd] != ']' {
+		return at, false
+	}
+	unionScanStep(recorder)
+	return literalEnd + 1, true
+}
+
+func unionStringLiteralEnd(input string, start int, recorder *kqlSourceRecorder) int {
+	if start < 0 || start >= len(input) {
+		return -1
+	}
+	for _, delimiter := range []string{"```", `"""`} {
+		if strings.HasPrefix(input[start:], delimiter) {
+			for at := start + len(delimiter); at+len(delimiter) <= len(input); at++ {
+				unionScanStepChunked(recorder, at)
+				if strings.HasPrefix(input[at:], delimiter) {
+					return at + len(delimiter)
+				}
+			}
+			return -1
+		}
+	}
+	verbatim := input[start] == '@'
+	at := start
+	if verbatim {
+		at++
+	}
+	quote := input[at]
+	for at++; at < len(input); at++ {
+		unionScanStepChunked(recorder, at)
+		switch {
+		case verbatim && input[at] == quote && at+1 < len(input) && input[at+1] == quote:
+			at++
+		case !verbatim && input[at] == '\\':
+			at++
+		case input[at] == quote:
+			return at + 1
+		}
+	}
+	return -1
+}
+
+func isUnionBracketedName(value string, recorder *kqlSourceRecorder) bool {
+	end, ok := unionBracketedNameEnd(value, 0, recorder)
+	return ok && end == len(value)
+}
+
+func unionParameterValue(input, view string, protected []bool, at int, recorder *kqlSourceRecorder) (int, bool) {
+	at = skipUnionTrivia(input, protected, at, recorder)
+	if at >= len(input) || view[at] != '=' {
+		return at, false
+	}
+	at++
+	// Kusto parses option values after lexical trivia, regardless of whether
+	// whitespace appears before or after '='. An absent value still fails when
+	// the next token is a separator or when the candidate value runs directly
+	// into the comma-delimited source list (checked by the caller).
+	at = skipUnionTrivia(input, protected, at, recorder)
+	if at >= len(input) || protected[at] || isUnionHeaderSeparator(input[at]) {
+		return at, false
+	}
+	if input[at] == '[' {
+		return unionBracketedNameEnd(input, at, recorder)
+	}
+	start := at
+	for at < len(input) && !protected[at] && !isUnionHeaderSeparator(input[at]) {
+		unionScanStep(recorder)
+		at++
+	}
+	if at == start {
+		return at, false
+	}
+	return at, true
+}
+
+func isUnionHeaderSeparator(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == ',' || c == '(' || c == ')' || c == '|'
+}
+
+// scanUnionParameterSpans recognizes option assignments only in an actual
+// union header. Every byte scan charges the shared parse budget when present.
+func scanUnionParameterSpans(input string, recorder *kqlSourceRecorder) []unionParameterSpan {
+	if !hasUnionKeywordCandidate(input, recorder) {
+		return nil
+	}
+	budget := (*parseBudget)(nil)
+	if recorder != nil {
+		budget = recorder.Budget
+	}
+	protected := protectedKQLBytes(input, budget)
+	view := []byte(input)
+	for i := range view {
+		unionScanStepChunked(recorder, i)
+		if protected[i] {
+			view[i] = 0
+		} else if 'A' <= view[i] && view[i] <= 'Z' {
+			view[i] += 'a' - 'A'
+		}
+	}
+	lower := string(view)
+	var spans []unionParameterSpan
+	previous := byte(0)
+	for at := 0; at < len(input); {
+		unionScanStepChunked(recorder, at)
+		if at+1 < len(input) && input[at] == '/' && (input[at+1] == '/' || input[at+1] == '*') {
+			at = skipUnionTrivia(input, protected, at, recorder)
+			continue
+		}
+		if isStringLiteralStart(input, at) {
+			end := stringLiteralEnd(input, at)
+			if end <= at {
+				at++
+			} else {
+				previous = '\''
+				at = end
+			}
+			continue
+		}
+		if protected[at] || input[at] == ' ' || input[at] == '\t' || input[at] == '\r' || input[at] == '\n' {
+			at++
+			continue
+		}
+		if lower[at] == 'u' && strings.HasPrefix(lower[at:], "union") &&
+			(at == 0 || !isIdentChar(lower[at-1])) &&
+			(at+5 == len(lower) || !isIdentChar(lower[at+5])) &&
+			(previous == 0 || previous == '|' || previous == '(' || previous == ';') {
+			cursor := at + 5
+			for {
+				cursor = skipUnionTrivia(input, protected, cursor, recorder)
+				if cursor >= len(input) || protected[cursor] || !isIdentChar(lower[cursor]) {
+					break
+				}
+				wordStart := cursor
+				wordEnd := unionWordEnd(lower, cursor)
+				word := lower[wordStart:wordEnd]
+				if word != "isfuzzy" && word != "withsource" && word != "with_source" && word != "kind" {
+					break
+				}
+				assignmentAt := skipUnionTrivia(input, protected, wordEnd, recorder)
+				if assignmentAt >= len(input) || view[assignmentAt] != '=' {
+					// These option-shaped words are also valid table identifiers.
+					// Only consume them as metadata when an assignment operator follows.
+					break
+				}
+				valueEnd, valid := unionParameterValue(input, lower, protected, wordEnd, recorder)
+				if !valid {
+					// A malformed option makes the header opaque; do not turn it
+					// into a different query by stripping earlier options.
+					spans = append(spans, unionParameterSpan{-1, -1})
+					break
+				}
+				equalsAt := skipUnionTrivia(input, protected, wordEnd, recorder)
+				valueStart := skipUnionTrivia(input, protected, equalsAt+1, recorder)
+				value := lower[valueStart:valueEnd]
+				if word == "isfuzzy" {
+					if value != "true" && value != "false" {
+						spans = append(spans, unionParameterSpan{-1, -1})
+						break
+					}
+				} else if word == "withsource" && isUnionBracketedName(input[valueStart:valueEnd], recorder) {
+					// Bracketed Kusto names may include spaces and escaped quotes.
+				} else if !isSimpleIdentifier(value) || strings.Contains(value, ".") {
+					spans = append(spans, unionParameterSpan{-1, -1})
+					break
+				}
+				end := valueEnd
+				next := skipUnionTrivia(input, protected, end, recorder)
+				if next < len(input) && input[next] == ',' {
+					// Kusto union options form a whitespace-separated list; the
+					// comma belongs to the source list and cannot separate options.
+					spans = append(spans, unionParameterSpan{-1, -1})
+					break
+				}
+				if previousByte := at; previousByte < wordStart && input[previousByte:wordStart] != "" {
+					// Keep comments and their authored spacing, but remove the
+					// ordinary whitespace immediately before the option.
+					start := wordStart
+					for start > previousByte+5 && (input[start-1] == ' ' || input[start-1] == '\t' || input[start-1] == '\r' || input[start-1] == '\n') {
+						start--
+					}
+					spans = append(spans, unionParameterSpan{start, end})
+				}
+				cursor = end
+			}
+		}
+		if input[at] == ';' || input[at] == '|' || input[at] == '(' {
+			previous = input[at]
+		} else if input[at] != ' ' && input[at] != '\t' && input[at] != '\r' && input[at] != '\n' {
+			previous = input[at]
+		}
+		at++
+	}
+	return spans
+}
+
+func removeUnionParameterSpans(input string, spans []unionParameterSpan, recorder *kqlSourceRecorder) string {
+	if len(spans) == 0 {
 		return input
 	}
-	b.WriteString(input[lastCopied:])
-	result := finishKQLRecorded(input, b.String(), recorder)
-	if recorder != nil {
-		recorder.Edits = nil
+	for _, span := range spans {
+		if span.start < 0 || span.end < span.start {
+			return input
+		}
 	}
-	return result
+	var out strings.Builder
+	out.Grow(len(input))
+	last := 0
+	for _, span := range spans {
+		if span.start < last || span.end < span.start {
+			continue
+		}
+		out.WriteString(input[last:span.start])
+		if recorder != nil {
+			recorder.Replace(span.start, span.end, "", "normalizeUnionParameters")
+		}
+		last = span.end
+	}
+	out.WriteString(input[last:])
+	return finishKQLRecorded(input, out.String(), recorder)
+}
+
+func removeUnionParameters(input string, recorder *kqlSourceRecorder) string {
+	return removeUnionParameterSpans(input, scanUnionParameterSpans(input, recorder), recorder)
+}
+
+func hasMalformedUnionParameters(spans []unionParameterSpan) bool {
+	for _, span := range spans {
+		if span.start < 0 || span.end < span.start {
+			return true
+		}
+	}
+	return false
 }
 
 // normalizeUnionParameters removes union parameters like isfuzzy=true, withsource=...
@@ -3537,64 +3795,7 @@ func normalizeUnionParameters(query string, recorders ...*kqlSourceRecorder) str
 		}
 	}
 
-	// Remove isfuzzy=... parameter (up to next whitespace or comma)
-	result = removeUnionParam(result, "isfuzzy", 7, recorder)
-
-	// Remove withsource=... parameter
-	result = removeUnionParam(result, "withsource", 10, recorder)
-	result = removeUnionParam(result, "with_source", 11, recorder)
-
-	// Also handle kind= parameter in union
-	{
-		lowerResult := kqlSyntaxView(result, recorder)
-		var b strings.Builder
-		b.Grow(len(result))
-		lastCopied := 0
-		changed := false
-		searchFrom := 0
-		for {
-			// Search for "union kind=" or "union  kind=" in the remaining portion
-			rel := strings.Index(lowerResult[searchFrom:], "union kind=")
-			if rel == -1 {
-				rel = strings.Index(lowerResult[searchFrom:], "union  kind=")
-			}
-			if rel == -1 {
-				break
-			}
-			idx := searchFrom + rel
-			// Find "kind=" and skip to end of value
-			kindRel := strings.Index(lowerResult[idx:], "kind=")
-			if kindRel == -1 {
-				break
-			}
-			kindIdx := idx + kindRel
-			end := kindIdx + 5
-			// Skip the value
-			for end < len(result) && result[end] != ' ' && result[end] != '\t' && result[end] != '\n' && result[end] != ',' && result[end] != '(' {
-				end++
-			}
-			// Skip whitespace/comma after value
-			for end < len(result) && (result[end] == ' ' || result[end] == '\t' || result[end] == ',') {
-				end++
-			}
-			b.WriteString(result[lastCopied:kindIdx])
-			if recorder != nil {
-				recorder.Replace(kindIdx, end, "", "normalizeUnionParameters")
-			}
-			lastCopied = end
-			searchFrom = end
-			changed = true
-		}
-		if changed {
-			b.WriteString(result[lastCopied:])
-			updated := b.String()
-			finishKQLRecorded(result, updated, recorder)
-			if recorder != nil {
-				recorder.Edits = nil
-			}
-			result = updated
-		}
-	}
+	result = removeUnionParameters(result, recorder)
 
 	// Replace wildcard * in union with dummy table name
 	// "union *" -> "union AllTables"
@@ -5887,6 +6088,11 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	query := source.Authored
 	budget.input(query)
 	rawStream := preflight(query, budget, false, nil)
+	unionHeaderScan := &kqlSourceRecorder{Budget: budget}
+	if hasMalformedUnionParameters(scanUnionParameterSpans(query, unionHeaderScan)) {
+		budget.reserveOutput(1)
+		return &ParseResult{Conditions: []Condition{}, Errors: []string{"invalid union parameter assignment: expected a value adjacent to '='"}}
+	}
 	if source.Mapped == nil && hasSingleBareNonIdentifierKeyword(rawStream.GetAllTokens(), budget) {
 		budget.reserveOutput(1)
 		return &ParseResult{Conditions: []Condition{}, Errors: []string{"invalid bare table source: keyword cannot be used as an unquoted identifier"}}
@@ -8079,7 +8285,16 @@ func extractParenthesizedSources(statement, keyword string, letNames map[string]
 
 func extractUnionSources(statement string, letNames map[string]bool, budgets ...*parseBudget) []string {
 	budget := suppliedBudget(budgets)
-	rest := skipOperatorParameters(strings.TrimSpace(statement[len("union"):]))
+	// Authored input still contains union options. Use the same validated header
+	// spans as normalization so comments around an assignment cannot turn its
+	// option name or value into a table operand during portable inventory.
+	scannerRecorder := &kqlSourceRecorder{Budget: budget}
+	spans := scanUnionParameterSpans(statement, scannerRecorder)
+	if hasMalformedUnionParameters(spans) {
+		return nil
+	}
+	withoutParameters := removeUnionParameterSpans(statement, spans, nil)
+	rest := skipOperatorParameters(strings.TrimSpace(withoutParameters[len("union"):]))
 	var sources []string
 	for _, part := range splitCommaList(rest) {
 		part = strings.TrimSpace(part)
@@ -8124,6 +8339,7 @@ func extractJoinSources(statement string, letNames map[string]bool, budgets ...*
 func sourcePositionDataSource(statement string, letNames map[string]bool, budget *parseBudget) string {
 	// Union operands can wrap a source or pipeline in parentheses. Restore the
 	// first-source inventory without recursively interpreting the inner query.
+	statement = skipLeadingKQLComments(statement, budget)
 	i := 0
 	for i < len(statement) {
 		budget.step()
@@ -8137,6 +8353,38 @@ func sourcePositionDataSource(statement string, letNames map[string]bool, budget
 		return source
 	}
 	return leadingDataSource(statement, letNames, budget)
+}
+
+func skipLeadingKQLComments(text string, budget *parseBudget) string {
+	at := 0
+	for at < len(text) {
+		budget.step()
+		if text[at] == ' ' || text[at] == '\t' || text[at] == '\r' || text[at] == '\n' || text[at] == '(' {
+			at++
+			continue
+		}
+		if at+1 < len(text) && text[at] == '/' && text[at+1] == '/' {
+			at += 2
+			for at < len(text) && text[at] != '\r' && text[at] != '\n' {
+				budget.step()
+				at++
+			}
+			continue
+		}
+		if at+1 < len(text) && text[at] == '/' && text[at+1] == '*' {
+			at += 2
+			for at+1 < len(text) && (text[at] != '*' || text[at+1] != '/') {
+				budget.step()
+				at++
+			}
+			if at+1 < len(text) {
+				at += 2
+			}
+			continue
+		}
+		break
+	}
+	return text[at:]
 }
 
 func leadingDataSource(statement string, letNames map[string]bool, budgets ...*parseBudget) string {
@@ -9410,6 +9658,9 @@ func exactRootTableIdentity(authored string, budget *parseBudget) string {
 				return name
 			}
 			return ""
+		}
+		if terminal := qualified.WITH_SOURCE(); terminal != nil {
+			return terminal.GetText()
 		}
 		identifier = qualified.Identifier()
 	} else if database := tableName.DatabaseTableName(); database != nil {
