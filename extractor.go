@@ -7993,7 +7993,7 @@ func extractPortableSourceInventory(originalQuery, normalizedQuery string, inher
 	}
 	sources := scan.wrapperExactSources(letNames)
 	authored := extractDataSourcesFromQuery(scan.exactQuery(), letNames, budget)
-	budget.reserveMetadata(len(sources)+len(authored), 0)
+	budget.reserveWork(len(sources) + len(authored))
 	authoredSources := make(map[string]bool, len(sources)+len(authored))
 	for _, name := range authored {
 		sources = appendUnique(sources, name)
@@ -8023,7 +8023,7 @@ func kqlMappedSourceAliases(mapped *kqlMappedSource, budget *parseBudget) map[st
 	if mapped == nil {
 		return nil
 	}
-	budget.reserveMetadata(len(mapped.Pieces), 0)
+	budget.reserveWork(len(mapped.Pieces))
 	aliases := make(map[string]bool, len(mapped.Pieces))
 	for _, piece := range mapped.Pieces {
 		budget.step()
@@ -8041,7 +8041,7 @@ func kqlMappedSourceAliases(mapped *kqlMappedSource, budget *parseBudget) map[st
 		normalized := strings.TrimSpace(piece.Text)
 		normalized = strings.TrimPrefix(normalized, ".")
 		if isSimpleIdentifier(normalized) && normalized != authoredName {
-			budget.reserveMetadataStrings(1, normalized)
+			budget.reserveWork(len(normalized))
 			aliases[normalized] = true
 		}
 	}
