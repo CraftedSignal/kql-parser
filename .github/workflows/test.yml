@@ -50,3 +50,34 @@ jobs:
         with:
           files: ./coverage.out
           fail_ci_if_error: false
+
+  generated-corpus:
+    name: generated corpus
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: cmd/generated-corpus
+    env:
+      GOWORK: off
+      GOFLAGS: -mod=readonly
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Get Go version
+        id: vars
+        working-directory: .
+        run: echo "go_version=$(grep '^FROM go' .github/go/Dockerfile | cut -d ' ' -f 2 | cut -d ':' -f 2)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: ${{ steps.vars.outputs.go_version }}
+          cache: false
+
+      - name: Test generator with race detection
+        run: go test -race -count=1 -timeout=5m ./...
+
+      - name: Vet generator
+        run: go vet ./...

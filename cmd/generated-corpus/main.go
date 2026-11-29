@@ -1,23 +1,20 @@
 package main
 
 import (
-	"crypto/sha256"
 	"encoding/json"
 	"flag"
 	"fmt"
-	"math/rand"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
-	kql "github.com/craftedsignal/kql-parser"
 	sigma "github.com/craftedsignal/sigma-parser"
-	"gopkg.in/yaml.v3"
+
+	kql "github.com/craftedsignal/kql-parser"
 )
 
 type generatedCase struct {
@@ -76,24 +73,25 @@ type verification struct {
 }
 
 type summary struct {
-	Total             int64         `json:"total"`
-	Passed            int64         `json:"passed"`
-	Failed            int64         `json:"failed"`
-	DuplicateQueries  int64         `json:"duplicate_queries"`
-	ParserOracleCheck int64         `json:"parser_oracle_checks"`
-	SigmaCheck        int64         `json:"sigma_checks"`
-	BackCheck         int64         `json:"back_conversion_checks"`
-	ExpectedConds     int64         `json:"expected_conditions_compared"`
-	ParserConds       int64         `json:"parser_conditions_compared"`
-	SigmaConds        int64         `json:"sigma_conditions_compared"`
-	BackConds         int64         `json:"back_conditions_compared"`
-	KQLParseErrors    int64         `json:"kql_parse_errors"`
-	ExpectedMismatch  int64         `json:"expected_mismatch"`
-	SigmaParseErrors  int64         `json:"sigma_parse_errors"`
-	SigmaMismatch     int64         `json:"sigma_mismatch"`
-	BackKQLParseError int64         `json:"back_kql_parse_errors"`
-	BackKQLMismatch   int64         `json:"back_kql_mismatch"`
-	Duration          time.Duration `json:"duration"`
+	Total                  int64         `json:"total"`
+	Passed                 int64         `json:"passed"`
+	Failed                 int64         `json:"failed"`
+	DuplicateQueries       int64         `json:"duplicate_queries"`
+	ParserOracleCheck      int64         `json:"parser_oracle_checks"`
+	SigmaCheck             int64         `json:"sigma_checks"`
+	BackCheck              int64         `json:"back_conversion_checks"`
+	ExpectedConds          int64         `json:"expected_conditions_compared"`
+	ParserConds            int64         `json:"parser_conditions_compared"`
+	SigmaConds             int64         `json:"sigma_conditions_compared"`
+	BackConds              int64         `json:"back_conditions_compared"`
+	KQLParseErrors         int64         `json:"kql_parse_errors"`
+	ExpectedMismatch       int64         `json:"expected_mismatch"`
+	SigmaParseErrors       int64         `json:"sigma_parse_errors"`
+	UnsupportedConversions int64         `json:"unsupported_conversions"`
+	SigmaMismatch          int64         `json:"sigma_mismatch"`
+	BackKQLParseError      int64         `json:"back_kql_parse_errors"`
+	BackKQLMismatch        int64         `json:"back_kql_mismatch"`
+	Duration               time.Duration `json:"duration"`
 }
 
 type corpusWriter struct {
@@ -119,12 +117,6 @@ type sigmaLogsource struct {
 	Category string `yaml:"category,omitempty"`
 	Product  string `yaml:"product,omitempty"`
 	Service  string `yaml:"service,omitempty"`
-}
-
-type sigmaSelection struct {
-	Raw     any
-	Negated bool
-	Name    string
 }
 
 type normCondition struct {
@@ -174,13 +166,21 @@ func main() {
 	if err != nil {
 		fatalf("open corpus writer: %v", err)
 	}
-	defer cw.close()
+	defer func() {
+		if err := cw.close(); err != nil {
+			fatalf("close corpus: %v", err)
+		}
+	}()
 
 	fw, err := newFailureWriter(*failPath)
 	if err != nil {
 		fatalf("open failure writer: %v", err)
 	}
-	defer fw.close()
+	defer func() {
+		if err := fw.close(); err != nil {
+			fatalf("close failures: %v", err)
+		}
+	}()
 
 	start := time.Now()
 	if *inputCorpus != "" {
@@ -359,138 +359,10 @@ func runGenerated(seed, target int64, workers, failLimit int, progress int64, st
 }
 
 func runGeneratedFixed(seed, total int64, workers, failLimit int, progress int64, stopOnFirst bool, cw *corpusWriter, fw *failureWriter, start time.Time) (summary, int) {
-	jobs := make(chan int64, workers*2)
-	results := make(chan runResult, workers*2)
-	done := make(chan struct{})
-	var doneOnce sync.Once
-	stop := func() { doneOnce.Do(func() { close(done) }) }
-
-	var wg sync.WaitGroup
-	for w := 0; w < workers; w++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for id := range jobs {
-				select {
-				case <-done:
-					return
-				default:
-				}
-				results <- processID(seed, id)
-			}
-		}()
-	}
-
-	go func() {
-		defer close(jobs)
-		for i := int64(0); i < total; i++ {
-			select {
-			case <-done:
-				return
-			case jobs <- i:
-			}
-		}
-	}()
-	go func() {
-		wg.Wait()
-		close(results)
-	}()
-
-	var s summary
-	var failureRecords int
-	for result := range results {
-		acceptResult(result, &s, &failureRecords, failLimit, cw, fw)
-		if result.Failure != nil && stopOnFirst {
-			stop()
-		}
-		if progress > 0 && s.Total%progress == 0 {
-			printProgress(s, total, start)
-		}
-		if stopOnFirst && s.Failed > 0 {
-			break
-		}
-	}
-	s.Duration = time.Since(start)
-	return s, failureRecords
+	return runGeneratedOrdered(seed, total, workers, failLimit, progress, stopOnFirst, false, cw, fw, start)
 }
-
-func runGeneratedUnique(seed, target int64, workers, failLimit int, progress int64, stopOnFirst bool, cw *corpusWriter, fw *failureWriter, start time.Time) (summary, int) {
-	jobs := make(chan int64, workers*2)
-	results := make(chan runResult, workers*2)
-	seen := make(map[[32]byte]struct{}, mapCapacityHint(target))
-
-	var wg sync.WaitGroup
-	for w := 0; w < workers; w++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for id := range jobs {
-				results <- processID(seed, id)
-			}
-		}()
-	}
-
-	var s summary
-	var failureRecords int
-	nextID := int64(0)
-	active := 0
-	maxActive := workers * 2
-	jobsClosed := false
-	closeJobs := func() {
-		if !jobsClosed {
-			close(jobs)
-			jobsClosed = true
-		}
-	}
-	schedule := func() {
-		for !jobsClosed && active < maxActive && s.Passed+int64(active) < target {
-			jobs <- nextID
-			nextID++
-			active++
-		}
-	}
-
-	schedule()
-	for active > 0 {
-		result := <-results
-		active--
-		s.Total++
-		if result.Failure == nil {
-			hash := sha256.Sum256([]byte(result.Query))
-			if _, ok := seen[hash]; ok {
-				s.DuplicateQueries++
-			} else {
-				seen[hash] = struct{}{}
-				s.Passed++
-				recordVerification(result, &s)
-				if result.Entry != nil {
-					if err := cw.write(*result.Entry); err != nil {
-						closeJobs()
-						fatalf("write corpus: %v", err)
-					}
-				}
-			}
-		} else {
-			recordFailure(result, &s, &failureRecords, failLimit, fw)
-			if stopOnFirst {
-				closeJobs()
-			}
-		}
-
-		if !jobsClosed {
-			schedule()
-		}
-		if s.Passed == target {
-			closeJobs()
-		}
-		if progress > 0 && (s.Total%progress == 0 || s.Passed == target) {
-			printProgress(s, target, start)
-		}
-	}
-	closeJobs()
-	wg.Wait()
-	s.Duration = time.Since(start)
-	return s, failureRecords
+func runGeneratedUnique(seed, total int64, workers, failLimit int, progress int64, stopOnFirst bool, cw *corpusWriter, fw *failureWriter, start time.Time) (summary, int) {
+	return runGeneratedOrdered(seed, total, workers, failLimit, progress, stopOnFirst, true, cw, fw, start)
 }
 
 func acceptResult(result runResult, s *summary, failureRecords *int, failLimit int, cw *corpusWriter, fw *failureWriter) {
@@ -646,106 +518,6 @@ func generateCase(seed, id int64) generatedCase {
 	return generateBoundedSemanticCase(seed, id)
 }
 
-func generateSimpleSearch(rng *rand.Rand) (string, []expectedCondition) {
-	table := oneOf(rng, tables...)
-	conds := make([]expectedCondition, 0, rng.Intn(4)+2)
-	for i := 0; i < cap(conds); i++ {
-		conds = append(conds, randomCondition(rng))
-	}
-	return fmt.Sprintf("%s | where %s", table, joinExpected(conds, "and")), conds
-}
-
-func generateBooleanSearch(rng *rand.Rand) (string, []expectedCondition) {
-	table := oneOf(rng, tables...)
-	field := oneOf(rng, stringFields...)
-	values := uniqueValues(rng, valuesForField(field), rng.Intn(3)+2)
-	orConds := make([]expectedCondition, 0, len(values))
-	for _, value := range values {
-		orConds = append(orConds, expectedCondition{Field: field, Operator: "==", Value: value})
-	}
-	left := "(" + joinExpected(orConds, "or") + ")"
-
-	right := randomCondition(rng)
-	expected := append([]expectedCondition(nil), orConds...)
-	expected = append(expected, right)
-
-	if rng.Intn(4) == 0 {
-		for i := range orConds {
-			orConds[i].Negated = true
-		}
-		expected = append([]expectedCondition(nil), orConds...)
-		expected = append(expected, right)
-		left = "not(" + left + ")"
-	}
-
-	query := fmt.Sprintf("%s | where %s and %s", table, left, renderCondition(right))
-	return query, expected
-}
-
-func generatePipelineSearch(rng *rand.Rand) (string, []expectedCondition) {
-	table := oneOf(rng, tables...)
-	first := randomCondition(rng)
-	second := randomCondition(rng)
-	third := randomCondition(rng)
-	query := fmt.Sprintf("%s | where %s | extend Computed_%d = strcat(%s, \"_x\") | where %s | project TimeGenerated, %s, %s | where %s | take %d",
-		table, renderCondition(first), rng.Intn(1000), oneOf(rng, stringFields...), renderCondition(second), first.Field, second.Field, renderCondition(third), rng.Intn(500)+1)
-	return query, []expectedCondition{first, second, third}
-}
-
-func generateJoinSearch(rng *rand.Rand) (string, []expectedCondition) {
-	main := randomCondition(rng)
-	sub := randomCondition(rng)
-	if main.Field == "DeviceId" || sub.Field == "DeviceId" {
-		main = randomCondition(rng)
-		sub = randomCondition(rng)
-	}
-	leftTable := oneOf(rng, "SecurityEvent", "DeviceNetworkEvents", "SigninLogs")
-	rightTable := oneOf(rng, "DeviceProcessEvents", "DeviceNetworkEvents", "AuditLogs")
-	query := fmt.Sprintf("%s | where %s | join kind=%s (%s | where %s | project DeviceId, %s) on DeviceId | project DeviceId, %s",
-		leftTable, renderCondition(main), oneOf(rng, "inner", "leftouter", "innerunique"), rightTable, renderCondition(sub), sub.Field, main.Field)
-	return query, []expectedCondition{main, sub}
-}
-
-func generateStringOperatorSearch(rng *rand.Rand) (string, []expectedCondition) {
-	table := oneOf(rng, tables...)
-	field := oneOf(rng, "CommandLine", "ProcessCommandLine", "Message", "FileName", "FolderPath", "AppDisplayName")
-	a := expectedCondition{Field: field, Operator: oneOf(rng, "contains", "has", "startswith", "endswith"), Value: randomValueForField(rng, field)}
-	b := expectedCondition{Field: field, Operator: oneOf(rng, "contains", "has", "startswith", "endswith"), Value: randomValueForField(rng, field), Negated: rng.Intn(2) == 0}
-	query := fmt.Sprintf("%s | where %s or %s", table, renderCondition(a), renderCondition(b))
-	return query, []expectedCondition{a, b}
-}
-
-func generateAggregationSearch(rng *rand.Rand) (string, []expectedCondition) {
-	table := oneOf(rng, tables...)
-	pre := randomCondition(rng)
-	post := expectedCondition{Field: "FailedAttempts", Operator: ">", Value: strconv.Itoa(rng.Intn(20) + 3)}
-	groupField := oneOf(rng, "AccountName", "TargetUserName", "DeviceName", "RemoteIP")
-	query := fmt.Sprintf("%s | where %s | summarize FailedAttempts=count() by %s | where %s | sort by FailedAttempts desc",
-		table, renderCondition(pre), groupField, renderCondition(post))
-	return query, []expectedCondition{pre, post}
-}
-
-func generateFormattedSearch(rng *rand.Rand) (string, []expectedCondition) {
-	query, expected := generatePipelineSearch(rng)
-	query = strings.ReplaceAll(query, " | ", "\n| ")
-	query = strings.ReplaceAll(query, " and ", "\n    and ")
-	query = strings.ReplaceAll(query, " or ", "\n    or ")
-	return query, expected
-}
-
-func randomCondition(rng *rand.Rand) expectedCondition {
-	field := oneOf(rng, fields...)
-	if contains(numericFields, field) {
-		return expectedCondition{Field: field, Operator: oneOf(rng, "==", "!=", ">", "<", ">=", "<="), Value: strconv.Itoa(rng.Intn(9000) + 1)}
-	}
-	if rng.Intn(5) == 0 {
-		values := uniqueValues(rng, valuesForField(field), rng.Intn(4)+2)
-		return expectedCondition{Field: field, Operator: "==", Value: values[0], Alternatives: values, Negated: rng.Intn(4) == 0}
-	}
-	op := oneOf(rng, "==", "!=", "contains", "has", "startswith", "endswith")
-	return expectedCondition{Field: field, Operator: op, Value: randomValueForField(rng, field)}
-}
-
 func renderCondition(cond expectedCondition) string {
 	if len(cond.Alternatives) > 0 {
 		if cond.Negated {
@@ -766,177 +538,6 @@ func renderCondition(cond expectedCondition) string {
 	return body
 }
 
-func joinExpected(conditions []expectedCondition, op string) string {
-	parts := make([]string, 0, len(conditions))
-	for _, cond := range conditions {
-		parts = append(parts, renderCondition(cond))
-	}
-	return strings.Join(parts, " "+op+" ")
-}
-
-func kqlResultToSigmaYAML(id int64, result *kql.ParseResult) (string, error) {
-	conditions := flattenKQLConditions(result)
-	if len(conditions) == 0 {
-		return "", fmt.Errorf("no KQL conditions to convert")
-	}
-	rule := sigmaRule{
-		Title:     fmt.Sprintf("Generated KQL Roundtrip %d", id),
-		Status:    "test",
-		Logsource: inferLogsource(conditions),
-		Detection: make(map[string]any, len(conditions)+1),
-	}
-	conditionParts := make([]string, 0, len(conditions)*2)
-	fieldSet := make(map[string]bool)
-	for i, cond := range conditions {
-		selection := kqlConditionToSigmaSelection(cond, fmt.Sprintf("selection_%06d", i))
-		rule.Detection[selection.Name] = selection.Raw
-		if len(conditionParts) > 0 {
-			op := strings.ToLower(cond.LogicalOp)
-			if op != "or" {
-				op = "and"
-			}
-			conditionParts = append(conditionParts, op)
-		}
-		ref := selection.Name
-		if selection.Negated {
-			ref = "not " + ref
-		}
-		conditionParts = append(conditionParts, ref)
-		if cond.Field != "" {
-			fieldSet[cond.Field] = true
-		}
-	}
-	rule.Detection["condition"] = strings.Join(conditionParts, " ")
-	for field := range fieldSet {
-		rule.Fields = append(rule.Fields, field)
-	}
-	sort.Strings(rule.Fields)
-	data, err := yaml.Marshal(rule)
-	if err != nil {
-		return "", err
-	}
-	return string(data), nil
-}
-
-func kqlConditionToSigmaSelection(cond kql.Condition, name string) sigmaSelection {
-	field := cond.Field
-	op, values, negated := canonicalKQLCondition(cond)
-	if field == "" || op == "keyword" {
-		if len(values) > 1 {
-			return sigmaSelection{Name: name, Raw: values, Negated: negated}
-		}
-		return sigmaSelection{Name: name, Raw: first(values), Negated: negated}
-	}
-	key := field
-	var value any = sigmaValue(values)
-	switch op {
-	case "=":
-		value = sigmaValue(escapeSigmaEqualityLiterals(values))
-	case "contains":
-		key += "|contains"
-		if isAllOfKQLOperator(cond.Operator) {
-			key += "|all"
-		}
-	case "startswith":
-		key += "|startswith"
-	case "endswith":
-		key += "|endswith"
-	case "matches regex":
-		key += "|re"
-	case ">":
-		key += "|gt"
-	case ">=":
-		key += "|gte"
-	case "<":
-		key += "|lt"
-	case "<=":
-		key += "|lte"
-	case "exists":
-		key += "|exists"
-	default:
-		key += "|" + op
-	}
-	return sigmaSelection{Name: name, Raw: map[string]any{key: value}, Negated: negated}
-}
-
-func sigmaResultToKQL(result *sigma.ParseResult) (string, error) {
-	if result == nil || len(result.Conditions) == 0 {
-		return "", fmt.Errorf("no Sigma conditions to convert")
-	}
-	parts := make([]string, 0, len(result.Conditions)*2)
-	for i, cond := range result.Conditions {
-		if i > 0 {
-			logical := strings.ToLower(cond.LogicalOp)
-			if logical != "or" {
-				logical = "and"
-			}
-			parts = append(parts, logical)
-		}
-		expr := sigmaConditionToKQL(cond)
-		if cond.Negated {
-			expr = "not(" + expr + ")"
-		}
-		parts = append(parts, expr)
-	}
-	return "SecurityEvent | where " + strings.Join(parts, " "), nil
-}
-
-func sigmaConditionToKQL(cond sigma.Condition) string {
-	values := conditionValues(cond.Value, cond.Alternatives)
-	if cond.Field == "" || cond.Operator == "keyword" {
-		return joinAlternativeExpressions(values, func(v string) string {
-			return "* contains " + formatKQLValue(v)
-		})
-	}
-	switch cond.Operator {
-	case "=":
-		if len(values) > 1 {
-			return fmt.Sprintf("%s in (%s)", cond.Field, joinKQLValues(values))
-		}
-		return fmt.Sprintf("%s == %s", cond.Field, formatKQLValue(unescapeSigmaEqualityLiteral(first(values))))
-	case "contains":
-		return joinAlternativeExpressions(values, func(v string) string {
-			return fmt.Sprintf("%s contains %s", cond.Field, formatKQLValue(v))
-		})
-	case "startswith":
-		return joinAlternativeExpressions(values, func(v string) string {
-			return fmt.Sprintf("%s startswith %s", cond.Field, formatKQLValue(v))
-		})
-	case "endswith":
-		return joinAlternativeExpressions(values, func(v string) string {
-			return fmt.Sprintf("%s endswith %s", cond.Field, formatKQLValue(v))
-		})
-	case ">":
-		return joinAlternativeExpressions(values, func(v string) string {
-			return fmt.Sprintf("%s > %s", cond.Field, formatKQLValue(v))
-		})
-	case ">=":
-		return joinAlternativeExpressions(values, func(v string) string {
-			return fmt.Sprintf("%s >= %s", cond.Field, formatKQLValue(v))
-		})
-	case "<":
-		return joinAlternativeExpressions(values, func(v string) string {
-			return fmt.Sprintf("%s < %s", cond.Field, formatKQLValue(v))
-		})
-	case "<=":
-		return joinAlternativeExpressions(values, func(v string) string {
-			return fmt.Sprintf("%s <= %s", cond.Field, formatKQLValue(v))
-		})
-	case "matches":
-		return joinAlternativeExpressions(values, func(v string) string {
-			return fmt.Sprintf("%s matches regex %s", cond.Field, formatKQLValue(v))
-		})
-	case "exists":
-		exists := sigmaExistsValue(first(values))
-		if exists {
-			return fmt.Sprintf("isnotempty(%s)", cond.Field)
-		}
-		return fmt.Sprintf("isempty(%s)", cond.Field)
-	default:
-		return fmt.Sprintf("%s == %s", cond.Field, formatKQLValue(first(values)))
-	}
-}
-
 func flattenKQLConditions(result *kql.ParseResult) []kql.Condition {
 	if result == nil {
 		return nil
@@ -946,151 +547,6 @@ func flattenKQLConditions(result *kql.ParseResult) []kql.Condition {
 		conditions = append(conditions, flattenKQLConditions(join.Subsearch)...)
 	}
 	return conditions
-}
-
-func normalizeExpected(conditions []expectedCondition) []normCondition {
-	normalized := make([]normCondition, 0, len(conditions))
-	for _, cond := range conditions {
-		op, negated := canonicalKQLOperator(cond.Operator, cond.Negated)
-		for _, value := range conditionValues(cond.Value, cond.Alternatives) {
-			normalized = append(normalized, normalizeParts(cond.Field, op, value, negated))
-		}
-	}
-	return dedupeNorm(normalized)
-}
-
-func normalizeKQLConditions(conditions []kql.Condition) []normCondition {
-	normalized := make([]normCondition, 0, len(conditions))
-	for _, cond := range conditions {
-		op, values, negated := canonicalKQLCondition(cond)
-		for _, value := range values {
-			normalized = append(normalized, normalizeParts(cond.Field, op, value, negated))
-		}
-	}
-	return dedupeNorm(normalized)
-}
-
-func normalizeSigmaConditions(conditions []sigma.Condition) []normCondition {
-	normalized := make([]normCondition, 0, len(conditions))
-	for _, cond := range conditions {
-		op := cond.Operator
-		values := conditionValues(cond.Value, cond.Alternatives)
-		negated := cond.Negated
-		switch op {
-		case "keyword":
-			op = "contains"
-		case "matches":
-			op = "matches regex"
-		case "exists":
-			exists := sigmaExistsValue(cond.Value)
-			if cond.Negated {
-				exists = !exists
-			}
-			values = []string{strconv.FormatBool(exists)}
-			negated = false
-		}
-		for _, value := range values {
-			normalized = append(normalized, normalizeParts(cond.Field, op, value, negated))
-		}
-	}
-	return dedupeNorm(normalized)
-}
-
-func canonicalKQLCondition(cond kql.Condition) (string, []string, bool) {
-	op, negated := canonicalKQLOperator(cond.Operator, cond.Negated)
-	values := conditionValues(cond.Value, cond.Alternatives)
-	switch op {
-	case "isnotnull":
-		exists := !negated
-		return "exists", []string{strconv.FormatBool(exists)}, false
-	case "isnull":
-		exists := negated
-		return "exists", []string{strconv.FormatBool(exists)}, false
-	}
-	return op, values, negated
-}
-
-func canonicalKQLOperator(op string, negated bool) (string, bool) {
-	switch strings.ToLower(op) {
-	case "==", "=~", "=":
-		return "=", negated
-	case "!=", "!~":
-		return "=", !negated
-	case "contains", "contains_cs", "has", "has_cs", "has_any", "has_any_cs", "has_all", "has_all_cs":
-		return "contains", negated
-	case "!contains", "!contains_cs", "!has", "!has_cs", "!has_any", "!has_any_cs", "!has_all", "!has_all_cs":
-		return "contains", !negated
-	case "startswith", "startswith_cs", "hasprefix", "hasprefix_cs":
-		return "startswith", negated
-	case "!startswith", "!startswith_cs", "!hasprefix", "!hasprefix_cs":
-		return "startswith", !negated
-	case "endswith", "endswith_cs", "hassuffix", "hassuffix_cs":
-		return "endswith", negated
-	case "!endswith", "!endswith_cs", "!hassuffix", "!hassuffix_cs":
-		return "endswith", !negated
-	case "matches regex", "matches", "re":
-		return "matches regex", negated
-	case "!matches regex", "!matches", "!re":
-		return "matches regex", !negated
-	case "in", "in~":
-		return "=", negated
-	case "!in", "!in~":
-		return "=", !negated
-	case "isnotnull", "isnotempty":
-		return "isnotnull", negated
-	case "isnull", "isempty":
-		return "isnull", negated
-	default:
-		return op, negated
-	}
-}
-
-func isAllOfKQLOperator(op string) bool {
-	op = strings.TrimPrefix(strings.ToLower(op), "!")
-	return op == "has_all" || op == "has_all_cs"
-}
-
-func normalizeParts(field, op, value string, negated bool) normCondition {
-	return normCondition{Field: strings.ToLower(field), Op: op, Value: canonicalValue(value), Negated: negated}
-}
-
-func canonicalValue(value string) string {
-	for strings.Contains(value, `\\`) {
-		value = strings.ReplaceAll(value, `\\`, `\`)
-	}
-	value = strings.ReplaceAll(value, `\"`, `"`)
-	value = unescapeSigmaEqualityLiteral(value)
-	return value
-}
-
-func sigmaExistsValue(value string) bool {
-	switch strings.ToLower(strings.TrimSpace(value)) {
-	case "", "true", "yes", "1":
-		return true
-	case "false", "no", "0":
-		return false
-	default:
-		return true
-	}
-}
-
-func escapeSigmaEqualityLiterals(values []string) []string {
-	out := make([]string, len(values))
-	for i, value := range values {
-		if value == "*" {
-			out[i] = `\*`
-		} else {
-			out[i] = value
-		}
-	}
-	return out
-}
-
-func unescapeSigmaEqualityLiteral(value string) string {
-	if value == `\*` {
-		return "*"
-	}
-	return value
 }
 
 func dedupeNorm(conditions []normCondition) []normCondition {
@@ -1132,11 +588,6 @@ func compareConditionSets(expected, actual []normCondition) ([]normCondition, []
 	return missing, extra
 }
 
-func missingConditions(expected, actual []normCondition) []normCondition {
-	missing, _ := compareConditionSets(expected, actual)
-	return missing
-}
-
 func conditionKeys(conditions []normCondition) []string {
 	keys := make([]string, len(conditions))
 	for i, cond := range conditions {
@@ -1161,20 +612,6 @@ func conditionValues(value string, alternatives []string) []string {
 		return out
 	}
 	return []string{value}
-}
-
-func sigmaValue(values []string) any {
-	if len(values) > 1 {
-		return values
-	}
-	return first(values)
-}
-
-func first(values []string) string {
-	if len(values) == 0 {
-		return ""
-	}
-	return values[0]
 }
 
 func joinAlternativeExpressions(values []string, render func(string) string) string {
@@ -1219,49 +656,6 @@ func inferLogsource(conditions []kql.Condition) sigmaLogsource {
 	return sigmaLogsource{Category: "generic", Product: "windows"}
 }
 
-func valuesForField(field string) []string {
-	switch field {
-	case "FileName", "InitiatingProcessFileName":
-		return []string{"cmd.exe", "powershell.exe", "pwsh.exe", "rundll32.exe", "mshta.exe", "svchost.exe"}
-	case "CommandLine", "ProcessCommandLine":
-		return []string{"-enc", "downloadstring", "whoami", "net user", " /c ", "Invoke-WebRequest"}
-	case "RemoteIP", "LocalIP", "IPAddress":
-		return []string{"10.0.0.5", "192.168.1.10", "172.16.1.20", "8.8.8.8", "203.0.113.10"}
-	case "ActionType":
-		return []string{"ProcessCreated", "ConnectionSuccess", "FileCreated", "LogonFailed", "LogonSuccess"}
-	case "Status", "ResultType":
-		return []string{"Success", "Failure", "Failed", "0", "50074", "Denied"}
-	case "FolderPath":
-		return []string{`C:\Windows\System32`, `C:\Users\Public`, `C:\ProgramData`, `C:\Temp`}
-	case "Message":
-		return []string{"error", "critical", "failed password", "mfa required", "admin login"}
-	default:
-		return []string{"admin", "root", "SYSTEM", "svc_app", "web01", "test"}
-	}
-}
-
-func randomValueForField(rng *rand.Rand, field string) string {
-	values := valuesForField(field)
-	return values[rng.Intn(len(values))]
-}
-
-func uniqueValues(rng *rand.Rand, pool []string, count int) []string {
-	if count > len(pool) {
-		count = len(pool)
-	}
-	perm := rng.Perm(len(pool))
-	values := make([]string, 0, count)
-	for i := 0; i < count; i++ {
-		values = append(values, pool[perm[i]])
-	}
-	sort.Strings(values)
-	return values
-}
-
-func oneOf[T any](rng *rand.Rand, values ...T) T {
-	return values[rng.Intn(len(values))]
-}
-
 func contains(values []string, needle string) bool {
 	for _, value := range values {
 		if value == needle {
@@ -1298,7 +692,7 @@ func newCorpusWriter(path string) (*corpusWriter, error) {
 		return nil, err
 	}
 	if _, err := file.WriteString("[\n"); err != nil {
-		file.Close()
+		_ = file.Close()
 		return nil, err
 	}
 	return &corpusWriter{file: file, enc: json.NewEncoder(file), first: true}, nil
@@ -1322,7 +716,7 @@ func (w *corpusWriter) close() error {
 		return nil
 	}
 	if _, err := w.file.WriteString("]\n"); err != nil {
-		w.file.Close()
+		_ = w.file.Close()
 		return err
 	}
 	return w.file.Close()
@@ -1358,6 +752,8 @@ func (w *failureWriter) close() error {
 
 func countFailureStage(s *summary, stage string) {
 	switch stage {
+	case "sigma_build", "back_kql_build":
+		s.UnsupportedConversions++
 	case "kql_parse":
 		s.KQLParseErrors++
 	case "expected_mismatch":
@@ -1391,6 +787,7 @@ func printSummary(s summary, corpusPath, failPath string, failureRecords int) {
 	fmt.Printf("generated=%d passed=%d failed=%d duplicates=%d duration=%s\n", s.Total, s.Passed, s.Failed, s.DuplicateQueries, s.Duration)
 	fmt.Printf("assertions: parser_oracle=%d sigma=%d back_conversion=%d\n", s.ParserOracleCheck, s.SigmaCheck, s.BackCheck)
 	fmt.Printf("conditions compared: expected=%d parser=%d sigma=%d back=%d\n", s.ExpectedConds, s.ParserConds, s.SigmaConds, s.BackConds)
+	fmt.Printf("unsupported conversions: %d\n", s.UnsupportedConversions)
 	fmt.Printf("failures: kql_parse=%d expected_mismatch=%d sigma_parse=%d sigma_mismatch=%d back_kql_parse=%d back_kql_mismatch=%d\n",
 		s.KQLParseErrors, s.ExpectedMismatch, s.SigmaParseErrors, s.SigmaMismatch, s.BackKQLParseError, s.BackKQLMismatch)
 	if corpusPath != "" {
@@ -1405,21 +802,12 @@ func printInputSummary(s summary, inputPath, failPath string, failureRecords int
 	fmt.Printf("input=%s total=%d passed=%d failed=%d duration=%s\n", inputPath, s.Total, s.Passed, s.Failed, s.Duration)
 	fmt.Printf("assertions: sigma=%d back_conversion=%d\n", s.SigmaCheck, s.BackCheck)
 	fmt.Printf("conditions compared: parser=%d sigma=%d back=%d\n", s.ParserConds, s.SigmaConds, s.BackConds)
+	fmt.Printf("unsupported conversions: %d\n", s.UnsupportedConversions)
 	fmt.Printf("failures: kql_parse=%d sigma_parse=%d sigma_mismatch=%d back_kql_parse=%d back_kql_mismatch=%d\n",
 		s.KQLParseErrors, s.SigmaParseErrors, s.SigmaMismatch, s.BackKQLParseError, s.BackKQLMismatch)
 	if failPath != "" {
 		fmt.Printf("failure records: %s (%d written)\n", failPath, failureRecords)
 	}
-}
-
-func mapCapacityHint(target int64) int {
-	if target <= 0 {
-		return 0
-	}
-	if int64(int(target)) != target {
-		return 0
-	}
-	return int(target)
 }
 
 func fatalf(format string, args ...any) {
