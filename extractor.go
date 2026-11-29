@@ -6021,7 +6021,8 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		// A join child (source.Mapped set) parsed as a tabular expression in
 		// its parent, so a lone name there is a table, not a bare term.
 		allowGenericKeyword := source.Mapped == nil && (len(lexerErrors.errors) != 0 || len(parserErrors.errors) != 0 ||
-			(!hasStructuredKQLQuery(tree, budget) && len(letStatements) == 0 && !hasGeneratedRootSource(tree, extractor, budget)))
+			(!hasStructuredKQLQuery(tree, budget) && len(letStatements) == 0 && !hasGeneratedRootSource(tree, extractor, budget) &&
+				!hasCompleteRootBareTableSource(tree, budget)))
 		extracted, note = extractPortableConditions(query, normalizedQuery, allowGenericKeyword)
 		portableStart := len(conditions)
 		for _, condition := range extracted {
@@ -8355,6 +8356,21 @@ func hasGeneratedRootSource(query IQueryContext, extractor *conditionExtractor, 
 	return (&kqlDataflowBuilder{extractor: extractor, budget: budget}).generatedSource(
 		query.TabularExpression().TabularSource(), extractor.queryPipeline,
 	)
+}
+
+// A complete root expression containing only a table reference is a valid
+// datasource query. A lone identifier is ambiguous with a generic keyword,
+// but KQL gives the table-name interpretation priority when parsing succeeds.
+func hasCompleteRootBareTableSource(query IQueryContext, budget *parseBudget) bool {
+	budget.step()
+	if query == nil || len(query.AllStatement()) != 0 {
+		return false
+	}
+	tabular := query.TabularExpression()
+	if tabular == nil || len(tabular.AllTabularOperator()) != 0 || tabular.TabularSource() == nil {
+		return false
+	}
+	return tabular.TabularSource().TableName() != nil
 }
 
 // Read explicit piped searches from the parse tree, rather than treating an

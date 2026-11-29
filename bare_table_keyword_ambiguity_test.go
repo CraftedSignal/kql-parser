@@ -1,0 +1,128 @@
+package kql
+
+import (
+	"context"
+	"encoding/json"
+	"reflect"
+	"testing"
+)
+
+func TestCompleteBareTableSourcesAreNotKeywordConditions(t *testing.T) {
+	cases := []struct {
+		query   string
+		sources []string
+	}{
+		{`SecurityEvent`, []string{"SecurityEvent"}},
+		{`DatatableResult`, []string{"DatatableResult"}},
+		{`["SecurityEvent"]`, []string{"SecurityEvent"}},
+		{`['DatatableResult']`, []string{"DatatableResult"}},
+		{`['where']`, []string{"where"}},
+		{`malware`, []string{"malware"}},
+	}
+	apis := []struct {
+		name string
+		call func(string) any
+	}{
+		{"extract", func(query string) any { return ExtractConditions(query) }},
+		{"extract context", func(query string) any { return ExtractConditionsContext(context.Background(), query) }},
+		{"analyze", func(query string) any { return AnalyzeQuery(query) }},
+		{"analyze context", func(query string) any { return AnalyzeQueryContext(context.Background(), query) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.query, func(t *testing.T) {
+			for _, api := range apis {
+				t.Run(api.name, func(t *testing.T) {
+					encoded, err := json.Marshal(api.call(tc.query))
+					if err != nil {
+						t.Fatal(err)
+					}
+					var got struct {
+						Errors      []string    `json:"errors"`
+						Conditions  []Condition `json:"conditions"`
+						DataSources []string    `json:"data_sources"`
+					}
+					if err := json.Unmarshal(encoded, &got); err != nil {
+						t.Fatal(err)
+					}
+					if len(got.Errors) != 0 || len(got.Conditions) != 0 || !reflect.DeepEqual(got.DataSources, tc.sources) {
+						t.Fatalf("bare table was treated as a keyword or lost its source: %s", encoded)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestBareTableKeywordRulePreservesExplicitAndMalformedSearch(t *testing.T) {
+	for _, query := range []string{`search "malware"`, `SecurityEvent | search "malware"`} {
+		result := ExtractConditions(query)
+		for _, condition := range result.Conditions {
+			if condition.Field == "_keyword_" {
+				t.Fatalf("explicit KQL search became a generic keyword condition: %+v", result)
+			}
+		}
+		if len(result.Errors) != 0 || len(searchLeaves(result.Expression)) != 1 {
+			t.Fatalf("explicit KQL search was not preserved: %+v", result)
+		}
+	}
+
+	result := ExtractConditions(`malware found in process`)
+	if len(result.Errors) == 0 || !containsString(result.Errors, portableKeywordExtractionNote) || len(result.Conditions) != 1 || result.Conditions[0].Field != "_keyword_" || result.Conditions[0].Value != "malware found in process" {
+		t.Fatalf("malformed/prose fallback changed: %+v", result)
+	}
+}
+
+func TestBareTableKeywordRuleHonorsCancellationAndWorkBudget(t *testing.T) {
+	query := `SecurityEvent`
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if result := ExtractConditionsContext(ctx, query); len(result.Errors) == 0 || len(result.Conditions) != 0 || len(result.DataSources) != 0 {
+		t.Fatalf("canceled extraction returned partial table metadata: %+v", result)
+	}
+	if result := AnalyzeQueryContext(ctx, query); len(result.Errors) == 0 || len(result.Conditions) != 0 || len(result.DataSources) != 0 {
+		t.Fatalf("canceled semantic analysis returned partial table metadata: %+v", result)
+	}
+
+	limits := defaultParseLimits()
+	limits.maxWork = 0
+	if result := extractConditionsContext(context.Background(), query, limits); len(result.Errors) == 0 || len(result.Conditions) != 0 || len(result.DataSources) != 0 {
+		t.Fatalf("work-limited extraction returned partial table metadata: %+v", result)
+	}
+	if result := analyzeQueryContext(context.Background(), query, limits); len(result.Errors) == 0 || len(result.Conditions) != 0 || len(result.DataSources) != 0 {
+		t.Fatalf("work-limited semantic analysis returned partial table metadata: %+v", result)
+	}
+}
+
+func TestBareTableKeywordRulePreservesMappedAndWildcardSources(t *testing.T) {
+	budget, cancel := newParseBudget(context.Background(), defaultParseLimits())
+	defer cancel()
+	mapped := newKQLMappedSource(`malware`, budget)
+	result := extractConditionsSource(kqlExtractionSource{Authored: `malware`, Mapped: mapped}, budget)
+	if len(result.Errors) != 0 || len(result.Conditions) != 0 || !reflect.DeepEqual(result.DataSources, []string{"malware"}) {
+		t.Fatalf("mapped bare table source changed: %+v", result)
+	}
+
+	for _, apiResult := range []any{
+		ExtractConditions(`union Malware*`),
+		ExtractConditionsContext(context.Background(), `union Malware*`),
+		AnalyzeQuery(`union Malware*`),
+		AnalyzeQueryContext(context.Background(), `union Malware*`),
+	} {
+		encoded, err := json.Marshal(apiResult)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var restored struct {
+			Errors             []string    `json:"errors"`
+			Conditions         []Condition `json:"conditions"`
+			DataSources        []string    `json:"data_sources"`
+			DataSourcePatterns []string    `json:"data_source_patterns"`
+		}
+		if err := json.Unmarshal(encoded, &restored); err != nil {
+			t.Fatal(err)
+		}
+		if len(restored.Errors) != 0 || len(restored.Conditions) != 0 || len(restored.DataSources) != 0 || !reflect.DeepEqual(restored.DataSourcePatterns, []string{"Malware*"}) {
+			t.Fatalf("wildcard selector was treated as a keyword or lost: %s", encoded)
+		}
+	}
+}
