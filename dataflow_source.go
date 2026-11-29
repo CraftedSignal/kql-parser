@@ -834,9 +834,21 @@ func appendNestedKQLInventory(src *kqlMappedSource, query string, span kqlByteSp
 					}
 				}
 			}
-			parentJoin := parentStage > 0 && strings.EqualFold(src.Occurrences[parentStage].Command, "join") && !strings.Contains(strings.ToLower(query[span.Start:at]), " on ")
+			parentJoin := parentStage > 0 && kqlSourceParentIsJoin(src, parentStage) && !strings.Contains(strings.ToLower(query[span.Start:at]), " on ")
 			parentUnion := parentStage > 0 && strings.EqualFold(src.Occurrences[parentStage].Command, "union")
 			nestedUnionOperator := parentUnion && isKQLLeadingOperatorAfterTrivia(query, body.Start, body.End, budget)
+			if pipe < 0 && parentJoin && isKQLFullyParenthesized(query, body, budget) {
+				// Keep the span consumed by the join's tabular expression as a
+				// query owner, including its redundant wrapper. The recursive scan
+				// can then attach inner operators below that owner while the parser
+				// maps the join operand's opening token back to authored source.
+				queryID := len(src.Occurrences)
+				budget.reserveMetadataStrings(1, "query")
+				src.Occurrences = append(src.Occurrences, kqlSourceOccurrence{ID: queryID, OwnerID: queryID, ParentID: parentStage, Kind: "query", Span: body})
+				appendNestedKQLInventory(src, query, body, queryID, budget)
+				at = close - 1
+				continue
+			}
 			if pipe < 0 && parentStage != 0 && !parentJoin && !nestedUnionOperator {
 				scan(body.Start, body.End)
 				at = close - 1
@@ -878,6 +890,21 @@ func appendNestedKQLInventory(src *kqlMappedSource, query string, span kqlByteSp
 		}
 	}
 	scan(span.Start, span.End)
+}
+
+func kqlSourceParentIsJoin(src *kqlMappedSource, parentID int) bool {
+	if src == nil || parentID <= 0 || parentID >= len(src.Occurrences) {
+		return false
+	}
+	parent := src.Occurrences[parentID]
+	if parent.Kind == "stage" {
+		return strings.EqualFold(parent.Command, "join")
+	}
+	if parent.Kind == "query" && parent.ParentID > 0 && parent.ParentID < len(src.Occurrences) {
+		grandparent := src.Occurrences[parent.ParentID]
+		return grandparent.Kind == "stage" && strings.EqualFold(grandparent.Command, "join")
+	}
+	return false
 }
 
 func applyKQLSourceEdits(src *kqlMappedSource, edits []kqlSourceEdit, budget *parseBudget) *kqlMappedSource {

@@ -2,12 +2,144 @@ package kql
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/antlr4-go/antlr/v4"
 )
+
+func TestKQLRedundantParenthesesInJoinInputsKeepAuthoredSources(t *testing.T) {
+	for _, test := range []struct {
+		query          string
+		wantSources    []string
+		childFlowReady bool
+	}{
+		{`T | join ((B | where x == 1)) on Id`, []string{"T", "B"}, true},
+		{`T | join (((B | where x == 1))) on Id`, []string{"T", "B"}, true},
+		{`T | join ((union A,B)) on Id`, []string{"T", "A", "B"}, false},
+		{`T | join ((B | where x == 1)) on Id | join ((C | where y == 2)) on Id`, []string{"T", "B", "C"}, true},
+	} {
+		query := test.query
+		t.Run(query, func(t *testing.T) {
+			for name, result := range map[string]*ParseResult{
+				"extract": ExtractConditions(query),
+				"context": ExtractConditionsContext(context.Background(), query),
+			} {
+				if len(result.Errors) != 0 {
+					t.Fatalf("%s errors: %v", name, result.Errors)
+				}
+				if result.Dataflow == nil {
+					t.Fatalf("%s missing dataflow", name)
+				}
+				for _, source := range test.wantSources {
+					if !containsKQLTestString(result.DataSources, source) {
+						t.Fatalf("%s missing data source %q: %v", name, source, result.DataSources)
+					}
+				}
+				if len(result.Joins) == 0 {
+					t.Fatalf("%s missing joins: %#v", name, result)
+				}
+				for i, join := range result.Joins {
+					if join.Subsearch == nil {
+						t.Fatalf("%s join %d has no subsearch", name, i)
+					}
+					if len(join.Subsearch.Errors) != 0 {
+						t.Fatalf("%s child %d errors: %v", name, i, join.Subsearch.Errors)
+					}
+					if join.Subsearch.Dataflow == nil || test.childFlowReady && !join.Subsearch.Dataflow.Complete {
+						t.Fatalf("%s child %d incomplete dataflow: %#v", name, i, join.Subsearch.Dataflow)
+					}
+				}
+				raw, err := json.Marshal(result)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var restored ParseResult
+				if err := json.Unmarshal(raw, &restored); err != nil || !reflect.DeepEqual(restored.DataSources, result.DataSources) {
+					t.Fatalf("%s JSON restore: sources=%v err=%v", name, restored.DataSources, err)
+				}
+			}
+
+			for name, result := range map[string]*SemanticQuery{
+				"analyze": AnalyzeQuery(query),
+				"context": AnalyzeQueryContext(context.Background(), query),
+			} {
+				if len(result.Errors) != 0 || result.Dataflow == nil {
+					t.Fatalf("%s invalid semantic result: errors=%v dataflow=%#v", name, result.Errors, result.Dataflow)
+				}
+				for _, source := range test.wantSources {
+					if !containsKQLTestString(result.DataSources, source) {
+						t.Fatalf("%s missing semantic data source %q: %v", name, source, result.DataSources)
+					}
+				}
+				if len(result.Joins) == 0 {
+					t.Fatalf("%s missing joins", name)
+				}
+				for i, join := range result.Joins {
+					if join.Subquery == nil || len(join.Subquery.Errors) != 0 {
+						t.Fatalf("%s join %d subquery: %#v", name, i, join.Subquery)
+					}
+					if join.Subquery.Dataflow == nil || test.childFlowReady && !join.Subquery.Dataflow.Complete {
+						t.Fatalf("%s join %d incomplete child flow: %#v", name, i, join.Subquery.Dataflow)
+					}
+				}
+				raw, err := json.Marshal(result)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var restored SemanticQuery
+				if err := json.Unmarshal(raw, &restored); err != nil || !reflect.DeepEqual(restored.DataSources, result.DataSources) {
+					t.Fatalf("%s JSON restore: sources=%v err=%v", name, restored.DataSources, err)
+				}
+			}
+		})
+	}
+}
+
+func containsKQLTestString(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
+}
+
+func TestKQLRedundantJoinParenthesesPreserveOwnersAndBounds(t *testing.T) {
+	query := `T | join ((B | where x == 1)) on Id | join (((C | where y == 2))) on Id`
+	budget, cancel := newParseBudget(context.Background(), defaultParseLimits())
+	defer cancel()
+	source := newKQLMappedSource(query, budget)
+	var whereSpans []string
+	for _, occurrence := range source.Occurrences {
+		if occurrence.Kind == "stage" && occurrence.Command == "where" {
+			checkedKQLSpan(occurrence.Span, query)
+			whereSpans = append(whereSpans, query[occurrence.Span.Start:occurrence.Span.End])
+		}
+	}
+	if !reflect.DeepEqual(whereSpans, []string{"where x == 1", "where y == 2"}) {
+		t.Fatalf("authored sibling stages: %q", whereSpans)
+	}
+
+	malformed := `T | join (((B | where x == 1)) on Id`
+	if result := ExtractConditions(malformed); len(result.Errors) == 0 || len(result.DataSources) != 0 {
+		t.Fatalf("malformed join recovered as source: %+v", result)
+	}
+
+	ctx, stop := context.WithCancel(context.Background())
+	stop()
+	if result := ExtractConditionsContext(ctx, query); len(result.Errors) == 0 || len(result.DataSources) != 0 {
+		t.Fatalf("canceled extraction returned partial source: %+v", result)
+	}
+
+	limits := defaultParseLimits()
+	limits.maxWork = 100
+	if result := extractConditionsContext(context.Background(), query, limits); len(result.Errors) == 0 || len(result.DataSources) != 0 {
+		t.Fatalf("bounded extraction returned partial source: %+v", result)
+	}
+}
 
 func TestKQLSourceEditsKeepRepeatedOwnersAndUnicode(t *testing.T) {
 	query := `T | extend x="é" | extend x="é"`
