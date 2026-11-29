@@ -59,6 +59,35 @@ before publishing any metric or group bindings; authored source and legacy
 aggregation/group summaries remain available. Explicit group aliases, quoted
 numeric field names, and ordinary field groups keep their existing behavior.
 
+`GetEventTypeFromConditions` proves a required canonical input `EventID` using
+`Expression`, not the flattened list: every OR arm must require the same known
+single literal ID, while an AND can retain an established requirement. Typed
+RHS values and every membership/OR alternative are inspected. Opaque scalar or
+search predicates establish no event type. Negated, field-valued, constructor,
+computed, or ambiguous values are not evaluated.
+
+Inference requires an internally consistent, complete single-input dataflow
+chain containing only WHERE/search filters. Stage/scope references must match
+that chain. Projections, aliases, assignments, joins, nested pipelines,
+aggregations, other operators (including `take`), lets, warnings and errors
+currently return an empty string, even where a future lineage proof could
+establish a type. This deliberately conservative result is not evidence that
+the query cannot match the event. Exact column identity matters: `eventid` is
+not `EventID`, and `EventCode` remains unmapped. Database/table-name behavior
+is unchanged. These choices follow Microsoft's [case-sensitive identifiers](https://learn.microsoft.com/en-us/kusto/query/schema-entities/entity-names),
+[Boolean operators](https://learn.microsoft.com/en-us/kusto/query/logical-operators)
+and [membership semantics](https://learn.microsoft.com/en-us/kusto/query/in-cs-operator).
+
+Caller-built and JSON models undergo the same consistency checks; this does
+not authenticate metadata or execute source text. Without dataflow, only a
+legacy unambiguous single condition with no stage/scope metadata is supported.
+Ambiguous flat lists, omitted conditions, invalid payloads, shared nodes,
+repeated condition indices and cyclic/deep trees fail closed. Inference is
+bounded independently of parsing: 4096 expression nodes, depth 64, a shared
+4096-item condition/operand/dataflow metadata budget, and 128 KiB of inspected
+metadata text. Larger models return an empty string without expanding Boolean
+alternatives or executing any predicates.
+
 Parser-produced `ComputedFields` and `ComputedExpressions` use exact-case keys.
 `ClassifyFieldProvenance` also compares exact column names: `User` and `user`
 can originate on different sides of a join. Callers constructing `ParseResult`

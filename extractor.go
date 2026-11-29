@@ -9651,45 +9651,10 @@ func HasComplexWhereConditions(result *ParseResult) bool {
 	return false
 }
 
-// GetEventTypeFromConditions detects Windows Event types based on EventID conditions
-// Returns event type strings like "windows_4688", "sysmon_1", etc.
+// GetEventTypeFromConditions conservatively proves a required input EventID.
+// Every OR arm must require the same single literal ID; unknown or transformed
+// scope, errors, ambiguous flat lists and malformed/over-budget graphs return "".
+// A legacy unambiguous singleton without provenance metadata remains supported.
 func GetEventTypeFromConditions(result *ParseResult) string {
-	if result == nil {
-		return ""
-	}
-	var eventID string
-
-	for _, cond := range result.Conditions {
-		fieldLower := strings.ToLower(cond.Field)
-
-		// Check for EventID (KQL uses EventID, not EventCode). Only a
-		// condition that requires the ID names the event type; a negated,
-		// not-equal or range condition excludes it.
-		if fieldLower == "eventid" && !cond.Negated {
-			switch cond.Operator {
-			case "==", "=~", "in", "in~":
-				eventID = cond.Value
-			}
-		}
-	}
-
-	if eventID == "" {
-		return ""
-	}
-
-	// Map event IDs to event types
-	switch eventID {
-	case "4688":
-		return "windows_4688"
-	case "4624":
-		return "windows_4624"
-	case "4625":
-		return "windows_4625"
-	case "1":
-		return "sysmon_1"
-	case "3":
-		return "sysmon_3"
-	}
-
-	return ""
+	return eventTypeProof(result)
 }
