@@ -156,6 +156,10 @@ func kqlComparisonOperands(ctx IComparisonExpressionContext, budgets ...*parseBu
 		op = ctx.ComparisonOperator().GetText()
 	} else if ctx.StringOperator() != nil {
 		op = ctx.StringOperator().GetText()
+		if ctx.StringOperator().MATCHES_REGEX() != nil {
+			// Whitespace inside the multi-word token is trivia, not operator identity.
+			op = "matches regex"
+		}
 	} else {
 		return kqlOperand{}, "", kqlOperand{}, false
 	}
