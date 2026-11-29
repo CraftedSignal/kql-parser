@@ -5,14 +5,16 @@ import (
 	"testing"
 )
 
-// KQL identifiers and function names are case-sensitive. TRUE/FALSE are valid
-// column identifiers, whereas only true/false are Boolean literals.
+// KQL identifiers and function names are case-sensitive. Microsoft permits six
+// Boolean literal spellings; other mixed cases remain identifiers. Quoted
+// identifiers retain their field role even when their spelling is a literal.
+// https://github.com/microsoft/Kusto-Query-Language/blob/master/src/Kusto.Language/Parser/TokenParser.cs
 // https://learn.microsoft.com/en-us/kusto/query/schema-entities/entity-names
 func TestFunctionPredicatesPreserveCaseSensitiveSymbols(t *testing.T) {
 	for _, function := range []string{"isnull", "isnotnull", "isempty", "isnotempty"} {
 		call := function + "(Column)"
 		predicates := []string{strings.ToUpper(function) + "(Column)", strings.ToUpper(function[:1]) + function[1:] + "(Column)"}
-		for _, field := range []string{"TRUE", "FALSE", "True", "False", "(TRUE)", "(['FALSE'])"} {
+		for _, field := range []string{"tRuE", "fAlSe", "TrUe", "FaLsE", "(tRuE)", "(['FALSE'])", "['TRUE']"} {
 			for _, operator := range []string{"==", "!="} {
 				predicates = append(predicates, call+" "+operator+" "+field, field+" "+operator+" "+call)
 			}
@@ -47,9 +49,9 @@ func TestFunctionPredicatesPreserveCaseSensitiveSymbols(t *testing.T) {
 	}
 }
 
-func TestFunctionPredicateLowercaseBooleanControls(t *testing.T) {
+func TestFunctionPredicateSupportedBooleanSpellings(t *testing.T) {
 	for _, function := range []string{"isnull", "isnotnull", "isempty", "isnotempty"} {
-		for _, value := range []string{"true", "false"} {
+		for _, value := range []string{"true", "True", "TRUE", "false", "False", "FALSE"} {
 			for _, operator := range []string{"==", "!="} {
 				for _, reverse := range []bool{false, true} {
 					left, right := function+"(Column)", "("+value+")"
@@ -57,7 +59,7 @@ func TestFunctionPredicateLowercaseBooleanControls(t *testing.T) {
 						left, right = right, left
 					}
 					query := "T | where " + left + " " + operator + " " + right
-					negated := (value == "false") != (operator == "!=")
+					negated := (strings.EqualFold(value, "false")) != (operator == "!=")
 					for api, r := range namedPredicateParseAPIs(query) {
 						if len(r.Errors) != 0 || len(r.Conditions) != 1 || r.Conditions[0].Operator != function || r.Conditions[0].Negated != negated {
 							t.Errorf("%s lowercase %s: %+v", api, query, r)

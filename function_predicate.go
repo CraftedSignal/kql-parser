@@ -132,9 +132,9 @@ func kqlBooleanLiteral(tree antlr.Tree, budgets ...*parseBudget) (bool, bool) {
 
 	if text, ok := tree.(interface{ GetText() string }); ok {
 		switch text.GetText() {
-		case "true":
+		case "true", "True", "TRUE":
 			return true, true
-		case "false":
+		case "false", "False", "FALSE":
 			return false, true
 		}
 	}
