@@ -5887,6 +5887,10 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	query := source.Authored
 	budget.input(query)
 	rawStream := preflight(query, budget, false, nil)
+	if source.Mapped == nil && hasSingleBareNonIdentifierKeyword(rawStream.GetAllTokens(), budget) {
+		budget.reserveOutput(1)
+		return &ParseResult{Conditions: []Condition{}, Errors: []string{"invalid bare table source: keyword cannot be used as an unquoted identifier"}}
+	}
 	mappedSource := source.Mapped
 	if mappedSource == nil {
 		mappedSource = newKQLMappedSource(query, budget)
@@ -9397,7 +9401,9 @@ func exactRootTableIdentity(authored string, budget *parseBudget) string {
 		return ""
 	}
 	var identifier IIdentifierContext
+	qualifiedIdentity := false
 	if qualified := tableName.QualifiedTableName(); qualified != nil {
+		qualifiedIdentity = true
 		if quoted := qualified.QUOTED_IDENTIFIER(); quoted != nil {
 			name, ok := decodedColumnName(quoted.GetText(), budget)
 			if ok {
@@ -9407,6 +9413,7 @@ func exactRootTableIdentity(authored string, budget *parseBudget) string {
 		}
 		identifier = qualified.Identifier()
 	} else if database := tableName.DatabaseTableName(); database != nil {
+		qualifiedIdentity = true
 		all := database.AllIdentifier()
 		if len(all) > 0 {
 			identifier = all[len(all)-1]
@@ -9421,7 +9428,7 @@ func exactRootTableIdentity(authored string, budget *parseBudget) string {
 	if !isSimpleIdentifier(name) || name == "true" || name == "false" {
 		return ""
 	}
-	if isKustoNonIdentifierTypeKeyword(name) {
+	if !qualifiedIdentity && isKustoNonIdentifierKeyword(name) {
 		return ""
 	}
 	if _, err := strconv.ParseFloat(name, 64); err == nil {
@@ -9430,18 +9437,62 @@ func exactRootTableIdentity(authored string, budget *parseBudget) string {
 	return name
 }
 
-// Kusto's SyntaxFacts marks these type keywords as not usable as identifiers.
-// Keep this check root-only; quoted names and type keywords marked
-// CanBeIdentifier (for example bool, guid, and uuid) remain valid names.
-func isKustoNonIdentifierTypeKeyword(name string) bool {
-	switch name {
-	case "boolean", "byte", "char", "date", "datetime", "double", "dynamic", "float",
-		"int", "int16", "int32", "int64", "int8", "long", "real", "decimal", "string",
-		"time", "timespan", "uint", "uint16", "uint32", "uint64", "uint8", "ulong", "uniqueid":
-		return true
-	default:
-		return false
+// Kusto SyntaxFacts marks these exact lowercase keywords as unavailable for
+// unquoted simple identifiers. Quoted names, qualified path terminals, and
+// keywords marked CanBeIdentifier (such as count, take, parse, bool, guid,
+// and uuid) remain valid names.
+const kustoNonIdentifierKeywordCorpus = `
+accumulate and anomalychart areachart as asc bagexpansion barchart between boolean by byte
+cachingpolicy callout cancel card char columnchart contains contains_cs containscs cycles
+dataexport datascope datatable date datetime decimal decodeblocks desc double dynamic earliest
+encodingpolicy endswith endswith_cs expandoutput extent_tags_retention external_data externaldata
+find first flags float force_remote harddelete hardretention has has_all has_any has_cs hasprefix
+hasprefix_cs hassuffix hassuffix_cs hotcache in int int16 int32 int64 int8 invoke isfuzzy journal
+kind ladderchart last latest like likecs linechart long materialize mdm missing nooptimization
+notcontains notcontainscs notlike notlikecs of or others pathformat piechart pivotchart print
+project queries query_results real relaxed restricted_view_access row_level_security rowstore
+rowstore_references rowstore_sealinfo rowstorepolicy rowstores sample scatterchart seal seals search
+set shards simple softdelete softretention sql stackedareachart startswith startswith_cs statistics
+storedqueryresultcontainers string tablepurge time timechart timeline timepivot timespan title to
+toscalar totable treemap uint uint16 uint32 uint64 uint8 ulong union uniqueid unrestrictedviewers
+verbose viewers views where with_itemindex with_match_id with_source with_step_name withsource
+writeaheadlog
+`
+
+var kustoNonIdentifierKeywords = func() map[string]struct{} {
+	keywords := make(map[string]struct{})
+	for _, keyword := range strings.Fields(kustoNonIdentifierKeywordCorpus) {
+		keywords[keyword] = struct{}{}
 	}
+	return keywords
+}()
+
+func isKustoNonIdentifierKeyword(name string) bool {
+	_, exists := kustoNonIdentifierKeywords[name]
+	return exists
+}
+
+// Reject a lone unquoted keyword before recovery can reinterpret parser errors
+// as generic prose or fabricate a datasource. A trailing semicolon is the
+// only extra default-channel token accepted for this root-only check.
+func hasSingleBareNonIdentifierKeyword(tokens []antlr.Token, budget *parseBudget) bool {
+	name := ""
+	terminatorSeen := false
+	for _, token := range tokens {
+		budget.step()
+		if token == nil || token.GetTokenType() == antlr.TokenEOF || token.GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		if token.GetText() == ";" && name != "" && !terminatorSeen {
+			terminatorSeen = true
+			continue
+		}
+		if name != "" {
+			return false
+		}
+		name = token.GetText()
+	}
+	return isKustoNonIdentifierKeyword(name)
 }
 
 func looksLikeURL(value string) bool {

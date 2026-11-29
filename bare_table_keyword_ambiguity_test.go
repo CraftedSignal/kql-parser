@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -251,6 +252,8 @@ func TestCaseDistinctKeywordLikeNamesRemainTables(t *testing.T) {
 		`Dynamic`: `Dynamic`, `String`: `String`, `Int`: `Int`, `Long`: `Long`, `dYnamic`: `dYnamic`,
 		`database('d').Dynamic`: `Dynamic`, `database('d').String`: `String`,
 		`database('d').dYnamic`: `dYnamic`,
+		`AS`:                    `AS`, `DYNAMIC`: `DYNAMIC`, `database('d').DYNAMIC`: `DYNAMIC`,
+		`database('d').AS`: `AS`,
 	} {
 		result := ExtractConditions(query)
 		if len(result.Errors) != 0 || len(result.Conditions) != 0 || !reflect.DeepEqual(result.DataSources, []string{want}) {
@@ -276,6 +279,31 @@ func TestUnquotedTypeKeywordsAreNotBareTableIdentities(t *testing.T) {
 		result := ExtractConditions(query)
 		if len(result.Errors) != 0 || len(result.Conditions) != 0 || !reflect.DeepEqual(result.DataSources, []string{want}) {
 			t.Fatalf("quoted type name was not kept as an exact source: %q: %+v", query, result)
+		}
+	}
+}
+
+func TestNonIdentifierKustoKeywordsAreNotBareTableIdentities(t *testing.T) {
+	names := strings.Fields(kustoNonIdentifierKeywordCorpus)
+	if len(names) != 147 {
+		t.Fatalf("official non-identifier keyword corpus changed: got %d entries, want 147", len(names))
+	}
+	for _, name := range names {
+		t.Run(name, func(t *testing.T) {
+			result := ExtractConditions(name)
+			if len(result.Errors) == 0 || len(result.Conditions) != 0 || len(result.DataSources) != 0 {
+				t.Fatalf("non-identifier keyword was accepted as a table identity: %+v", result)
+			}
+		})
+	}
+
+	for query, want := range map[string]string{
+		`['as']`: `as`, `['where']`: `where`, `['dynamic']`: `dynamic`,
+		`database('d').['as']`: `as`, `database('d').['dynamic']`: `dynamic`,
+	} {
+		result := ExtractConditions(query)
+		if len(result.Errors) != 0 || !reflect.DeepEqual(result.DataSources, []string{want}) {
+			t.Fatalf("quoted keyword name was not kept as an exact source: %q: %+v", query, result)
 		}
 	}
 }
