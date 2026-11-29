@@ -178,6 +178,10 @@ stage/command metadata to 128 KiB; exhaustion returns true. Opaque predicate
 text is never parsed or evaluated. Ordinary no-WHERE search/extend/project
 results remain false. These checks do not authenticate caller-supplied metadata.
 
+`DataSources` preserves qualified bracketed table identities such as
+`database("D").['A B']`; normalized parser surrogates are excluded by source
+occurrence, while independently authored tables with those spellings remain.
+
 `DataSources` retains authored physical table names `T` and `t` as distinct
 identifiers in source positions; neither is an internal normalizer placeholder
 or a Kusto Boolean literal.
