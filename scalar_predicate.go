@@ -78,7 +78,9 @@ func recognizeKQLOperand(tree antlr.Tree, budgets ...*parseBudget) kqlOperand {
 		text := kqlSourceText(ctx, budget)
 		name := ""
 		if ctx.Identifier() != nil {
-			name = strings.ToLower(ctx.Identifier().GetText())
+			// Type keywords have exact spellings; differently cased names may
+			// resolve to stored functions and must remain opaque scalar syntax.
+			name = ctx.Identifier().GetText()
 		}
 		switch name {
 		case "int", "long", "real", "double", "decimal", "bool", "boolean", "string", "datetime", "date", "timespan", "time", "guid", "dynamic":
