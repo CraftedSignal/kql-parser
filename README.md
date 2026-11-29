@@ -60,6 +60,9 @@ aggregation/group summaries remain available. Explicit group aliases, quoted
 numeric field names, and ordinary field groups keep their existing behavior.
 
 Parser-produced `ComputedFields` and `ComputedExpressions` use exact-case keys.
+`ClassifyFieldProvenance` also compares exact column names: `User` and `user`
+can originate on different sides of a join. Callers constructing `ParseResult`
+values must preserve the authored case in computed-field map keys.
 For `extend Fresh=src`, look up `"Fresh"`, not `"fresh"`; a separate raw field
 named `fresh` remains distinct. These legacy maps describe the latest value
 for each exact name. Use `Dataflow.Bindings` to retain successive assignments.
