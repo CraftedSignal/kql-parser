@@ -6287,7 +6287,9 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 		allowGenericKeyword := source.Mapped == nil && (len(lexerErrors.errors) != 0 || len(parserErrors.errors) != 0 ||
 			(!hasStructuredKQLQuery(tree, budget) && len(letStatements) == 0 && !hasGeneratedRootSource(tree, extractor, budget) && !rootBareTable))
-		extracted, note = extractPortableConditions(query, normalizedQuery, allowGenericKeyword)
+		rootQuery := query[skipLetStatements(query):]
+		normalizedRootQuery := normalizedQuery[skipLetStatements(normalizedQuery):]
+		extracted, note = extractPortableConditionsWithBindings(rootQuery, normalizedRootQuery, allowGenericKeyword, query)
 		portableStart := len(conditions)
 		for _, condition := range extracted {
 			// The tree walker already captured conditions on computed
@@ -6321,6 +6323,32 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 		if note != "" && len(conditions) > portableStart {
 			allErrors = append(allErrors, note)
+		}
+	}
+	if len(letStatements) > 0 {
+		referencedLets := rootReferencedLetBindings(tree, letStatements, budget)
+		letPortablePredicates := portableLetPredicates(letStatements, query, referencedLets, budget)
+		appendedLetPredicate := false
+		for _, condition := range letPortablePredicates {
+			if containsCondition(conditions, condition) {
+				continue
+			}
+			// A referenced let may contribute a real filter, but without an
+			// authored pipeline mapping it must not become a leaf of the root
+			// boolean expression. Keep the candidate explicitly unowned.
+			condition.Pipeline = -1
+			budget.reserveOutput(1 + len(condition.Alternatives) + operandOutputCost(condition.RHS, budget))
+			conditions = append(conditions, condition)
+			appendedLetPredicate = true
+		}
+		if appendedLetPredicate {
+			allErrors = append(allErrors, portablePredicateExtractionNote, portableLetPredicateScopeNote)
+		} else if rootReferencesAnyLetBinding(referencedLets) &&
+			portableLetPredicatesHaveUnscopedEntries(portableLetPredicates(letStatements, query, nil, budget), rawConditions) {
+			// A let chain may make predicates reachable even when the root only
+			// names an intermediate binding. Report the incomplete ownership
+			// rather than guessing which nested binding contributes it.
+			allErrors = append(allErrors, portableLetPredicateScopeNote)
 		}
 	}
 	keyword := ""
@@ -8789,16 +8817,18 @@ func findMatchingParen(s string, open int) int {
 
 // extractPortableConditions extracts translatable conditions from KQL shapes
 // that parse successfully but do not produce portable predicates in the tree walker.
-func extractPortableConditions(originalQuery, normalizedQuery string, allowGenericKeyword bool) ([]Condition, string) {
+const portableLetPredicateScopeNote = "portable predicate extraction skipped let-scoped filters because their source pipeline ownership is unavailable"
+
+func extractPortableConditionsWithBindings(originalQuery, normalizedQuery string, allowGenericKeyword bool, letBindings string) ([]Condition, string) {
 	originalQuery = stripKQLComments(originalQuery)
 	normalizedQuery = stripKQLComments(normalizedQuery)
-	if conditions := extractPortablePredicates(originalQuery); len(conditions) > 0 {
+	if conditions := extractPortableRootPredicatesWithBindings(originalQuery, letBindings); len(conditions) > 0 {
 		return conditions, portablePredicateExtractionNote
 	}
-	if conditions := extractPortablePredicates(normalizedQuery); len(conditions) > 0 {
+	if conditions := extractPortableRootPredicatesWithBindings(normalizedQuery, letBindings); len(conditions) > 0 {
 		return conditions, portablePredicateExtractionNote
 	}
-	if containsExternalDataLet(originalQuery) || !allowGenericKeyword {
+	if containsExternalDataLet(letBindings) || !allowGenericKeyword {
 		return nil, ""
 	}
 	keyword := extractPortableKeyword(originalQuery)
@@ -9017,8 +9047,11 @@ func portableKeywordCondition(keyword string) Condition {
 	}
 }
 
-func extractPortablePredicates(query string) []Condition {
-	lists := extractLetLists(query)
+func extractPortableRootPredicatesWithBindings(query, letBindings string) []Condition {
+	return extractPortableRootPredicatesWithLists(query, extractLetLists(letBindings))
+}
+
+func extractPortablePredicatesWithLists(query string, lists map[string][]string) []Condition {
 	var conditions []Condition
 	for _, expr := range extractWhereExpressions(query) {
 		for _, part := range splitBooleanConditions(expr) {
@@ -9032,6 +9065,107 @@ func extractPortablePredicates(query string) []Condition {
 		}
 	}
 	return conditions
+}
+
+func extractPortableRootPredicatesWithLists(query string, lists map[string][]string) []Condition {
+	var conditions []Condition
+	for _, segment := range splitTopLevelPipeSegments(query) {
+		segment = strings.TrimSpace(segment)
+		if len(segment) < len("where ") || !strings.HasPrefix(strings.ToLower(segment), "where ") {
+			continue
+		}
+		expr := strings.TrimSpace(strings.TrimSuffix(segment[len("where "):], ";"))
+		for _, part := range splitBooleanConditions(expr) {
+			condition, ok := parsePortablePredicate(part, lists)
+			if ok && !containsCondition(conditions, condition) {
+				conditions = append(conditions, condition)
+			}
+		}
+	}
+	return conditions
+}
+
+func portableLetPredicates(bindings []LetStatement, fullQuery string, referenced map[string]bool, budget *parseBudget) []Condition {
+	if len(bindings) == 0 {
+		return nil
+	}
+	if referenced != nil && len(referenced) == 0 {
+		return nil
+	}
+	budget.reserveWork(len(fullQuery))
+	lists := extractLetLists(fullQuery)
+	var conditions []Condition
+	for _, binding := range bindings {
+		key := strings.ToLower(binding.Name)
+		if referenced != nil && !referenced[key] {
+			continue
+		}
+		budget.reserveWork(len(binding.Expression))
+		for _, condition := range extractPortablePredicatesWithLists(binding.Expression, lists) {
+			if !containsCondition(conditions, condition) {
+				conditions = append(conditions, condition)
+			}
+		}
+	}
+	return conditions
+}
+
+func portableLetPredicatesHaveUnscopedEntries(letPredicates, rootPredicates []Condition) bool {
+	for _, condition := range letPredicates {
+		if !containsCondition(rootPredicates, condition) {
+			return true
+		}
+	}
+	return false
+}
+
+func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, budget *parseBudget) map[string]bool {
+	referenced := make(map[string]bool)
+	if query == nil || len(bindings) == 0 {
+		return referenced
+	}
+	match := func(name string) {
+		budget.step()
+		name = strings.ToLower(name)
+		for _, binding := range bindings {
+			budget.step()
+			if name == strings.ToLower(binding.Name) {
+				referenced[strings.ToLower(binding.Name)] = true
+			}
+		}
+	}
+	var visitTabular func(ITabularExpressionContext)
+	visitTabular = func(tabular ITabularExpressionContext) {
+		budget.step()
+		if tabular == nil {
+			return
+		}
+		if source := tabular.TabularSource(); source != nil && source.TableName() != nil {
+			match(source.TableName().GetText())
+		}
+		for _, operator := range tabular.AllTabularOperator() {
+			budget.step()
+			union := operator.UnionOperator()
+			if union == nil || union.UnionTables() == nil {
+				continue
+			}
+			for _, table := range union.UnionTables().AllUnionTable() {
+				budget.step()
+				if table.TableName() != nil {
+					match(table.TableName().GetText())
+				}
+				if table.TabularExpression() != nil {
+					visitTabular(table.TabularExpression())
+				}
+			}
+		}
+	}
+	visitTabular(query.TabularExpression())
+	return referenced
+}
+
+func rootReferencesAnyLetBinding(referenced map[string]bool) bool {
+	return len(referenced) > 0
 }
 
 func extractLetLists(query string) map[string][]string {
