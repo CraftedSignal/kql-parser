@@ -8366,26 +8366,19 @@ func extractUnionSources(statement string, letNames map[string]bool, budgets ...
 
 // parenthesizedQueryExpression returns the contents when statement consists
 // of one balanced parenthesized query expression, allowing KQL trivia around
-// it. The scan charges proportional to the inspected span and observes the
-// shared parse budget before allocating its protected-byte map.
+// it. The scan charges for each inspected byte and uses the shared budgeted
+// lexical scanner so comments and literals cannot alter the wrapper boundary.
 func parenthesizedQueryExpression(statement string, budget *parseBudget) (string, bool) {
 	budget = suppliedBudget([]*parseBudget{budget})
-	start := skipKQLTrivia(statement, 0, nil, budget)
+	start := skipKQLSourceTrivia(statement, 0, len(statement), budget)
 	if start >= len(statement) || statement[start] != '(' {
 		return "", false
 	}
-	budget.reserveWork(len(statement))
-	protected := protectedKQLBytes(statement, budget)
-	if protected[start] {
-		return "", false
-	}
 	depth := 0
-	close := -1
 	for i := start; i < len(statement); i++ {
-		if i&63 == 0 {
-			budget.step()
-		}
-		if protected[i] {
+		budget.step()
+		if next, ok := skipKQLLexicalRegion(statement, i, len(statement), budget); ok {
+			i = next - 1
 			continue
 		}
 		switch statement[i] {
@@ -8394,49 +8387,14 @@ func parenthesizedQueryExpression(statement string, budget *parseBudget) (string
 		case ')':
 			depth--
 			if depth == 0 {
-				close = i
-				i = len(statement)
-			}
-		}
-	}
-	if close < 0 || skipKQLTrivia(statement, close+1, protected, budget) != len(statement) {
-		return "", false
-	}
-	return statement[start+1 : close], true
-}
-
-func skipKQLTrivia(statement string, at int, protected []bool, budget *parseBudget) int {
-	for at < len(statement) {
-		if at&63 == 0 {
-			budget.step()
-		}
-		if protected != nil && protected[at] {
-			break
-		}
-		if strings.ContainsRune(" \t\r\n", rune(statement[at])) {
-			at++
-			continue
-		}
-		if strings.HasPrefix(statement[at:], "//") {
-			for at < len(statement) && statement[at] != '\r' && statement[at] != '\n' {
-				if at&63 == 0 {
-					budget.step()
+				if skipKQLSourceTrivia(statement, i+1, len(statement), budget) == len(statement) {
+					return statement[start+1 : i], true
 				}
-				at++
+				return "", false
 			}
-			continue
 		}
-		if strings.HasPrefix(statement[at:], "/*") {
-			if close := strings.Index(statement[at+2:], "*/"); close >= 0 {
-				budget.reserveWork(close + 4)
-				at += close + 4
-				continue
-			}
-			return len(statement)
-		}
-		break
 	}
-	return at
+	return "", false
 }
 
 // operatorParameter matches one leading Name=Value parameter of a join or

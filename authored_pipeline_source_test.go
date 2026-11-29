@@ -63,6 +63,13 @@ func TestAuthoredPipelineSourcePublic(t *testing.T) {
 		{`/* lead */ ((A | where x == "literal ) |") /* tail */)`, []string{"", "", "A"}},
 		{`(union (A | where x == 1), B)`, []string{"", "A", "B"}},
 		{`(A | join (B | where x == 1) on Id)`, []string{"", "A", "B"}},
+		{`union ((union A,B)), C`, []string{"", "", "", "A", "B", "C"}},
+		{`union ((union A,B)), ((union C,D))`, []string{"", "", "", "A", "B", "", "", "C", "D"}},
+		{`union ( /* outer */ (union A,B) /* inner */ ), C`, []string{"", "", "", "A", "B", "C"}},
+		{`union ((union A,B)), C | where X == "((union fake, broken))"`, []string{"", "", "", "A", "B", "C"}},
+		{`Logs | join ((B)) on Key`, []string{"Logs", "", "B"}},
+		{`Logs | join (union A,B) on Key`, []string{"Logs", "", "A", "B"}},
+		{`union ((union A,B)), C | join (D) on Key`, []string{"", "", "", "A", "B", "C", "D"}},
 	}...)
 	cases = append(cases, []struct {
 		query   string
@@ -111,7 +118,7 @@ func TestAuthoredPipelineSourceResources(t *testing.T) {
 	cancel()
 	limits := defaultParseLimits()
 	limits.maxWork = 1
-	for _, query := range []string{`database("D").['A B'] | where X==1`, `((A | where x == 1))`} {
+	for _, query := range []string{`database("D").['A B'] | where X==1`, `((A | where x == 1))`, `union ((union A,B)), ((union C,D))`} {
 		for _, result := range []*ParseResult{ExtractConditionsContext(ctx, query), extractConditionsContext(context.Background(), query, limits)} {
 			if len(result.Errors) == 0 || result.Dataflow != nil || len(result.Pipelines) > 0 {
 				t.Fatalf("resource failure returned source graph for %q: %+v", query, result)
@@ -124,9 +131,49 @@ func TestAuthoredPipelineSourceResources(t *testing.T) {
 	if got := ExtractConditions(`database("D").['A B' | where X==1`); len(got.Errors) == 0 {
 		t.Fatal("malformed source lost diagnostics")
 	}
+	if got := AnalyzeQuery(`union ((union A,B)), ((union C,D)`); len(got.Errors) == 0 {
+		t.Fatalf("malformed nested union lost diagnostics: %+v", got)
+	}
 	extractor := conditionExtractor{}
 	if extractor.authoredPipelineSource(nil) != "" {
 		t.Fatal("missing source context supplied identity")
+	}
+}
+
+func TestNestedUnionCommentSourceInventory(t *testing.T) {
+	cases := []struct {
+		query           string
+		sources         []string
+		pipelineSources []string
+	}{
+		{`union ( /* outer union Ghost,Missing */ (union A,B) /* inner union Ghost,Missing */ ), C`, []string{"A", "B", "C"}, []string{"", "", "", "A", "B", "C"}},
+		{`union ((union A,B)), C`, []string{"A", "B", "C"}, []string{"", "", "", "A", "B", "C"}},
+		{`union ( /* outer union Ghost,Missing */ (union A,B) /* inner union Ghost,Missing */ ), C | where X == "((union Ghost,Missing))"`, []string{"A", "B", "C"}, []string{"", "", "", "A", "B", "C"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.query, func(t *testing.T) {
+			for _, result := range []any{ExtractConditions(tc.query), ExtractConditionsContext(context.Background(), tc.query), AnalyzeQuery(tc.query), AnalyzeQueryContext(context.Background(), tc.query)} {
+				raw, err := json.Marshal(result)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var got struct {
+					Errors     []string   `json:"errors"`
+					DataSource []string   `json:"data_sources"`
+					Pipelines  []Pipeline `json:"pipelines"`
+				}
+				if err := json.Unmarshal(raw, &got); err != nil {
+					t.Fatal(err)
+				}
+				pipelineSources := make([]string, 0, len(got.Pipelines))
+				for _, pipeline := range got.Pipelines {
+					pipelineSources = append(pipelineSources, pipeline.Source)
+				}
+				if len(got.Errors) > 0 || !reflect.DeepEqual(got.DataSource, tc.sources) || !reflect.DeepEqual(pipelineSources, tc.pipelineSources) {
+					t.Errorf("data sources=%q pipeline sources=%q errors=%q; want %q, %q", got.DataSource, pipelineSources, got.Errors, tc.sources, tc.pipelineSources)
+				}
+			}
+		})
 	}
 }
 

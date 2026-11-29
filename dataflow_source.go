@@ -510,6 +510,14 @@ func isKQLLeadingOperator(query string, lo, hi int) bool {
 	return false
 }
 
+// isKQLLeadingOperatorAfterTrivia recognizes a tabular operator after leading
+// KQL comments as well as whitespace. Nested-source inventory uses this to
+// distinguish a parenthesized operator expression from a redundant wrapper.
+func isKQLLeadingOperatorAfterTrivia(query string, lo, hi int, budget *parseBudget) bool {
+	lo = skipKQLSourceTrivia(query, lo, hi, budget)
+	return lo < hi && isKQLLeadingOperator(query, lo, hi)
+}
+
 func skipKQLLexicalRegion(text string, at, end int, budget *parseBudget) (int, bool) {
 	if at+1 < end && text[at] == '/' && text[at+1] == '/' {
 		for at < end && text[at] != '\r' && text[at] != '\n' {
@@ -827,7 +835,9 @@ func appendNestedKQLInventory(src *kqlMappedSource, query string, span kqlByteSp
 				}
 			}
 			parentJoin := parentStage > 0 && strings.EqualFold(src.Occurrences[parentStage].Command, "join") && !strings.Contains(strings.ToLower(query[span.Start:at]), " on ")
-			if pipe < 0 && parentStage != 0 && !parentJoin {
+			parentUnion := parentStage > 0 && strings.EqualFold(src.Occurrences[parentStage].Command, "union")
+			nestedUnionOperator := parentUnion && isKQLLeadingOperatorAfterTrivia(query, body.Start, body.End, budget)
+			if pipe < 0 && parentStage != 0 && !parentJoin && !nestedUnionOperator {
 				scan(body.Start, body.End)
 				at = close - 1
 				continue
