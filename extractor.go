@@ -7692,7 +7692,7 @@ func extractPortableDataSourcesWithLets(originalQuery, normalizedQuery string, i
 	for name := range inherited {
 		budget.step()
 		budget.reserveMetadataStrings(1, name)
-		letNames[strings.ToLower(name)] = true
+		letNames[name] = true
 	}
 	for name := range extractLetNames(normalizedQuery, budget) {
 		letNames[name] = true
@@ -7775,13 +7775,13 @@ func extractLetNames(query string, budgets ...*parseBudget) map[string]bool {
 	for _, statement := range splitStatements(normalizeNewlines(query)) {
 		name, _, ok := parseLetAssignment(strings.TrimSpace(trimLeadingComments(statement)), budget)
 		if ok {
-			names[strings.ToLower(name)] = true
+			names[name] = true
 		}
 	}
 	for _, line := range strings.Split(normalizeNewlines(query), "\n") {
 		name, _, ok := parseLetAssignment(strings.TrimSpace(line), budget)
 		if ok {
-			names[strings.ToLower(name)] = true
+			names[name] = true
 		}
 	}
 	return names
@@ -7900,11 +7900,11 @@ func extractDataSourcesFromStatement(statement string, letNames map[string]bool,
 	lower := strings.ToLower(statement)
 	switch {
 	case strings.HasPrefix(lower, "search in"):
-		return extractParenthesizedSources(statement, "search in", letNames)
+		return extractParenthesizedSources(statement, "search in", letNames, budget)
 	case strings.HasPrefix(lower, "find in"):
-		return extractParenthesizedSources(statement, "find in", letNames)
+		return extractParenthesizedSources(statement, "find in", letNames, budget)
 	case strings.HasPrefix(lower, "union "):
-		return extractUnionSources(statement, letNames)
+		return extractUnionSources(statement, letNames, budget)
 	case strings.HasPrefix(lower, "join "):
 		return extractJoinSources(statement, letNames, budget)
 	case strings.HasPrefix(lower, "lookup "):
@@ -7918,7 +7918,7 @@ func extractDataSourcesFromStatement(statement string, letNames map[string]bool,
 	if source := qualifiedDataSource(statement, letNames, budget); source != "" {
 		return []string{source}
 	}
-	if source := leadingDataSource(statement, letNames); source != "" {
+	if source := leadingDataSource(statement, letNames, budget); source != "" {
 		return []string{source}
 	}
 	return nil
@@ -7960,21 +7960,11 @@ func qualifiedDataSource(statement string, _ map[string]bool, budgets ...*parseB
 		return ""
 	}
 	// An explicitly qualified entity is not a local let reference.
-	if strings.HasPrefix(rest, "[") {
-		end, _, valid := columnNameSpan(rest, 0, budget)
-		if !valid {
-			sourceAbort("unsupported qualified table identity")
-		}
-		name, valid := decodedColumnName(rest[:end], budget)
-		if !valid || name == "" {
-			sourceAbort("unsupported qualified table identity")
-		}
-		return name
-	}
-	return leadingDataSource(rest, nil)
+	return leadingDataSource(rest, nil, budget)
 }
 
-func extractParenthesizedSources(statement, keyword string, letNames map[string]bool) []string {
+func extractParenthesizedSources(statement, keyword string, letNames map[string]bool, budgets ...*parseBudget) []string {
+	budget := suppliedBudget(budgets)
 	rest := strings.TrimSpace(statement[len(keyword):])
 	open := strings.Index(rest, "(")
 	if open < 0 {
@@ -7987,23 +7977,20 @@ func extractParenthesizedSources(statement, keyword string, letNames map[string]
 	}
 	var sources []string
 	for _, part := range splitCommaList(statement[open+1 : close]) {
-		if source := cleanDataSourceToken(part, letNames); source != "" {
+		if source := sourcePositionDataSource(part, letNames, budget); source != "" {
 			sources = appendUnique(sources, source)
 		}
 	}
 	return sources
 }
 
-func extractUnionSources(statement string, letNames map[string]bool) []string {
+func extractUnionSources(statement string, letNames map[string]bool, budgets ...*parseBudget) []string {
+	budget := suppliedBudget(budgets)
 	rest := skipOperatorParameters(strings.TrimSpace(statement[len("union "):]))
 	var sources []string
 	for _, part := range splitCommaList(rest) {
 		part = strings.TrimSpace(part)
-		fields := strings.Fields(part)
-		if len(fields) == 0 {
-			continue
-		}
-		if source := cleanDataSourceToken(fields[0], letNames); source != "" {
+		if source := sourcePositionDataSource(part, letNames, budget); source != "" {
 			sources = appendUnique(sources, source)
 		}
 	}
@@ -8035,14 +8022,61 @@ func extractJoinSources(statement string, letNames map[string]bool, budgets ...*
 			return extractDataSourcesFromQuery(rest[1:close], letNames, budget)
 		}
 	}
-	if source := leadingDataSource(rest, letNames); source != "" {
+	if source := leadingDataSource(rest, letNames, budget); source != "" {
 		return []string{source}
 	}
 	return nil
 }
 
-func leadingDataSource(statement string, letNames map[string]bool) string {
+func sourcePositionDataSource(statement string, letNames map[string]bool, budget *parseBudget) string {
+	// Union operands can wrap a source or pipeline in parentheses. Restore the
+	// first-source inventory without recursively interpreting the inner query.
+	i := 0
+	for i < len(statement) {
+		budget.step()
+		if statement[i] != '(' && !strings.ContainsRune(" \t\r\n", rune(statement[i])) {
+			break
+		}
+		i++
+	}
+	statement = statement[i:]
+	if source := qualifiedDataSource(statement, letNames, budget); source != "" {
+		return source
+	}
+	return leadingDataSource(statement, letNames, budget)
+}
+
+func leadingDataSource(statement string, letNames map[string]bool, budgets ...*parseBudget) string {
+	budget := suppliedBudget(budgets)
 	statement = strings.TrimSpace(statement)
+	if strings.HasPrefix(statement, "[") {
+		end, _, valid := columnNameSpan(statement, 0, budget)
+		if !valid {
+			return ""
+		}
+		tail, valid := letHeaderTrivia(statement, end, budget)
+		if !valid {
+			return ""
+		}
+		if tail < len(statement) && !strings.ContainsRune("|,;)", rune(statement[tail])) && !hasKeywordPrefix(strings.ToLower(statement[tail:]), "on") {
+			return ""
+		}
+		name, valid := decodedColumnName(statement[:end], budget)
+		if !valid || name == "" || letNames[name] {
+			return ""
+		}
+		// Quoting makes keywords, dots, spaces and literal-like names explicit
+		// identifiers. Keep authored spelling elsewhere; only inventory is decoded.
+		return name
+	}
+	// Failed namespace resolution must not fabricate its selector function as
+	// a physical table. Ordinary function-source inventory remains unchanged.
+	if open := strings.IndexByte(statement, '('); open > 0 {
+		switch strings.TrimSpace(statement[:open]) {
+		case "database", "cluster", "workspace", "app", "table":
+			return ""
+		}
+	}
 	lower := strings.ToLower(statement)
 	if fields := strings.Fields(lower); len(fields) > 0 {
 		for _, command := range []string{
@@ -8084,10 +8118,10 @@ func isPortableDataSourceCandidate(token string, letNames map[string]bool) bool 
 	if token == "" || !isSimpleIdentifier(token) {
 		return false
 	}
-	lower := strings.ToLower(token)
-	if letNames[lower] {
+	if letNames[token] {
 		return false
 	}
+	lower := strings.ToLower(token)
 	switch lower {
 	case "dummytable", "lookuptable", "alltables", "true", "false", "t":
 		return false

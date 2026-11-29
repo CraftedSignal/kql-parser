@@ -181,6 +181,15 @@ func planCompoundStrings(query string, budget *parseBudget) []literalRewrite {
 			}
 			continue
 		}
+		// A complete standalone bracketed name is an identifier, not a string
+		// value. Literal provenance markers inside it would turn the name into
+		// a dynamic-index placeholder during later normalization.
+		if query[i] == '[' && (i == 0 || !isIdentChar(query[i-1]) && query[i-1] != ')') {
+			if end, _, valid := columnNameSpan(query, i, budget); valid {
+				i = end
+				continue
+			}
+		}
 		first, ok := compoundStringAt(query, i, budget)
 		if !ok {
 			i++
