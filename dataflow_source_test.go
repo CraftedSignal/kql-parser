@@ -554,6 +554,7 @@ func TestJoinCommentTriviaPreservesRootAndChildSourceInventory(t *testing.T) {
 		childSources []string
 	}{
 		{`T | join/*sep*/ ((B)) on Id`, []string{"T", "B"}, []string{"B"}},
+		{`T | join ( /* outer */ ((union A,B)) /* inner */ ) on Id`, []string{"T", "A", "B"}, []string{"A", "B"}},
 	}
 	for _, test := range tests {
 		t.Run(test.query, func(t *testing.T) {
@@ -572,6 +573,21 @@ func TestJoinCommentTriviaPreservesRootAndChildSourceInventory(t *testing.T) {
 				}
 				if !reflect.DeepEqual(result.Joins[0].Subsearch.DataSources, test.childSources) {
 					t.Errorf("%s child sources=%q; want %q", name, result.Joins[0].Subsearch.DataSources, test.childSources)
+				}
+				child := result.Joins[0].Subsearch
+				var childPipelineSources []string
+				for _, pipeline := range child.Pipelines {
+					if pipeline.Source != "" {
+						childPipelineSources = append(childPipelineSources, pipeline.Source)
+					}
+				}
+				if !reflect.DeepEqual(childPipelineSources, test.childSources) {
+					t.Errorf("%s child pipeline sources=%q; want authored spans %q", name, childPipelineSources, test.childSources)
+				}
+				for _, scope := range child.Dataflow.Scopes {
+					if scope.Mode == "input" && scope.Pipeline >= 0 && scope.Pipeline < len(child.Pipelines) && scope.Source != child.Pipelines[scope.Pipeline].Source {
+						t.Errorf("%s child scope source %q differs from authored pipeline source %q", name, scope.Source, child.Pipelines[scope.Pipeline].Source)
+					}
 				}
 				raw, err := json.Marshal(result)
 				if err != nil {

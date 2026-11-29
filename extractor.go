@@ -8228,13 +8228,13 @@ func splitStatements(query string) []string {
 
 func extractDataSourcesFromStatement(statement string, letNames map[string]bool, allowLeadingSource bool, budgets ...*parseBudget) []string {
 	budget := suppliedBudget(budgets)
-	statement = strings.TrimSpace(statement)
+	statement = trimKQLDataSourceStatementEdges(statement, budget)
 	for depth := 0; depth < 16; depth++ {
 		inner, wrapped := parenthesizedQueryExpression(statement, budget)
 		if !wrapped {
 			break
 		}
-		statement = inner
+		statement = trimKQLDataSourceStatementEdges(inner, budget)
 	}
 	statement = strings.TrimLeft(statement, " \t\r\n(),")
 	statement = stripOuterParens(statement)
@@ -8271,6 +8271,19 @@ func extractDataSourcesFromStatement(statement string, letNames map[string]bool,
 		return []string{source}
 	}
 	return nil
+}
+
+func trimKQLDataSourceStatementEdges(statement string, budget *parseBudget) string {
+	start := skipKQLSourceTrivia(statement, 0, len(statement), budget)
+	end := len(statement)
+	for end > start && isKQLSpaceByte(statement[end-1]) {
+		budget.step()
+		end--
+	}
+	if end-start >= 2 && statement[end-2:end] == "*/" {
+		return trimKQLTriviaEdges(statement[start:end], budget)
+	}
+	return statement[start:end]
 }
 
 func hasKQLSourceOperatorPrefix(text, keyword string, budget *parseBudget) bool {
@@ -8484,7 +8497,7 @@ func findKQLMatchingParen(text string, open int, budget *parseBudget) int {
 }
 
 func trimKQLTriviaEdges(text string, budget *parseBudget) string {
-	start := skipKQLTrivia(text, 0, nil, budget)
+	start := skipKQLSourceTrivia(text, 0, len(text), budget)
 	last := start
 	for at := start; at < len(text); {
 		budget.step()
