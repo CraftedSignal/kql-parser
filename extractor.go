@@ -6021,7 +6021,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		// A join child (source.Mapped set) parsed as a tabular expression in
 		// its parent, so a lone name there is a table, not a bare term.
 		allowGenericKeyword := source.Mapped == nil && (len(lexerErrors.errors) != 0 || len(parserErrors.errors) != 0 ||
-			(!hasStructuredKQLQuery(tree, budget) && len(letStatements) == 0))
+			(!hasStructuredKQLQuery(tree, budget) && len(letStatements) == 0 && !hasGeneratedRootSource(tree, extractor, budget)))
 		extracted, note = extractPortableConditions(query, normalizedQuery, allowGenericKeyword)
 		portableStart := len(conditions)
 		for _, condition := range extracted {
@@ -8342,6 +8342,19 @@ func hasStructuredKQLQuery(query IQueryContext, budget *parseBudget) bool {
 			(tabular.TabularSource() != nil && tabular.TabularSource().TableName() == nil)
 	}
 	return false
+}
+
+// A normalized datatable may look like an ordinary placeholder table in the
+// parse tree. Its authored source is still a structured tabular expression,
+// even when it has no operators, so it must not enter bare-term recovery.
+func hasGeneratedRootSource(query IQueryContext, extractor *conditionExtractor, budget *parseBudget) bool {
+	budget.step()
+	if query == nil || query.TabularExpression() == nil || query.TabularExpression().TabularSource() == nil {
+		return false
+	}
+	return (&kqlDataflowBuilder{extractor: extractor, budget: budget}).generatedSource(
+		query.TabularExpression().TabularSource(), extractor.queryPipeline,
+	)
 }
 
 // Read explicit piped searches from the parse tree, rather than treating an

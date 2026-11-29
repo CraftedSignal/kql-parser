@@ -2,6 +2,7 @@ package kql
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -40,6 +41,68 @@ func TestDatatableSourceInventory(t *testing.T) {
 	}
 }
 
+func TestBareDatatableDoesNotBecomeKeywordSearch(t *testing.T) {
+	query := `datatable(X:long)[1,2]`
+	for _, api := range []struct {
+		name string
+		call func() any
+	}{
+		{"extract", func() any { return ExtractConditions(query) }},
+		{"extract context", func() any { return ExtractConditionsContext(context.Background(), query) }},
+		{"analyze", func() any { return AnalyzeQuery(query) }},
+		{"analyze context", func() any { return AnalyzeQueryContext(context.Background(), query) }},
+	} {
+		t.Run(api.name, func(t *testing.T) {
+			result := api.call()
+			data, err := json.Marshal(result)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got struct {
+				Errors      []string       `json:"errors"`
+				Conditions  []Condition    `json:"conditions"`
+				DataSources []string       `json:"data_sources"`
+				Dataflow    *QueryDataflow `json:"dataflow"`
+			}
+			if err := json.Unmarshal(data, &got); err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Errors) != 0 || len(got.Conditions) != 0 || len(got.DataSources) != 0 {
+				t.Fatalf("bare datatable was treated as a search or physical source: %+v", got)
+			}
+			if got.Dataflow == nil {
+				t.Fatalf("valid constructor has no dataflow: %+v", got)
+			}
+			if got.Dataflow.Complete {
+				t.Fatalf("constructor placeholder was incorrectly treated as a physical table with known columns: %+v", got.Dataflow)
+			}
+		})
+	}
+}
+
+func TestGeneratedTabularSourcesDoNotBecomeKeywordSearches(t *testing.T) {
+	for _, query := range []string{
+		`datatable(X:long)[1,2]`,
+		`print 1`,
+		`range X from 1 to 2 step 1`,
+	} {
+		for _, result := range []*ParseResult{ExtractConditions(query), ExtractConditionsContext(context.Background(), query)} {
+			if len(result.Errors) != 0 || len(result.Conditions) != 0 {
+				t.Errorf("generated table %q entered keyword recovery: %+v", query, result)
+			}
+		}
+	}
+	for _, query := range []string{
+		`DatatableResult | where X==1`,
+		`my_datatable | where X==1`,
+	} {
+		result := ExtractConditions(query)
+		if len(result.Errors) != 0 || len(result.DataSources) != 1 || result.DataSources[0] != strings.Split(query, " ")[0] {
+			t.Errorf("named table %q was not preserved as an authored source: %+v", query, result)
+		}
+	}
+}
+
 func TestDatatableSourceInventoryLimitsAndRecovery(t *testing.T) {
 	q := `datatable(X:long)[1] | union DatatableResult | where X==1`
 	ctx, cancel := context.WithCancel(context.Background())
@@ -54,7 +117,7 @@ func TestDatatableSourceInventoryLimitsAndRecovery(t *testing.T) {
 	if r := AnalyzeQueryContext(ctx, q); len(r.Errors) == 0 || len(r.DataSources) != 0 {
 		t.Fatalf("canceled semantic inventory: %+v", r)
 	}
-	for _, q := range []string{`datatable /* unterminated`, `datatable(X:long)[1`, `datatable(X:string)["unterminated]`} {
+	for _, q := range []string{`datatable /* unterminated`, `datatable(X:long)[1`, `datatable(X:string)["unterminated]`, `datatable(X:long)[1] trailing`} {
 		for _, r := range []*ParseResult{ExtractConditions(q), ExtractConditionsContext(context.Background(), q)} {
 			if len(r.Errors) == 0 {
 				t.Fatalf("malformed constructor accepted: %+v", r)
@@ -84,5 +147,15 @@ func TestDatatableSourceInventoryLimitsAndRecovery(t *testing.T) {
 			}()
 			authoredDataSourcePatterns(q, budget)
 		}()
+	}
+}
+
+func TestRecoveredDatatableDoesNotSuppressKeywordFallback(t *testing.T) {
+	result := ExtractConditions(`datatable(X:long)[1] trailing`)
+	if len(result.Errors) == 0 {
+		t.Fatalf("invalid trailing input was accepted: %+v", result)
+	}
+	if !containsString(result.Errors, portableKeywordExtractionNote) {
+		t.Fatalf("recovered invalid input suppressed generic keyword fallback: %+v", result)
 	}
 }
