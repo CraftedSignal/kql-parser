@@ -85,6 +85,7 @@ type kqlDataflowBuilder struct {
 	extractor       *conditionExtractor
 	owners          *kqlSourceOwners
 	budget          *parseBudget
+	opaqueInputs    map[int]bool
 	current         map[int]string
 	stageByPosition map[dataflowOperatorInfo]int
 	stageBySearch   map[ISearchOperatorContext]int
@@ -96,7 +97,7 @@ type kqlDataflowBuilder struct {
 
 func buildKQLDataflow(tree antlr.Tree, owners *kqlSourceOwners, extractor *conditionExtractor, budget *parseBudget) *QueryDataflow {
 	budget.reserveMetadata(1, 0)
-	b := &kqlDataflowBuilder{flow: &QueryDataflow{Complete: true}, extractor: extractor, owners: owners, budget: budget, current: make(map[int]string), stageByPosition: make(map[dataflowOperatorInfo]int), stageBySearch: make(map[ISearchOperatorContext]int), stageByOwner: make(map[int]int), tombstones: make(map[int]bool), ownerPipeline: make(map[int]int), lastPipeStage: make(map[int]int)}
+	b := &kqlDataflowBuilder{flow: &QueryDataflow{Complete: true}, extractor: extractor, owners: owners, budget: budget, current: make(map[int]string), opaqueInputs: make(map[int]bool), stageByPosition: make(map[dataflowOperatorInfo]int), stageBySearch: make(map[ISearchOperatorContext]int), stageByOwner: make(map[int]int), tombstones: make(map[int]bool), ownerPipeline: make(map[int]int), lastPipeStage: make(map[int]int)}
 	b.indexAggregationOwners()
 	b.ownerPipeline[owners.source.SelectedOwnerID] = extractor.queryPipeline
 	var walk func(antlr.Tree)
@@ -107,6 +108,10 @@ func buildKQLDataflow(tree antlr.Tree, owners *kqlSourceOwners, extractor *condi
 			pipeline, local := extractor.dataflowPipelines[query]
 			if mapped && local {
 				b.ownerPipeline[owner] = pipeline
+				if b.generatedSource(query.TabularSource(), pipeline) {
+					budget.reserveMetadata(1, 0)
+					b.opaqueInputs[pipeline] = true
+				}
 			}
 		}
 		if operator, ok := node.(*TabularOperatorContext); ok {
@@ -238,6 +243,39 @@ func (b *kqlDataflowBuilder) attachLocalUnionInputs() {
 	}
 }
 
+// Generated columns have no represented input-field lineage. Datatable may
+// already be lowered to a named parser placeholder, so inspect its authenticated
+// authored source spelling instead of guessing from that placeholder's name.
+func (b *kqlDataflowBuilder) generatedSource(source ITabularSourceContext, pipeline int) bool {
+	if source == nil {
+		return false
+	}
+	if source.PRINT() != nil || source.RANGE() != nil || source.Datatable() != nil {
+		return true
+	}
+	if source.TableName() == nil || pipeline < 0 || pipeline >= len(b.extractor.pipelines) {
+		return false
+	}
+	authored := b.extractor.pipelines[pipeline].Source
+	if len(authored) < len("datatable") || !strings.EqualFold(authored[:len("datatable")], "datatable") {
+		return false
+	}
+	tokens := searchTokens(authored, b.budget)
+	first := -1
+	for _, token := range tokens {
+		b.budget.step()
+		if token.GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		if first < 0 {
+			first = token.GetTokenType()
+			continue
+		}
+		return first == KQLLexerDATATABLE && token.GetTokenType() == KQLLexerLPAREN
+	}
+	return false
+}
+
 func (b *kqlDataflowBuilder) inputScope(pipeline int) string {
 	if id, ok := b.current[pipeline]; ok {
 		return id
@@ -253,7 +291,14 @@ func (b *kqlDataflowBuilder) inputScope(pipeline int) string {
 			source = ""
 		}
 	}
-	id := b.scope(pipeline, "input", "", source, nil, nil)
+	mode := "input"
+	if b.opaqueInputs[pipeline] {
+		mode = "opaque"
+		b.budget.reserveMetadataStrings(1, "unsupported_source_dataflow", "unrepresented generated source columns")
+		b.flow.Complete = false
+		b.flow.Diagnostics = append(b.flow.Diagnostics, DataflowDiagnostic{Code: "unsupported_source_dataflow", Message: "unrepresented generated source columns"})
+	}
+	id := b.scope(pipeline, mode, "", source, nil, nil)
 	b.current[pipeline] = id
 	return id
 }

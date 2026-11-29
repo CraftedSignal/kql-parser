@@ -573,3 +573,16 @@ uses tuple replacement, while AS keeps suffix allocation and remains opaque
 for multiple outputs. STAR, deprecated spellings and unknown cardinalities
 remain unsupported. Each member retains the exact whole-call source and common
 input ownership; this adds provenance, not row-selection execution guarantees.
+
+`print`, `range`, and inline `datatable` sources create columns in the query;
+they do not establish native input-event fields. Until their generated-column
+lineage is represented, their initial scope is opaque and the graph reports
+`unsupported_source_dataflow`. Predicates and authored pipeline text remain
+available, but a generated `EventID` cannot prove a Windows event type. This
+also applies in nested/union/join-child pipelines. Named tables, including a
+physical table named `DatatableResult` or quoted keyword names, retain their
+existing input semantics. This follows Microsoft's
+[`print`](https://learn.microsoft.com/en-us/kusto/query/print-operator),
+[`range`](https://learn.microsoft.com/en-us/kusto/query/range-operator), and
+[`datatable`](https://learn.microsoft.com/en-us/kusto/query/datatable-operator)
+definitions; it does not add full generated-source schema support.
