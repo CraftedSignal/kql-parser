@@ -54,7 +54,7 @@ func TestTypedReviewOpaqueReferenceMetadata(t *testing.T) {
 			t.Errorf("group expression %q: %#v", fixture.query, parsed.GroupByExpressions)
 		}
 		if fixture.join {
-			if len(parsed.Joins) != 1 || parsed.Joins[0].Subsearch == nil || len(parsed.Joins[0].Subsearch.ProjectedFields) != 0 || !reflect.DeepEqual(parsed.Joins[0].ExposedFields, []string{"id"}) || len(semantic.Joins) != 1 || semantic.Joins[0].Subquery == nil || len(semantic.Joins[0].Subquery.ProjectedFields) != 0 || !reflect.DeepEqual(semantic.Joins[0].ExposedFields, []string{"id"}) {
+			if len(parsed.Joins) != 1 || parsed.Joins[0].Subsearch == nil || len(parsed.Joins[0].Subsearch.ProjectedFields) != 0 || len(parsed.Joins[0].ExposedFields) != 0 || len(semantic.Joins) != 1 || semantic.Joins[0].Subquery == nil || len(semantic.Joins[0].Subquery.ProjectedFields) != 0 || len(semantic.Joins[0].ExposedFields) != 0 {
 				t.Errorf("join metadata %q: parse=%#v semantic=%#v", fixture.query, parsed.Joins, semantic.Joins)
 			}
 		}

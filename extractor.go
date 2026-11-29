@@ -106,7 +106,7 @@ type JoinInfo struct {
 	RightTable    string       `json:"right_table,omitempty"`    // Table name if right side is a simple table reference
 	Subsearch     *ParseResult `json:"subsearch,omitempty"`      // Recursively parsed right-side expression (if subquery)
 	PipeStage     int          `json:"pipe_stage"`               // Pipeline stage where join appears
-	ExposedFields []string     `json:"exposed_fields,omitempty"` // Fields the right side makes available, sorted
+	ExposedFields []string     `json:"exposed_fields,omitempty"` // Proven final right-input columns for returned RHS; sorted, empty if unknown
 }
 
 // LetStatement captures a KQL let variable definition.
@@ -6128,8 +6128,7 @@ func (e *conditionExtractor) EnterJoinOperator(ctx *JoinOperatorContext) {
 			sourceAbort("join child has no authored owner")
 		}
 		info.Subsearch = extractConditionsSource(subsource, e.budget)
-		allJoinFields := append(info.JoinFields, info.LeftFields...)
-		info.ExposedFields = deriveExposedFields(info.Subsearch, allJoinFields)
+		info.ExposedFields = deriveExposedFields(info.Subsearch, info.Type, e.budget)
 	}
 
 	e.joins = append(e.joins, info)
@@ -6228,101 +6227,11 @@ func (e *conditionExtractor) extractTabularExpressionWithOrigins(ctx ITabularExp
 	return kqlSourceText(ctx, e.budget), nil
 }
 
-// deriveExposedFields determines what fields the right side of a join makes available
-func deriveExposedFields(subResult *ParseResult, joinFields []string) []string {
-	if subResult == nil {
-		return nil
-	}
-
-	fieldSet := make(map[string]bool)
-
-	// Projected fields from project operators (most specific)
-	for _, f := range subResult.ProjectedFields {
-		fieldSet[f] = true
-	}
-
-	// Condition fields from the right side
-	for _, c := range subResult.Conditions {
-		if !kqlKeywords[strings.ToLower(c.Field)] {
-			fieldSet[c.Field] = true
-		}
-	}
-
-	// Computed fields from extend/project
-	for computed := range subResult.ComputedFields {
-		fieldSet[computed] = true
-	}
-
-	// Join fields exist on both sides
-	for _, f := range joinFields {
-		fieldSet[f] = true
-	}
-
-	result := make([]string, 0, len(fieldSet))
-	for f := range fieldSet {
-		result = append(result, f)
-	}
-	// Map iteration order varies between calls.
-	sort.Strings(result)
-	return result
-}
-
 // ClassifyFieldProvenance determines where a field originates relative to joins in the result.
-// Field names use Kusto's case-sensitive column identity.
+// Field names use Kusto's case-sensitive column identity. Unknown schemas,
+// collisions, malformed graphs and unsupported transformations are ambiguous.
 func ClassifyFieldProvenance(result *ParseResult, field string) FieldProvenance {
-	if result == nil || len(result.Joins) == 0 {
-		return ProvenanceAmbiguous
-	}
-
-	// Check join keys first (simple fields that exist on both sides)
-	for _, j := range result.Joins {
-		for _, jf := range j.JoinFields {
-			if jf == field {
-				return ProvenanceJoinKey
-			}
-		}
-		for _, lf := range j.LeftFields {
-			if lf == field {
-				return ProvenanceJoinKey
-			}
-		}
-		for _, rf := range j.RightFields {
-			if rf == field {
-				return ProvenanceJoinKey
-			}
-		}
-	}
-
-	// Determine the first join stage
-	firstJoinStage := -1
-	for _, j := range result.Joins {
-		if firstJoinStage == -1 || j.PipeStage < firstJoinStage {
-			firstJoinStage = j.PipeStage
-		}
-	}
-
-	// Check if field appears in main query conditions (before any join)
-	// This takes priority over joined fields since the field was established in the main pipeline
-	for _, c := range result.Conditions {
-		if c.Field == field && c.PipeStage < firstJoinStage {
-			return ProvenanceMain
-		}
-	}
-
-	if _, ok := result.ComputedFields[field]; ok {
-		return ProvenanceMain
-	}
-
-	// Check if field is in exposed fields from any join's right side
-	for _, j := range result.Joins {
-		for _, ef := range j.ExposedFields {
-			if ef == field {
-				return ProvenanceJoined
-			}
-		}
-	}
-
-	return ProvenanceAmbiguous
+	return classifyJoinField(result, field)
 }
 
 // EnterTabularOperator records the stage of the operator, which pipelines

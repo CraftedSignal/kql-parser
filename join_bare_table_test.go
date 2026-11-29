@@ -1,7 +1,6 @@
 package kql
 
 import (
-	"reflect"
 	"testing"
 )
 
@@ -22,8 +21,8 @@ func TestJoinBareTableRightSideHasNoKeywordCondition(t *testing.T) {
 			if len(sub.Conditions) != 0 || sub.Expression != nil || len(sub.Errors) != 0 {
 				t.Fatalf("subsearch conditions=%+v expression=%+v errors=%q, want none for a table", sub.Conditions, sub.Expression, sub.Errors)
 			}
-			if !reflect.DeepEqual(join.ExposedFields, []string{"AccountName"}) {
-				t.Fatalf("exposed fields = %q, want only the join key", join.ExposedFields)
+			if len(join.ExposedFields) != 0 {
+				t.Fatalf("exposed fields = %q, want unknown open-table output", join.ExposedFields)
 			}
 		})
 	}

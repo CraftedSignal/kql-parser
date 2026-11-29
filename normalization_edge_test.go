@@ -488,6 +488,7 @@ func TestKQLPreambleCommentAndProvenanceEdges(t *testing.T) {
 		t.Fatalf("stripLeadingComments() = %q, want %q", got, want)
 	}
 
+	// Legacy summaries retain explicit ON roles, but cannot establish output origins.
 	result := &ParseResult{
 		Conditions:     []Condition{{Field: "EventID", PipeStage: 0}, {Field: "JoinedField", PipeStage: 3}},
 		ComputedFields: map[string]string{"ExtendedField": "EventID"},
@@ -502,13 +503,13 @@ func TestKQLPreambleCommentAndProvenanceEdges(t *testing.T) {
 	if got := ClassifyFieldProvenance(result, "Account"); got != ProvenanceJoinKey {
 		t.Fatalf("join field provenance = %q", got)
 	}
-	if got := ClassifyFieldProvenance(result, "EventID"); got != ProvenanceMain {
+	if got := ClassifyFieldProvenance(result, "EventID"); got != ProvenanceAmbiguous {
 		t.Fatalf("main field provenance = %q", got)
 	}
-	if got := ClassifyFieldProvenance(result, "ExtendedField"); got != ProvenanceMain {
+	if got := ClassifyFieldProvenance(result, "ExtendedField"); got != ProvenanceAmbiguous {
 		t.Fatalf("computed field provenance = %q", got)
 	}
-	if got := ClassifyFieldProvenance(result, "JoinedField"); got != ProvenanceJoined {
+	if got := ClassifyFieldProvenance(result, "JoinedField"); got != ProvenanceAmbiguous {
 		t.Fatalf("joined field provenance = %q", got)
 	}
 	if got := ClassifyFieldProvenance(result, "Unknown"); got != ProvenanceAmbiguous {
