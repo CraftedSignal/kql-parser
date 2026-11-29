@@ -68,7 +68,7 @@ type Aggregation struct {
 	Result    *AggregationResult `json:"result,omitempty"`
 	StageID   string             `json:"stage_id,omitempty"`
 	BindingID string             `json:"binding_id,omitempty"`
-	Function  string             `json:"function"`        // Lower-case aggregation function, e.g. count, dcount, sum
+	Function  string             `json:"function"`        // Case-sensitive function symbol; legacy makeset/makelist aliases are canonicalized
 	Field     string             `json:"field,omitempty"` // Aggregated column when the first argument is a plain column
 	Column    string             `json:"column"`          // Output column: the alias, or KQL's default name such as count_ or dcount_Field
 	PipeStage int                `json:"pipe_stage"`      // Pipeline stage of the summarize operator
@@ -6541,7 +6541,7 @@ func newAggregation(ctx IAggregationFunctionContext, alias string, stage int, bu
 		return aggregation
 	}
 	call := ctx.FunctionCall()
-	aggregation.Function = strings.ToLower(call.Identifier().GetText())
+	aggregation.Function = call.Identifier().GetText()
 	// normalizeQuery rewrites make_set and make_list to their legacy spellings.
 	switch aggregation.Function {
 	case "makeset":
@@ -6564,6 +6564,13 @@ func newAggregation(ctx IAggregationFunctionContext, alias string, stage int, bu
 		}
 	}
 	if aggregation.Column == "" {
+		// Function symbols are case-sensitive. A differently cased name is
+		// not a builtin and its generated result schema is unavailable here.
+		// Preserve the call identity without publishing a fabricated output.
+		budget.reserveWork(len(aggregation.Function))
+		if aggregation.Function != strings.ToLower(aggregation.Function) {
+			return aggregation
+		}
 		if prefix, name, handled, known := owner.documentedAggregateOutput(call, budget); handled && known {
 			if prefix == "" {
 				budget.reserveWork(len(name))
