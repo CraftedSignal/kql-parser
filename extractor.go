@@ -4559,12 +4559,22 @@ func replaceDatatableWithData(query string, recorders ...*kqlSourceRecorder) str
 		}
 		idx += searchFrom
 
-		// Find the opening paren
-		openParenRel := strings.Index(query[idx:], "(")
-		if openParenRel == -1 {
-			break
+		// Match a complete constructor keyword, never an authored table such
+		// as DatatableResult followed by a different constructor later on.
+		afterName := idx + len("datatable")
+		if (idx > 0 && isIdentChar(query[idx-1])) || (afterName < len(query) && isIdentChar(query[afterName])) {
+			searchFrom = afterName
+			continue
 		}
-		openParen := idx + openParenRel
+		var budget *parseBudget
+		if recorder != nil {
+			budget = recorder.Budget
+		}
+		openParen, triviaOK := letHeaderTrivia(query, afterName, budget)
+		if !triviaOK || openParen == len(query) || query[openParen] != '(' {
+			searchFrom = afterName
+			continue
+		}
 
 		// Find the matching closing paren for the column definition
 		depth := 1

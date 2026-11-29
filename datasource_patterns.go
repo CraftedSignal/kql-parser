@@ -156,6 +156,20 @@ func (s *sourcePatternScan) selector(text string, offset int) {
 	if s.collectExact {
 		defer s.exactSelector(text, offset)
 	}
+	// A datatable constructor owns its normalized DatatableResult surrogate.
+	// Protect only this authored source occurrence; a separately authored
+	// physical table with that name must remain in the inventory.
+	if strings.HasPrefix(text, "datatable") {
+		at, ok := letHeaderTrivia(text, len("datatable"), s.budget)
+		if ok && at < len(text) && text[at] == '(' {
+			close := findMatchingParen(text, at)
+			if close >= 0 {
+				_, end := membershipConstructorData(text, close+1, s.budget)
+				s.add(text[:end], offset, false)
+			}
+			return
+		}
+	}
 	cursor := 0
 	qualifierPattern := false
 	for {
@@ -344,7 +358,7 @@ func sourceSelectorsPossible(tokens []antlr.Token, budget *parseBudget) bool {
 	for _, token := range tokens {
 		budget.step()
 		switch token.GetTokenType() {
-		case KQLLexerTOSCALAR, KQLLexerMATERIALIZE:
+		case KQLLexerTOSCALAR, KQLLexerMATERIALIZE, KQLLexerDATATABLE:
 			return true
 		case KQLLexerUNION:
 			union = true
