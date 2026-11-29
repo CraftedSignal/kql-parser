@@ -11,7 +11,7 @@ import (
 )
 
 func TestKQLRedundantParenthesesInJoinInputsKeepAuthoredSources(t *testing.T) {
-	for _, test := range []struct {
+	tests := []struct {
 		query          string
 		wantSources    []string
 		childFlowReady bool
@@ -20,7 +20,25 @@ func TestKQLRedundantParenthesesInJoinInputsKeepAuthoredSources(t *testing.T) {
 		{`T | join (((B | where x == 1))) on Id`, []string{"T", "B"}, true},
 		{`T | join ((union A,B)) on Id`, []string{"T", "A", "B"}, false},
 		{`T | join ((B | where x == 1)) on Id | join ((C | where y == 2)) on Id`, []string{"T", "B", "C"}, true},
-	} {
+	}
+	for depth := 1; depth <= 5; depth++ {
+		for _, input := range []struct {
+			text           string
+			wantSources    []string
+			childFlowReady bool
+		}{
+			{`B | where x == 1`, []string{"T", "B"}, true},
+			{`union A,B`, []string{"T", "A", "B"}, false},
+		} {
+			wrapped := strings.Repeat("(", depth) + input.text + strings.Repeat(")", depth)
+			tests = append(tests, struct {
+				query          string
+				wantSources    []string
+				childFlowReady bool
+			}{`T | join ` + wrapped + ` on Id`, input.wantSources, input.childFlowReady})
+		}
+	}
+	for _, test := range tests {
 		query := test.query
 		t.Run(query, func(t *testing.T) {
 			for name, result := range map[string]*ParseResult{

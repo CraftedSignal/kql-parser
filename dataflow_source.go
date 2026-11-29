@@ -834,7 +834,7 @@ func appendNestedKQLInventory(src *kqlMappedSource, query string, span kqlByteSp
 					}
 				}
 			}
-			parentJoin := parentStage > 0 && kqlSourceParentIsJoin(src, parentStage) && !strings.Contains(strings.ToLower(query[span.Start:at]), " on ")
+			parentJoin := parentStage > 0 && kqlSourceParentIsJoin(src, parentStage, budget) && !strings.Contains(strings.ToLower(query[span.Start:at]), " on ")
 			parentUnion := parentStage > 0 && strings.EqualFold(src.Occurrences[parentStage].Command, "union")
 			nestedUnionOperator := parentUnion && isKQLLeadingOperatorAfterTrivia(query, body.Start, body.End, budget)
 			if pipe < 0 && parentJoin && isKQLFullyParenthesized(query, body, budget) {
@@ -892,17 +892,19 @@ func appendNestedKQLInventory(src *kqlMappedSource, query string, span kqlByteSp
 	scan(span.Start, span.End)
 }
 
-func kqlSourceParentIsJoin(src *kqlMappedSource, parentID int) bool {
-	if src == nil || parentID <= 0 || parentID >= len(src.Occurrences) {
+func kqlSourceParentIsJoin(src *kqlMappedSource, parentID int, budget *parseBudget) bool {
+	if src == nil {
 		return false
 	}
-	parent := src.Occurrences[parentID]
-	if parent.Kind == "stage" {
-		return strings.EqualFold(parent.Command, "join")
-	}
-	if parent.Kind == "query" && parent.ParentID > 0 && parent.ParentID < len(src.Occurrences) {
-		grandparent := src.Occurrences[parent.ParentID]
-		return grandparent.Kind == "stage" && strings.EqualFold(grandparent.Command, "join")
+	// Redundant parenthesized operands can add query owners at each nesting
+	// level. Walk the bounded owner chain so those wrappers retain join context.
+	for steps := 0; parentID > 0 && parentID < len(src.Occurrences) && steps < len(src.Occurrences); steps++ {
+		budget.step()
+		parent := src.Occurrences[parentID]
+		if parent.Kind == "stage" {
+			return strings.EqualFold(parent.Command, "join")
+		}
+		parentID = parent.ParentID
 	}
 	return false
 }
