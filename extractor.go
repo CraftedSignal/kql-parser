@@ -68,7 +68,7 @@ type Aggregation struct {
 	Result    *AggregationResult `json:"result,omitempty"`
 	StageID   string             `json:"stage_id,omitempty"`
 	BindingID string             `json:"binding_id,omitempty"`
-	Function  string             `json:"function"`        // Lower-case aggregation function, e.g. count, dcount, sum
+	Function  string             `json:"function"`        // Case-sensitive function symbol; legacy makeset/makelist aliases are canonicalized
 	Field     string             `json:"field,omitempty"` // Aggregated column when the first argument is a plain column
 	Column    string             `json:"column"`          // Output column: the alias, or KQL's default name such as count_ or dcount_Field
 	PipeStage int                `json:"pipe_stage"`      // Pipeline stage of the summarize operator
