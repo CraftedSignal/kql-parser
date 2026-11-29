@@ -8,7 +8,7 @@ import (
 // These normalizations rewrite valid KQL the grammar does not accept into an
 // equivalent form it does.
 
-var datetimeWithSpaceRe = regexp.MustCompile(`(?i)\bdatetime\(\s*(\d{4}-\d{1,2}-\d{1,2})\s+(\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*\)`)
+var datetimeWithSpaceRe = regexp.MustCompile(`(?i)\bdatetime\(\s*(\d{4}-\d{1,2}-\d{1,2})\s+(\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z?)\s*\)`)
 
 // normalizeDatetimeLiterals writes datetime(2026-02-04 10:00:00) as
 // datetime(2026-02-04T10:00:00).
