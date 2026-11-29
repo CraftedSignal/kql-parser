@@ -64,6 +64,10 @@ For `extend Fresh=src`, look up `"Fresh"`, not `"fresh"`; a separate raw field
 named `fresh` remains distinct. These legacy maps describe the latest value
 for each exact name. Use `Dataflow.Bindings` to retain successive assignments.
 
+Aggregate function symbols also retain their case. An unaliased `SUM(Value)`
+does not acquire the built-in `sum_Value` output: its summarize stage remains
+opaque because the parser cannot determine that function's result schema.
+
 ## Usage
 
 ### Basic Condition Extraction
