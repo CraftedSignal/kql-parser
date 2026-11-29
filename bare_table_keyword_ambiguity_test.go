@@ -308,6 +308,28 @@ func TestNonIdentifierKustoKeywordsAreNotBareTableIdentities(t *testing.T) {
 	}
 }
 
+func TestQualifiedPathKeywordTerminalsFollowKustoRules(t *testing.T) {
+	for _, query := range []string{`database('d').where`, `database('d').dynamic`, `foo.where`} {
+		result := ExtractConditions(query)
+		if len(result.Errors) == 0 || len(result.DataSources) != 0 {
+			t.Fatalf("qualified non-identifier keyword was accepted as a source: %q: %+v", query, result)
+		}
+	}
+
+	for query, want := range map[string]string{
+		`database('d').kind`:        `kind`,
+		`database('d').count`:       `count`,
+		`database('d').parse`:       `parse`,
+		`database('d').['where']`:   `where`,
+		`database('d').['dynamic']`: `dynamic`,
+	} {
+		result := ExtractConditions(query)
+		if len(result.Errors) != 0 || len(result.Conditions) != 0 || !reflect.DeepEqual(result.DataSources, []string{want}) {
+			t.Fatalf("valid qualified path terminal changed: %q: %+v", query, result)
+		}
+	}
+}
+
 func TestNormalizedAwayWildcardsDoNotBecomeCaseDistinctSources(t *testing.T) {
 	cases := []struct {
 		query  string

@@ -9428,7 +9428,7 @@ func exactRootTableIdentity(authored string, budget *parseBudget) string {
 	if !isSimpleIdentifier(name) || name == "true" || name == "false" {
 		return ""
 	}
-	if !qualifiedIdentity && isKustoNonIdentifierKeyword(name) {
+	if (!qualifiedIdentity && isKustoNonIdentifierKeyword(name)) || (qualifiedIdentity && isKustoNonIdentifierPathKeyword(name)) {
 		return ""
 	}
 	if _, err := strconv.ParseFloat(name, 64); err == nil {
@@ -9470,6 +9470,18 @@ var kustoNonIdentifierKeywords = func() map[string]struct{} {
 func isKustoNonIdentifierKeyword(name string) bool {
 	_, exists := kustoNonIdentifierKeywords[name]
 	return exists
+}
+
+// Path selectors permit three additional keyword terminals that are not
+// generally usable as identifiers. This follows QueryParser's
+// ParseBarePathElementSelector exceptions.
+func isKustoNonIdentifierPathKeyword(name string) bool {
+	switch name {
+	case "kind", "withsource", "with_source":
+		return false
+	default:
+		return isKustoNonIdentifierKeyword(name)
+	}
 }
 
 // Reject a lone unquoted keyword before recovery can reinterpret parser errors
