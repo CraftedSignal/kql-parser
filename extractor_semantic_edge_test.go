@@ -134,9 +134,12 @@ func TestKQLScannerAndValueHelperEdges(t *testing.T) {
 	if source := cleanDataSourceToken(`cluster.database.SecurityEvent`, nil); source != "SecurityEvent" {
 		t.Fatalf("clean data source token = %q", source)
 	}
-	letNames := map[string]bool{"derived": true}
+	letNames := map[string]bool{"Derived": true}
 	if isPortableDataSourceCandidate("Derived", letNames) || isPortableDataSourceCandidate("AllTables", nil) || isPortableDataSourceCandidate("123", nil) {
 		t.Fatalf("non-portable data source candidate accepted")
+	}
+	if !isPortableDataSourceCandidate("derived", letNames) {
+		t.Fatal("distinct-case physical table suppressed by let alias")
 	}
 
 	parts := splitPipeSegments(`T | where Message == "a|b" | project Account`)

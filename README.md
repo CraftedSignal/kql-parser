@@ -178,6 +178,20 @@ stage/command metadata to 128 KiB; exhaustion returns true. Opaque predicate
 text is never parsed or evaluated. Ordinary no-WHERE search/extend/project
 results remain false. These checks do not authenticate caller-supplied metadata.
 
+`DataSources` excludes let aliases by exact identifier identity: for
+`let Local=SourceA; local | where X==1`, it retains both `SourceA` and the
+physical table `local`; referring to `Local` excludes that local alias instead.
+This follows Kusto's [case-sensitive identifier rules](https://learn.microsoft.com/en-us/kusto/query/schema-entities/entity-names).
+Database names remain the documented case-insensitive exception. Exact let
+identity also applies in recursively parsed join children. Bare, union and
+qualified source-position bracketed identifiers are decoded for inventory,
+including escaped/compound strings, dotted names and quoted keywords such as
+`['where']`. Quoted field operands and string literals in predicates do not
+introduce sources; function/property continuations are not treated as standalone
+quoted table identities. Authored stage source remains unchanged. Unquoted
+builtin/operator recognition and the existing table-name-only datasource
+representation are unchanged.
+
 Parser-produced `ComputedFields` and `ComputedExpressions` use exact-case keys.
 `ClassifyFieldProvenance` compares exact column names. It now proves output
 origins from validated dataflow rather than historical condition/computed-field

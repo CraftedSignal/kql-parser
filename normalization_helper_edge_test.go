@@ -45,7 +45,7 @@ func TestKQLDistinctPartitionAndSourceScannerEdges(t *testing.T) {
 		}
 	}
 
-	letNames := map[string]bool{"derived": true}
+	letNames := map[string]bool{"Derived": true}
 	sources := extractParenthesizedSources(`search in (SecurityEvent, Derived, cluster("c").database("d").SigninLogs) "failed"`, "search in", letNames)
 	if len(sources) != 2 || sources[0] != "SecurityEvent" || sources[1] != "SigninLogs" {
 		t.Fatalf("parenthesized sources not cleaned/deduped: %#v", sources)
