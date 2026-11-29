@@ -7331,6 +7331,13 @@ func (e *conditionExtractor) EnterComparisonExpression(ctx *ComparisonExpression
 			leftText := e.applyAuthoredKQLOperand(recognizeKQLOperand(addExprs[0], e.budget), addExprs[0]).text
 			low := e.applyAuthoredKQLOperand(recognizeKQLOperand(addExprs[1], e.budget), addExprs[1])
 			high := e.applyAuthoredKQLOperand(recognizeKQLOperand(addExprs[2], e.budget), addExprs[2])
+			// A datetime start and timespan end use start+duration as the
+			// upper bound. Unknown column types can select this overload;
+			// independent >= and <= conditions cannot preserve its meaning.
+			if kqlBetweenMayUseDurationEnd(low, high) {
+				scalar()
+				return
+			}
 			isNegated := (ctx.NOT_BETWEEN() != nil) != e.negated
 			start := len(e.conditions)
 			e.handleBetweenOperator(leftText, low.text, high.text, isNegated, addExprs[0])
