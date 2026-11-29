@@ -87,7 +87,41 @@ func lexicalLetAssignment(text string, budget *parseBudget) (string, string, boo
 	if !ok || at >= len(text) || text[at] != '=' || at+1 < len(text) && (text[at+1] == '=' || text[at+1] == '~') {
 		return "", "", false
 	}
-	return name, strings.TrimSpace(trimLineComment(text[at+1:])), true
+	return name, strings.TrimSpace(trimLetExpressionLineComments(text[at+1:], budget)), true
+}
+
+// Preserve line comments that are part of a multiline expression, such as a
+// datatable row comment, while keeping the historical treatment of a trailing
+// one-line comment after a let assignment. Strings are skipped lexically so
+// comment markers inside authored string tokens remain part of the value.
+func trimLetExpressionLineComments(text string, budget *parseBudget) string {
+	// The common path has no comment delimiter and needs no lexical work. This
+	// keeps large authored value lists within the same budget as before this
+	// preservation scan was introduced.
+	if !strings.Contains(text, "//") {
+		return text
+	}
+	for i := 0; i < len(text); {
+		if token, ok := compoundStringAt(text, i, budget); ok {
+			i = token.end
+			continue
+		}
+		if strings.HasPrefix(text[i:], "//") {
+			end := i + 2
+			for end < len(text) && text[end] != '\r' && text[end] != '\n' {
+				budget.step()
+				end++
+			}
+			if end == len(text) {
+				return text[:i]
+			}
+			i = end
+			continue
+		}
+		budget.step()
+		i++
+	}
+	return text
 }
 
 func quotedLetDeclaration(text string, budget *parseBudget) bool {

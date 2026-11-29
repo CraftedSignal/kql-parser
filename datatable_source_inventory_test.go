@@ -48,36 +48,44 @@ func TestDatatableSourceInventory(t *testing.T) {
 }
 
 func TestMultilineDatatableLetPreservesPublicSourceAndJSON(t *testing.T) {
-	query := "let H = datatable(SHA256:string) [\n \"x\",\n \"y\"\n]; T"
-	wantLet := "datatable(SHA256:string) [\n \"x\",\n \"y\"\n]"
-	for name, result := range map[string]any{
-		"extract":         ExtractConditions(query),
-		"extract context": ExtractConditionsContext(context.Background(), query),
-		"analyze":         AnalyzeQuery(query),
-		"analyze context": AnalyzeQueryContext(context.Background(), query),
+	for _, tc := range []struct{ query, wantLet string }{
+		{"let H = datatable(SHA256:string) [\n \"x\",\n \"y\"\n]; T", "datatable(SHA256:string) [\n \"x\",\n \"y\"\n]"},
+		{"let H = datatable(x:string) [\n \"x\", // row one\n \"y\"\n];\nT", "datatable(x:string) [\n \"x\", // row one\n \"y\"\n]"},
+		{"let H = datatable(x:string) [\r\n \"x\", // row one\r\n \"y\"\r\n];\r\nT", "datatable(x:string) [\n \"x\", // row one\n \"y\"\n]"},
+		{"let H = datatable(x:string) [\n \"x\", /* row one */\n \"y\"\n];\nT", "datatable(x:string) [\n \"x\", /* row one */\n \"y\"\n]"},
+		{"let H = datatable(x:string) [\n \"// literal\",\n \"y\"\n];\nT", "datatable(x:string) [\n \"// literal\",\n \"y\"\n]"},
 	} {
-		encoded, err := json.Marshal(result)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var fields struct {
-			Errors        []string       `json:"errors"`
-			DataSources   []string       `json:"data_sources"`
-			LetStatements []LetStatement `json:"let_statements"`
-			Dataflow      *QueryDataflow `json:"dataflow"`
-		}
-		if err := json.Unmarshal(encoded, &fields); err != nil {
-			t.Fatal(err)
-		}
-		if len(fields.Errors) != 0 || !reflect.DeepEqual(fields.DataSources, []string{"T"}) {
-			t.Fatalf("%s failed multiline let inventory/source mapping: %s", name, encoded)
-		}
-		if len(fields.LetStatements) != 1 || fields.LetStatements[0].Expression != wantLet {
-			t.Fatalf("%s changed authored multiline let span: %s", name, encoded)
-		}
-		if fields.Dataflow == nil || len(fields.Dataflow.Scopes) == 0 || fields.Dataflow.Scopes[0].Source != "T" {
-			t.Fatalf("%s lost following query stage source: %s", name, encoded)
-		}
+		t.Run(tc.query, func(t *testing.T) {
+			for name, result := range map[string]any{
+				"extract":         ExtractConditions(tc.query),
+				"extract context": ExtractConditionsContext(context.Background(), tc.query),
+				"analyze":         AnalyzeQuery(tc.query),
+				"analyze context": AnalyzeQueryContext(context.Background(), tc.query),
+			} {
+				encoded, err := json.Marshal(result)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var fields struct {
+					Errors        []string       `json:"errors"`
+					DataSources   []string       `json:"data_sources"`
+					LetStatements []LetStatement `json:"let_statements"`
+					Dataflow      *QueryDataflow `json:"dataflow"`
+				}
+				if err := json.Unmarshal(encoded, &fields); err != nil {
+					t.Fatal(err)
+				}
+				if len(fields.Errors) != 0 || !reflect.DeepEqual(fields.DataSources, []string{"T"}) {
+					t.Fatalf("%s failed multiline let inventory/source mapping: %s", name, encoded)
+				}
+				if len(fields.LetStatements) != 1 || fields.LetStatements[0].Expression != tc.wantLet {
+					t.Fatalf("%s changed authored multiline let span: %s", name, encoded)
+				}
+				if fields.Dataflow == nil || len(fields.Dataflow.Scopes) == 0 || fields.Dataflow.Scopes[0].Source != "T" {
+					t.Fatalf("%s lost following query stage source: %s", name, encoded)
+				}
+			}
+		})
 	}
 }
 
@@ -157,7 +165,7 @@ func TestDatatableSourceInventoryLimitsAndRecovery(t *testing.T) {
 	if r := AnalyzeQueryContext(ctx, q); len(r.Errors) == 0 || len(r.DataSources) != 0 {
 		t.Fatalf("canceled semantic inventory: %+v", r)
 	}
-	for _, q := range []string{`datatable /* unterminated`, `datatable(X:long)[1`, `datatable(X:string)["unterminated]`, `datatable(X:long)[1] trailing`, "datatable(X:string) [\n \"x\""} {
+	for _, q := range []string{`datatable /* unterminated`, `datatable(X:long)[1`, `datatable(X:string)["unterminated]`, `datatable(X:long)[1] trailing`, "datatable(X:string) [\n \"x\"", "let H = datatable(X:string) [\n \"x\", // row comment\n \"y\"; T"} {
 		for _, r := range []*ParseResult{ExtractConditions(q), ExtractConditionsContext(context.Background(), q)} {
 			if len(r.Errors) == 0 {
 				t.Fatalf("malformed constructor accepted: %+v", r)
