@@ -8161,8 +8161,7 @@ func leadingDataSource(statement string, letNames map[string]bool, budgets ...*p
 			return ""
 		}
 	}
-	lower := strings.ToLower(statement)
-	if fields := strings.Fields(lower); len(fields) > 0 {
+	if fields := strings.Fields(statement); len(fields) > 0 {
 		for _, command := range []string{
 			"where", "project", "project-away", "extend", "summarize", "order", "sort",
 			"take", "top", "count", "render", "evaluate", "mv-expand", "mv-apply",
@@ -8209,8 +8208,10 @@ func isPortableDataSourceCandidate(token string, letNames map[string]bool) bool 
 	switch lower {
 	// This check is used only at source positions. T and t are authored
 	// table identifiers, not normalizer placeholders or Boolean literals.
-	case "dummytable", "lookuptable", "alltables", "true", "false":
+	case "dummytable", "lookuptable", "alltables":
 		return false
+	case "true", "false":
+		return token != lower
 	}
 	if _, err := strconv.ParseFloat(token, 64); err == nil {
 		return false
@@ -8406,6 +8407,10 @@ func hasAuthenticatedRootBareTableSource(query IQueryContext, owners *kqlSourceO
 	}
 	rootSpan := owners.source.Occurrences[0].Span
 	originalBytes := newKQLRuneByteIndex(owners.source.Original, budget)
+	if !isExactRootTableNameSyntax(authored, budget) {
+		return false
+	}
+	terminatorSeen := false
 	for _, token := range rawTokens {
 		budget.step()
 		if token == nil || token.GetTokenType() == antlr.TokenEOF || token.GetChannel() != antlr.TokenDefaultChannel {
@@ -8416,11 +8421,31 @@ func hasAuthenticatedRootBareTableSource(query IQueryContext, owners *kqlSourceO
 			return false
 		}
 		span := kqlByteSpan{originalBytes[start], originalBytes[stop+1]}
-		if span.Start < rootSpan.Start || span.End > rootSpan.End || span.Start < authoredSpan.Start || span.End > authoredSpan.End {
-			return false
+		if span.Start >= rootSpan.Start && span.End <= rootSpan.End && span.Start >= authoredSpan.Start && span.End <= authoredSpan.End {
+			continue
 		}
+		// Kusto permits one optional statement terminator after a query. It is
+		// the only default-channel token allowed outside the authored table name.
+		if token.GetText() == ";" && !terminatorSeen && span.Start >= authoredSpan.End && span.Start >= rootSpan.Start {
+			terminatorSeen = true
+			continue
+		}
+		return false
 	}
 	return true
+}
+
+func isExactRootTableNameSyntax(authored string, budget *parseBudget) bool {
+	lexerErrors := &errorListener{budget: budget}
+	stream := preflight(authored, budget, true, lexerErrors)
+	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: stream, budget: budget})
+	parser.RemoveErrorListeners()
+	parserErrors := &errorListener{budget: budget}
+	parser.AddErrorListener(parserErrors)
+	tree := parser.Query()
+	return len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && len(tree.AllStatement()) == 0 &&
+		tree.TabularExpression() != nil && len(tree.TabularExpression().AllTabularOperator()) == 0 &&
+		tree.TabularExpression().TabularSource() != nil && tree.TabularExpression().TabularSource().TableName() != nil
 }
 
 // Read explicit piped searches from the parse tree, rather than treating an

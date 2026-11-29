@@ -130,7 +130,8 @@ func TestBareTableKeywordRulePreservesMappedAndWildcardSources(t *testing.T) {
 func TestInvalidBareTableSourcesAreDiagnosed(t *testing.T) {
 	for _, query := range []string{
 		`malware*`, `*A`, `A*`, `['']`, `true`, `false`, `1`, `42`,
-		`database("d").true`, `database("d").['']`,
+		`database("d").true`, `database("d").['']`, `foo.['']`, `foo.[""]`,
+		`foo.['T']`, `foo.['1']`, `foo.['*']`, `foo.['true']`,
 	} {
 		t.Run(query, func(t *testing.T) {
 			for _, api := range []struct {
@@ -166,7 +167,12 @@ func TestInvalidBareTableSourcesAreDiagnosed(t *testing.T) {
 }
 
 func TestQuotedLiteralLikeBareTableNamesRemainExactSources(t *testing.T) {
-	for query, want := range map[string]string{`['1']`: `1`, `['true']`: `true`} {
+	for query, want := range map[string]string{
+		`['1']`: `1`, `['true']`: `true`,
+		`database('d').['Quoted Table']`: `Quoted Table`,
+		`database('d').['1']`:            `1`,
+		`database('d').['true']`:         `true`,
+	} {
 		for _, result := range []any{
 			ExtractConditions(query),
 			ExtractConditionsContext(context.Background(), query),
@@ -188,6 +194,63 @@ func TestQuotedLiteralLikeBareTableNamesRemainExactSources(t *testing.T) {
 			if len(got.Errors) != 0 || len(got.Conditions) != 0 || !reflect.DeepEqual(got.DataSources, []string{want}) {
 				t.Fatalf("quoted literal-like source changed: %s", encoded)
 			}
+		}
+	}
+}
+
+func TestBareTableSourcesAllowTrailingStatementTerminator(t *testing.T) {
+	for query, want := range map[string]string{
+		`T;`:                        `T`,
+		`['Quoted Table'];`:         `Quoted Table`,
+		`database("d").T;`:          `T`,
+		`database("d").['Quoted'];`: `Quoted`,
+		"T; // trailing comment\n":  `T`,
+	} {
+		for _, result := range []any{
+			ExtractConditions(query),
+			ExtractConditionsContext(context.Background(), query),
+			AnalyzeQuery(query),
+			AnalyzeQueryContext(context.Background(), query),
+		} {
+			encoded, err := json.Marshal(result)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got struct {
+				Errors      []string    `json:"errors"`
+				Conditions  []Condition `json:"conditions"`
+				DataSources []string    `json:"data_sources"`
+			}
+			if err := json.Unmarshal(encoded, &got); err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Errors) != 0 || len(got.Conditions) != 0 || !reflect.DeepEqual(got.DataSources, []string{want}) {
+				t.Fatalf("valid trailing statement terminator changed source: %s", encoded)
+			}
+		}
+	}
+}
+
+func TestBareTableSourceTerminatorDoesNotHideExtraTokens(t *testing.T) {
+	for _, query := range []string{`A*;`, `T;;`, `T; 42`, `T; | where x==1`} {
+		result := ExtractConditions(query)
+		if len(result.Errors) == 0 {
+			t.Fatalf("invalid root selector or extra tokens were accepted: %q: %+v", query, result)
+		}
+		if (query == `A*;` || query == `T;;`) && len(result.DataSources) != 0 {
+			t.Fatalf("invalid normalized selector was reported as an exact source: %q: %+v", query, result)
+		}
+	}
+}
+
+func TestCaseDistinctKeywordLikeNamesRemainTables(t *testing.T) {
+	for query, want := range map[string]string{
+		`Count`: `Count`, `Datatable`: `Datatable`, `True`: `True`, `False`: `False`,
+		`Parse`: `Parse`, `Take`: `Take`, `Top`: `Top`, `database('d').Count`: `Count`,
+	} {
+		result := ExtractConditions(query)
+		if len(result.Errors) != 0 || len(result.Conditions) != 0 || !reflect.DeepEqual(result.DataSources, []string{want}) {
+			t.Fatalf("case-distinct identifier was not kept as the exact table name: %q: %+v", query, result)
 		}
 	}
 }
