@@ -254,3 +254,43 @@ func TestCaseDistinctKeywordLikeNamesRemainTables(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizedAwayWildcardsDoNotBecomeCaseDistinctSources(t *testing.T) {
+	cases := []struct {
+		query  string
+		absent []string
+	}{
+		{`True* | where x == 1`, []string{"True"}},
+		{`Count* | where x == 1`, []string{"Count"}},
+		{`Datatable* | count`, []string{"Datatable"}},
+		{`T | join kind=inner (True* | where x == 1) on x`, []string{"True"}},
+		{`let L = Count* | where x == 1; L | count`, []string{"Count"}},
+		{`T | union Datatable*`, []string{"Datatable"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.query, func(t *testing.T) {
+			for _, result := range []any{
+				ExtractConditions(tc.query),
+				ExtractConditionsContext(context.Background(), tc.query),
+				AnalyzeQuery(tc.query),
+				AnalyzeQueryContext(context.Background(), tc.query),
+			} {
+				encoded, err := json.Marshal(result)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var got struct {
+					DataSources []string `json:"data_sources"`
+				}
+				if err := json.Unmarshal(encoded, &got); err != nil {
+					t.Fatal(err)
+				}
+				for _, forbidden := range tc.absent {
+					if containsString(got.DataSources, forbidden) {
+						t.Fatalf("normalized-away wildcard fabricated exact source %q: %s", forbidden, encoded)
+					}
+				}
+			}
+		})
+	}
+}

@@ -6015,17 +6015,19 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		conditions, conditionIndexMap = groupORConditionsWithIndexMap(extractor.conditions)
 	}
 	expression := remapConditionExpression(rawExpression, conditionIndexMap, budget)
+	authenticatedRootSource := ""
 	if !containsScalarExpression(expression, budget) && !hasPortableFieldConditions(conditions) {
 		var note string
 		var extracted []Condition
 		// A join child (source.Mapped set) parsed as a tabular expression in
 		// its parent, so a lone name there is a table, not a bare term.
 		rootBareTable := hasRootBareTableExpression(tree, budget)
-		if source.Mapped == nil && rootBareTable && len(letStatements) == 0 && len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 &&
-			!hasGeneratedRootSource(tree, extractor, budget) &&
-			!hasAuthenticatedRootBareTableSource(tree, owners, rawStream.GetAllTokens(), budget) {
-			budget.reserveOutput(1)
-			return &ParseResult{Conditions: []Condition{}, Errors: []string{"invalid bare table source: expected a nonempty authored table name"}}
+		if source.Mapped == nil && rootBareTable && len(letStatements) == 0 && len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && !hasGeneratedRootSource(tree, extractor, budget) {
+			authenticatedRootSource = authenticatedRootBareTableSource(tree, owners, rawStream.GetAllTokens(), budget)
+			if authenticatedRootSource == "" {
+				budget.reserveOutput(1)
+				return &ParseResult{Conditions: []Condition{}, Errors: []string{"invalid bare table source: expected a nonempty authored table name"}}
+			}
 		}
 		allowGenericKeyword := source.Mapped == nil && (len(lexerErrors.errors) != 0 || len(parserErrors.errors) != 0 ||
 			(!hasStructuredKQLQuery(tree, budget) && len(letStatements) == 0 && !hasGeneratedRootSource(tree, extractor, budget) && !rootBareTable))
@@ -6089,6 +6091,9 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	}
 
 	dataSources, dataSourcePatterns, protectedSourceInventory := extractPortableSourceInventory(query, normalizedQuery, source.LexicalLets, budget, sourceInventoryContext{mapped: mappedSource, tokens: rawStream.GetAllTokens(), selectors: selectors})
+	if authenticatedRootSource != "" {
+		dataSources = appendUnique(dataSources, authenticatedRootSource)
+	}
 	if searchCount > 0 && !protectedSourceInventory {
 		dataSources = searchSources(extractor, budget)
 	}
@@ -8161,7 +8166,8 @@ func leadingDataSource(statement string, letNames map[string]bool, budgets ...*p
 			return ""
 		}
 	}
-	if fields := strings.Fields(statement); len(fields) > 0 {
+	lower := strings.ToLower(statement)
+	if fields := strings.Fields(lower); len(fields) > 0 {
 		for _, command := range []string{
 			"where", "project", "project-away", "extend", "summarize", "order", "sort",
 			"take", "top", "count", "render", "evaluate", "mv-expand", "mv-apply",
@@ -8208,10 +8214,8 @@ func isPortableDataSourceCandidate(token string, letNames map[string]bool) bool 
 	switch lower {
 	// This check is used only at source positions. T and t are authored
 	// table identifiers, not normalizer placeholders or Boolean literals.
-	case "dummytable", "lookuptable", "alltables":
+	case "dummytable", "lookuptable", "alltables", "true", "false":
 		return false
-	case "true", "false":
-		return token != lower
 	}
 	if _, err := strconv.ParseFloat(token, 64); err == nil {
 		return false
@@ -8381,34 +8385,34 @@ func hasRootBareTableExpression(query IQueryContext, budget *parseBudget) bool {
 
 // The normalized parse tree is insufficient here: earlier normalization may
 // remove wildcard bytes. Authenticate the complete table-name token span back
-// to authored input and require the existing datasource decoder to recognize
-// one nonempty exact identity (including explicitly quoted literal-like names).
-func hasAuthenticatedRootBareTableSource(query IQueryContext, owners *kqlSourceOwners, rawTokens []antlr.Token, budget *parseBudget) bool {
+// to authored input and recover one nonempty exact identity (including
+// explicitly quoted literal-like names).
+func authenticatedRootBareTableSource(query IQueryContext, owners *kqlSourceOwners, rawTokens []antlr.Token, budget *parseBudget) string {
 	budget.step()
 	if !hasRootBareTableExpression(query, budget) || owners == nil || owners.source == nil || len(owners.source.Occurrences) == 0 {
-		return false
+		return ""
 	}
 	tableName := query.TabularExpression().TabularSource().TableName()
 	authored, ok := owners.authoredContext(tableName, budget)
 	if !ok {
-		return false
-	}
-	sources := extractDataSourcesFromQuery(authored, nil, budget)
-	if len(sources) != 1 || sources[0] == "" {
-		return false
+		return ""
 	}
 	tableSpan, ok := owners.contextSpan(tableName)
 	if !ok {
-		return false
+		return ""
 	}
 	authoredSpan, ok := owners.authoredOrigin(tableSpan, budget)
 	if !ok {
-		return false
+		return ""
 	}
 	rootSpan := owners.source.Occurrences[0].Span
 	originalBytes := newKQLRuneByteIndex(owners.source.Original, budget)
 	if !isExactRootTableNameSyntax(authored, budget) {
-		return false
+		return ""
+	}
+	identity := exactRootTableIdentity(authored, budget)
+	if identity == "" {
+		return ""
 	}
 	terminatorSeen := false
 	for _, token := range rawTokens {
@@ -8418,7 +8422,7 @@ func hasAuthenticatedRootBareTableSource(query IQueryContext, owners *kqlSourceO
 		}
 		start, stop := token.GetStart(), token.GetStop()
 		if start < 0 || stop < start || stop+1 >= len(originalBytes) {
-			return false
+			return ""
 		}
 		span := kqlByteSpan{originalBytes[start], originalBytes[stop+1]}
 		if span.Start >= rootSpan.Start && span.End <= rootSpan.End && span.Start >= authoredSpan.Start && span.End <= authoredSpan.End {
@@ -8430,9 +8434,9 @@ func hasAuthenticatedRootBareTableSource(query IQueryContext, owners *kqlSourceO
 			terminatorSeen = true
 			continue
 		}
-		return false
+		return ""
 	}
-	return true
+	return identity
 }
 
 func isExactRootTableNameSyntax(authored string, budget *parseBudget) bool {
@@ -9365,6 +9369,62 @@ func isSimpleIdentifier(s string) bool {
 		}
 	}
 	return true
+}
+
+// Resolve case-sensitive or keyword-shaped identifiers only for an
+// authenticated root table span. The portable text decoder intentionally
+// treats keywords and Boolean literals case-insensitively in nested sources.
+func exactRootTableIdentity(authored string, budget *parseBudget) string {
+	lexerErrors := &errorListener{budget: budget}
+	stream := preflight(authored, budget, true, lexerErrors)
+	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: stream, budget: budget})
+	parser.RemoveErrorListeners()
+	parserErrors := &errorListener{budget: budget}
+	parser.AddErrorListener(parserErrors)
+	tree := parser.Query()
+	if len(lexerErrors.errors) != 0 || len(parserErrors.errors) != 0 || len(tree.AllStatement()) != 0 || tree.TabularExpression() == nil || tree.TabularExpression().TabularSource() == nil {
+		return ""
+	}
+	tableName := tree.TabularExpression().TabularSource().TableName()
+	if tableName == nil {
+		return ""
+	}
+	if quoted := tableName.QUOTED_IDENTIFIER(); quoted != nil {
+		name, ok := decodedColumnName(quoted.GetText(), budget)
+		if ok {
+			return name
+		}
+		return ""
+	}
+	var identifier IIdentifierContext
+	if qualified := tableName.QualifiedTableName(); qualified != nil {
+		if quoted := qualified.QUOTED_IDENTIFIER(); quoted != nil {
+			name, ok := decodedColumnName(quoted.GetText(), budget)
+			if ok {
+				return name
+			}
+			return ""
+		}
+		identifier = qualified.Identifier()
+	} else if database := tableName.DatabaseTableName(); database != nil {
+		all := database.AllIdentifier()
+		if len(all) > 0 {
+			identifier = all[len(all)-1]
+		}
+	} else {
+		identifier = tableName.Identifier()
+	}
+	if identifier == nil {
+		return ""
+	}
+	name := identifier.GetText()
+	if !isSimpleIdentifier(name) || name == "true" || name == "false" {
+		return ""
+	}
+	if _, err := strconv.ParseFloat(name, 64); err == nil {
+		return ""
+	}
+	return name
 }
 
 func looksLikeURL(value string) bool {
