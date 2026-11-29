@@ -32,6 +32,19 @@ retained. Consumers must handle or reject these leaves: search no longer emits
 fabricated `_keyword_` Conditions. See the migration guide for failure semantics
 and the distinction from normalized ordinary scalar predicates.
 
+A successfully parsed root query containing only a bare table reference is kept
+as a datasource and does not also produce a generic `_keyword_` condition. This
+applies to unquoted names such as `SecurityEvent` and `malware`, and quoted
+names such as `['SecurityEvent']`. A single word is ambiguous without schema
+information; KQL treats it as a table reference in this position. Use the
+explicit `search` operator to search for words, for example `search "malware"`
+or `SecurityEvent | search "malware"`. This follows Kusto's
+[table-reference syntax](https://learn.microsoft.com/en-us/kusto/query/schema-entities/tables)
+and [search operator](https://learn.microsoft.com/en-us/kusto/query/search-operator).
+Malformed bare-source spellings that normalize to a different or empty
+selector are diagnosed instead of being reported as exact tables. Generic
+keyword recovery remains available for other malformed or prose-like input.
+
 Quoted `let` declaration names use the same exact-case identifier decoding as
 quoted references. For example, `let ['some number']=5; T | where Value > ['some number']`
 records `LetStatements[0].Name == "some number"` and its authored RHS `5`.

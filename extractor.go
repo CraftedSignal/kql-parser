@@ -5887,6 +5887,10 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	query := source.Authored
 	budget.input(query)
 	rawStream := preflight(query, budget, false, nil)
+	if source.Mapped == nil && hasSingleBareNonIdentifierKeyword(rawStream.GetAllTokens(), budget) {
+		budget.reserveOutput(1)
+		return &ParseResult{Conditions: []Condition{}, Errors: []string{"invalid bare table source: keyword cannot be used as an unquoted identifier"}}
+	}
 	mappedSource := source.Mapped
 	if mappedSource == nil {
 		mappedSource = newKQLMappedSource(query, budget)
@@ -6015,13 +6019,22 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		conditions, conditionIndexMap = groupORConditionsWithIndexMap(extractor.conditions)
 	}
 	expression := remapConditionExpression(rawExpression, conditionIndexMap, budget)
+	authenticatedRootSource := ""
 	if !containsScalarExpression(expression, budget) && !hasPortableFieldConditions(conditions) {
 		var note string
 		var extracted []Condition
 		// A join child (source.Mapped set) parsed as a tabular expression in
 		// its parent, so a lone name there is a table, not a bare term.
+		rootBareTable := hasRootBareTableExpression(tree, budget)
+		if source.Mapped == nil && rootBareTable && len(letStatements) == 0 && len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && !hasGeneratedRootSource(tree, extractor, budget) {
+			authenticatedRootSource = authenticatedRootBareTableSource(tree, owners, rawStream.GetAllTokens(), budget)
+			if authenticatedRootSource == "" {
+				budget.reserveOutput(1)
+				return &ParseResult{Conditions: []Condition{}, Errors: []string{"invalid bare table source: expected a nonempty authored table name"}}
+			}
+		}
 		allowGenericKeyword := source.Mapped == nil && (len(lexerErrors.errors) != 0 || len(parserErrors.errors) != 0 ||
-			(!hasStructuredKQLQuery(tree, budget) && len(letStatements) == 0 && !hasGeneratedRootSource(tree, extractor, budget)))
+			(!hasStructuredKQLQuery(tree, budget) && len(letStatements) == 0 && !hasGeneratedRootSource(tree, extractor, budget) && !rootBareTable))
 		extracted, note = extractPortableConditions(query, normalizedQuery, allowGenericKeyword)
 		portableStart := len(conditions)
 		for _, condition := range extracted {
@@ -6082,6 +6095,9 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	}
 
 	dataSources, dataSourcePatterns, protectedSourceInventory := extractPortableSourceInventory(query, normalizedQuery, source.LexicalLets, budget, sourceInventoryContext{mapped: mappedSource, tokens: rawStream.GetAllTokens(), selectors: selectors})
+	if authenticatedRootSource != "" {
+		dataSources = appendUnique(dataSources, authenticatedRootSource)
+	}
 	if searchCount > 0 && !protectedSourceInventory {
 		dataSources = searchSources(extractor, budget)
 	}
@@ -8357,6 +8373,89 @@ func hasGeneratedRootSource(query IQueryContext, extractor *conditionExtractor, 
 	)
 }
 
+// A complete root expression containing only a table reference is the shape
+// where a single word is ambiguous with generic keyword recovery.
+func hasRootBareTableExpression(query IQueryContext, budget *parseBudget) bool {
+	budget.step()
+	if query == nil || len(query.AllStatement()) != 0 {
+		return false
+	}
+	tabular := query.TabularExpression()
+	if tabular == nil || len(tabular.AllTabularOperator()) != 0 || tabular.TabularSource() == nil {
+		return false
+	}
+	return tabular.TabularSource().TableName() != nil
+}
+
+// The normalized parse tree is insufficient here: earlier normalization may
+// remove wildcard bytes. Authenticate the complete table-name token span back
+// to authored input and recover one nonempty exact identity (including
+// explicitly quoted literal-like names).
+func authenticatedRootBareTableSource(query IQueryContext, owners *kqlSourceOwners, rawTokens []antlr.Token, budget *parseBudget) string {
+	budget.step()
+	if !hasRootBareTableExpression(query, budget) || owners == nil || owners.source == nil || len(owners.source.Occurrences) == 0 {
+		return ""
+	}
+	tableName := query.TabularExpression().TabularSource().TableName()
+	authored, ok := owners.authoredContext(tableName, budget)
+	if !ok {
+		return ""
+	}
+	tableSpan, ok := owners.contextSpan(tableName)
+	if !ok {
+		return ""
+	}
+	authoredSpan, ok := owners.authoredOrigin(tableSpan, budget)
+	if !ok {
+		return ""
+	}
+	rootSpan := owners.source.Occurrences[0].Span
+	originalBytes := newKQLRuneByteIndex(owners.source.Original, budget)
+	if !isExactRootTableNameSyntax(authored, budget) {
+		return ""
+	}
+	identity := exactRootTableIdentity(authored, budget)
+	if identity == "" {
+		return ""
+	}
+	terminatorSeen := false
+	for _, token := range rawTokens {
+		budget.step()
+		if token == nil || token.GetTokenType() == antlr.TokenEOF || token.GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		start, stop := token.GetStart(), token.GetStop()
+		if start < 0 || stop < start || stop+1 >= len(originalBytes) {
+			return ""
+		}
+		span := kqlByteSpan{originalBytes[start], originalBytes[stop+1]}
+		if span.Start >= rootSpan.Start && span.End <= rootSpan.End && span.Start >= authoredSpan.Start && span.End <= authoredSpan.End {
+			continue
+		}
+		// Kusto permits one optional statement terminator after a query. It is
+		// the only default-channel token allowed outside the authored table name.
+		if token.GetText() == ";" && !terminatorSeen && span.Start >= authoredSpan.End && span.Start >= rootSpan.Start {
+			terminatorSeen = true
+			continue
+		}
+		return ""
+	}
+	return identity
+}
+
+func isExactRootTableNameSyntax(authored string, budget *parseBudget) bool {
+	lexerErrors := &errorListener{budget: budget}
+	stream := preflight(authored, budget, true, lexerErrors)
+	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: stream, budget: budget})
+	parser.RemoveErrorListeners()
+	parserErrors := &errorListener{budget: budget}
+	parser.AddErrorListener(parserErrors)
+	tree := parser.Query()
+	return len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && len(tree.AllStatement()) == 0 &&
+		tree.TabularExpression() != nil && len(tree.TabularExpression().AllTabularOperator()) == 0 &&
+		tree.TabularExpression().TabularSource() != nil && tree.TabularExpression().TabularSource().TableName() != nil
+}
+
 // Read explicit piped searches from the parse tree, rather than treating an
 // arbitrary string literal (or search-like text in a comment) as a filter.
 func extractParsedKQLSearchKeyword(query IQueryContext, budget *parseBudget) string {
@@ -9274,6 +9373,138 @@ func isSimpleIdentifier(s string) bool {
 		}
 	}
 	return true
+}
+
+// Resolve case-sensitive or keyword-shaped identifiers only for an
+// authenticated root table span. The portable text decoder intentionally
+// treats keywords and Boolean literals case-insensitively in nested sources.
+func exactRootTableIdentity(authored string, budget *parseBudget) string {
+	lexerErrors := &errorListener{budget: budget}
+	stream := preflight(authored, budget, true, lexerErrors)
+	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: stream, budget: budget})
+	parser.RemoveErrorListeners()
+	parserErrors := &errorListener{budget: budget}
+	parser.AddErrorListener(parserErrors)
+	tree := parser.Query()
+	if len(lexerErrors.errors) != 0 || len(parserErrors.errors) != 0 || len(tree.AllStatement()) != 0 || tree.TabularExpression() == nil || tree.TabularExpression().TabularSource() == nil {
+		return ""
+	}
+	tableName := tree.TabularExpression().TabularSource().TableName()
+	if tableName == nil {
+		return ""
+	}
+	if quoted := tableName.QUOTED_IDENTIFIER(); quoted != nil {
+		name, ok := decodedColumnName(quoted.GetText(), budget)
+		if ok {
+			return name
+		}
+		return ""
+	}
+	var identifier IIdentifierContext
+	qualifiedIdentity := false
+	if qualified := tableName.QualifiedTableName(); qualified != nil {
+		qualifiedIdentity = true
+		if quoted := qualified.QUOTED_IDENTIFIER(); quoted != nil {
+			name, ok := decodedColumnName(quoted.GetText(), budget)
+			if ok {
+				return name
+			}
+			return ""
+		}
+		identifier = qualified.Identifier()
+	} else if database := tableName.DatabaseTableName(); database != nil {
+		qualifiedIdentity = true
+		all := database.AllIdentifier()
+		if len(all) > 0 {
+			identifier = all[len(all)-1]
+		}
+	} else {
+		identifier = tableName.Identifier()
+	}
+	if identifier == nil {
+		return ""
+	}
+	name := identifier.GetText()
+	if !isSimpleIdentifier(name) || name == "true" || name == "false" {
+		return ""
+	}
+	if (!qualifiedIdentity && isKustoNonIdentifierKeyword(name)) || (qualifiedIdentity && isKustoNonIdentifierPathKeyword(name)) {
+		return ""
+	}
+	if _, err := strconv.ParseFloat(name, 64); err == nil {
+		return ""
+	}
+	return name
+}
+
+// Kusto SyntaxFacts marks these exact lowercase keywords as unavailable for
+// unquoted simple identifiers. Quoted names, qualified path terminals, and
+// keywords marked CanBeIdentifier (such as count, take, parse, bool, guid,
+// and uuid) remain valid names.
+const kustoNonIdentifierKeywordCorpus = `
+accumulate and anomalychart areachart as asc bagexpansion barchart between boolean by byte
+cachingpolicy callout cancel card char columnchart contains contains_cs containscs cycles
+dataexport datascope datatable date datetime decimal decodeblocks desc double dynamic earliest
+encodingpolicy endswith endswith_cs expandoutput extent_tags_retention external_data externaldata
+find first flags float force_remote harddelete hardretention has has_all has_any has_cs hasprefix
+hasprefix_cs hassuffix hassuffix_cs hotcache in int int16 int32 int64 int8 invoke isfuzzy journal
+kind ladderchart last latest like likecs linechart long materialize mdm missing nooptimization
+notcontains notcontainscs notlike notlikecs of or others pathformat piechart pivotchart print
+project queries query_results real relaxed restricted_view_access row_level_security rowstore
+rowstore_references rowstore_sealinfo rowstorepolicy rowstores sample scatterchart seal seals search
+set shards simple softdelete softretention sql stackedareachart startswith startswith_cs statistics
+storedqueryresultcontainers string tablepurge time timechart timeline timepivot timespan title to
+toscalar totable treemap uint uint16 uint32 uint64 uint8 ulong union uniqueid unrestrictedviewers
+verbose viewers views where with_itemindex with_match_id with_source with_step_name withsource
+writeaheadlog
+`
+
+var kustoNonIdentifierKeywords = func() map[string]struct{} {
+	keywords := make(map[string]struct{})
+	for _, keyword := range strings.Fields(kustoNonIdentifierKeywordCorpus) {
+		keywords[keyword] = struct{}{}
+	}
+	return keywords
+}()
+
+func isKustoNonIdentifierKeyword(name string) bool {
+	_, exists := kustoNonIdentifierKeywords[name]
+	return exists
+}
+
+// Path selectors permit three additional keyword terminals that are not
+// generally usable as identifiers. This follows QueryParser's
+// ParseBarePathElementSelector exceptions.
+func isKustoNonIdentifierPathKeyword(name string) bool {
+	switch name {
+	case "kind", "withsource", "with_source":
+		return false
+	default:
+		return isKustoNonIdentifierKeyword(name)
+	}
+}
+
+// Reject a lone unquoted keyword before recovery can reinterpret parser errors
+// as generic prose or fabricate a datasource. A trailing semicolon is the
+// only extra default-channel token accepted for this root-only check.
+func hasSingleBareNonIdentifierKeyword(tokens []antlr.Token, budget *parseBudget) bool {
+	name := ""
+	terminatorSeen := false
+	for _, token := range tokens {
+		budget.step()
+		if token == nil || token.GetTokenType() == antlr.TokenEOF || token.GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		if token.GetText() == ";" && name != "" && !terminatorSeen {
+			terminatorSeen = true
+			continue
+		}
+		if name != "" {
+			return false
+		}
+		name = token.GetText()
+	}
+	return isKustoNonIdentifierKeyword(name)
 }
 
 func looksLikeURL(value string) bool {
