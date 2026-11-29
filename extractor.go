@@ -49,6 +49,7 @@ type ParseResult struct {
 	Conditions          []Condition          `json:"conditions"`
 	Expression          *ConditionExpression `json:"expression,omitempty"`
 	DataSources         []string             `json:"data_sources,omitempty"`         // Table/source names referenced by the query
+	DataSourcePatterns  []string             `json:"data_source_patterns,omitempty"` // Authored wildcard source selectors; not resolved physical tables
 	LetStatements       []LetStatement       `json:"let_statements,omitempty"`       // KQL let variable definitions
 	ComputedFields      map[string]string    `json:"computed_fields,omitempty"`      // Map of computed field name -> source field (from extend)
 	ComputedExpressions map[string]string    `json:"computed_expressions,omitempty"` // Map of computed field name -> source expression
@@ -6066,10 +6067,13 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 	}
 
-	dataSources := extractPortableDataSourcesWithLets(query, normalizedQuery, source.LexicalLets, budget)
-	if searchCount > 0 {
+	dataSources, dataSourcePatterns, protectedSourceInventory := extractPortableSourceInventory(query, normalizedQuery, source.LexicalLets, budget, sourceInventoryContext{mapped: mappedSource, tokens: rawStream.GetAllTokens()})
+	if searchCount > 0 && !protectedSourceInventory {
 		dataSources = searchSources(extractor, budget)
 	}
+	// With authored wildcard sources, the native pipeline inventory contains
+	// grammar placeholders. Keep the guarded authored/normalized inventory
+	// instead of replacing it with those fabricated exact table names.
 	budget.outputSize(len(conditions))
 	budget.check()
 
@@ -6079,6 +6083,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		Conditions:          conditions,
 		Expression:          expression,
 		DataSources:         dataSources,
+		DataSourcePatterns:  dataSourcePatterns,
 		LetStatements:       letStatements,
 		ComputedFields:      extractor.computedFields,
 		ComputedExpressions: extractor.computedExpressions,
@@ -7687,6 +7692,11 @@ func extractPortableDataSources(originalQuery, normalizedQuery string, budgets .
 }
 
 func extractPortableDataSourcesWithLets(originalQuery, normalizedQuery string, inherited map[string]bool, budget *parseBudget) []string {
+	sources, _, _ := extractPortableSourceInventory(originalQuery, normalizedQuery, inherited, budget)
+	return sources
+}
+
+func extractPortableSourceInventory(originalQuery, normalizedQuery string, inherited map[string]bool, budget *parseBudget, contexts ...sourceInventoryContext) ([]string, []string, bool) {
 	letNames := extractLetNames(originalQuery, budget)
 	budget.reserveWork(len(inherited))
 	for name := range inherited {
@@ -7698,13 +7708,25 @@ func extractPortableDataSourcesWithLets(originalQuery, normalizedQuery string, i
 		letNames[name] = true
 	}
 
-	var sources []string
-	for _, query := range []string{originalQuery, normalizedQuery} {
-		for _, source := range extractDataSourcesFromQuery(query, letNames, budget) {
-			sources = appendUnique(sources, source)
-		}
+	var scan *sourcePatternScan
+	if len(contexts) > 0 {
+		scan = authoredDataSourcePatterns(originalQuery, budget, contexts[0].tokens)
+	} else {
+		scan = authoredDataSourcePatterns(originalQuery, budget)
 	}
-	return sources
+	var sources []string
+	authored := extractDataSourcesFromQuery(scan.exactQuery(), letNames, budget)
+	for _, name := range authored {
+		sources = appendUnique(sources, name)
+	}
+	var mapped *kqlMappedSource
+	if len(contexts) > 0 {
+		mapped = contexts[0].mapped
+	}
+	for _, name := range extractDataSourcesFromQuery(scan.normalizedQuery(normalizedQuery, mapped), letNames, budget) {
+		sources = appendUnique(sources, name)
+	}
+	return sources, scan.patterns, len(scan.spans) > 0
 }
 
 func extractLetStatements(query string, budgets ...*parseBudget) []LetStatement {
@@ -7903,7 +7925,7 @@ func extractDataSourcesFromStatement(statement string, letNames map[string]bool,
 		return extractParenthesizedSources(statement, "search in", letNames, budget)
 	case strings.HasPrefix(lower, "find in"):
 		return extractParenthesizedSources(statement, "find in", letNames, budget)
-	case strings.HasPrefix(lower, "union "):
+	case hasSourceOperatorPrefix(lower, "union"):
 		return extractUnionSources(statement, letNames, budget)
 	case strings.HasPrefix(lower, "join "):
 		return extractJoinSources(statement, letNames, budget)
@@ -7986,7 +8008,7 @@ func extractParenthesizedSources(statement, keyword string, letNames map[string]
 
 func extractUnionSources(statement string, letNames map[string]bool, budgets ...*parseBudget) []string {
 	budget := suppliedBudget(budgets)
-	rest := skipOperatorParameters(strings.TrimSpace(statement[len("union "):]))
+	rest := skipOperatorParameters(strings.TrimSpace(statement[len("union"):]))
 	var sources []string
 	for _, part := range splitCommaList(rest) {
 		part = strings.TrimSpace(part)

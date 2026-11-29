@@ -192,6 +192,33 @@ quoted table identities. Authored stage source remains unchanged. Unquoted
 builtin/operator recognition and the existing table-name-only datasource
 representation are unchanged.
 
+[Wildcard union source selectors](https://learn.microsoft.com/en-us/kusto/query/union-operator)
+are preserved separately in `DataSourcePatterns`
+(`data_source_patterns` in JSON), on extraction and semantic results. For
+`union K*,Other`, exact `DataSources` contains only `Other`, while patterns
+contains `K*`. A genuine explicit `K` in `union K*,K` is retained. Selectors
+retain spelling, case and qualification, including `database('D*').K` and
+`cluster('c').database('d').K*`; comments within a selector are preserved.
+Kusto documents
+[wildcards in database and table qualifiers](https://learn.microsoft.com/en-us/kusto/query/cross-cluster-or-database-queries#qualified-names-and-the-union-operator);
+cluster-name wildcards are not inferred as valid.
+Quoted table identifiers and `table("K*")` remain literal identities rather
+than wildcard selectors. Neither array expands patterns against a server schema.
+
+This corrects older releases that reported wildcard-stripped normalization
+placeholders such as `K` as physical table names. Consumers needing wildcard
+source dependencies must adopt the additive pattern field. Source discovery
+remains a bounded first-source heuristic: it does not promise all transitive
+sources inside arbitrary union expressions or functions. Normalization source
+mappings withhold selector-owned placeholders from exact
+inventory; synthetic overlapping pieces are conservatively omitted. Separately
+authored exact sources survive in source order. The private scanner without a
+source mapping conservatively uses authored exact inventory for these queries.
+Original query and
+dataflow stage source text are unchanged, and opaque union schema diagnostics
+remain independent of source inventory. Metadata and cooperative work budgets
+apply to the pattern inventory and semantic copies as well.
+
 Parser-produced `ComputedFields` and `ComputedExpressions` use exact-case keys.
 `ClassifyFieldProvenance` compares exact column names. It now proves output
 origins from validated dataflow rather than historical condition/computed-field

@@ -1,0 +1,330 @@
+package kql
+
+import (
+	"sort"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/antlr4-go/antlr/v4"
+)
+
+// sourcePatternScan follows the existing source-position/first-source heuristic,
+// not transitive dependency discovery. Spans refer to its comment-free inventory
+// text, never to the query/dataflow source published to callers.
+type sourcePatternScan struct {
+	text         string
+	original     string
+	spans        []kqlByteSpan
+	patterns     []string
+	patternSpans map[kqlByteSpan]bool
+	seen         map[kqlByteSpan]bool
+	patternSeen  map[string]bool
+	budget       *parseBudget
+}
+
+func authoredDataSourcePatterns(query string, budget *parseBudget, tokenLists ...[]antlr.Token) *sourcePatternScan {
+	budget.step()
+	scan := &sourcePatternScan{text: query, original: query, patternSpans: map[kqlByteSpan]bool{}, seen: map[kqlByteSpan]bool{}, patternSeen: map[string]bool{}, budget: budget}
+	// Most IOC queries contain neither wildcard syntax nor table() selectors.
+	// Do not repeat the statement/let scan for those already bounded inputs.
+	if len(tokenLists) > 0 {
+		if !sourceSelectorsPossible(tokenLists[0], budget) {
+			return scan
+		}
+	} else {
+		budget.reserveWork(len(query))
+		if !strings.Contains(query, "*") && !strings.Contains(query, "table") {
+			return scan
+		}
+	}
+	budget.reserveWork(len(query))
+	text := stripKQLComments(query)
+	scan.text = text
+	scan.query(text, 0, 0)
+	return scan
+}
+
+func (s *sourcePatternScan) query(text string, offset, depth int) {
+	s.budget.reserveWork(len(text))
+	if depth > 64 {
+		s.budget.reject("source inventory nesting")
+	}
+	// Match the existing inventory's line-based let accommodation as well as
+	// ordinary semicolon-separated query statements.
+	s.parts(text, strings.Split(text, "\n"), offset, func(part string, at int) {
+		if _, rhs, ok := parseLetAssignment(strings.TrimSpace(part), s.budget); ok {
+			s.statement(rhs, at+strings.Index(part, rhs), true, depth+1)
+		}
+	})
+	segments := splitTopLevelPipeSegments(text)
+	cursor := 0
+	for i, segment := range segments {
+		s.budget.step()
+		index := strings.Index(text[cursor:], segment) + cursor
+		cursor = index + len(segment)
+		s.parts(segment, splitStatements(segment), offset+index, func(part string, at int) { s.statement(part, at, i == 0 || i < len(segments)-1, depth+1) })
+	}
+}
+
+func (s *sourcePatternScan) parts(text string, parts []string, offset int, visit func(string, int)) {
+	s.budget.reserveWork(len(text) + len(parts))
+	cursor := 0
+	for _, part := range parts {
+		at := strings.Index(text[cursor:], part)
+		if at < 0 {
+			sourceAbort("source inventory span unavailable")
+		}
+		at += cursor
+		cursor = at + len(part)
+		visit(part, offset+at)
+	}
+}
+
+func (s *sourcePatternScan) statement(text string, offset int, leading bool, depth int) {
+	s.budget.step()
+	if depth > 64 {
+		s.budget.reject("source inventory nesting")
+	}
+	trimmed := strings.TrimLeft(text, " \t\r\n(),")
+	offset += len(text) - len(trimmed)
+	text = trimmed
+	if text == "" {
+		return
+	}
+	if _, rhs, ok := parseLetAssignment(text, s.budget); ok {
+		s.statement(rhs, offset+strings.Index(text, rhs), true, depth+1)
+		return
+	}
+	lower := strings.ToLower(text)
+	switch {
+	case hasSourceOperatorPrefix(lower, "union"):
+		rest := skipOperatorParameters(strings.TrimSpace(text[len("union"):]))
+		at := offset + strings.Index(text, rest)
+		s.parts(rest, splitCommaList(rest), at, func(part string, start int) { s.selector(part, start) })
+	case strings.HasPrefix(lower, "join "), strings.HasPrefix(lower, "lookup "):
+		space := strings.IndexByte(text, ' ')
+		rest := skipOperatorParameters(strings.TrimSpace(text[space+1:]))
+		at := offset + strings.Index(text, rest)
+		if strings.HasPrefix(rest, "(") {
+			if close := findMatchingParen(rest, 0); close > 0 {
+				s.query(rest[1:close], at+1, depth+1)
+			}
+		} else {
+			s.selector(rest, at)
+		}
+	default:
+		if leading {
+			s.selector(text, offset)
+		}
+	}
+}
+
+func (s *sourcePatternScan) selector(text string, offset int) {
+	s.budget.reserveWork(len(text))
+	trimmed := strings.TrimLeft(text, " \t\r\n(")
+	offset += len(text) - len(trimmed)
+	text = trimmed
+	if text == "" {
+		return
+	}
+	cursor := 0
+	qualifierPattern := false
+	for {
+		open := strings.IndexByte(text[cursor:], '(')
+		if open < 0 {
+			break
+		}
+		open += cursor
+		name := strings.TrimSpace(text[cursor:open])
+		if cursor == 0 && name == "table" {
+			close := findMatchingParen(text, open)
+			if close < 0 {
+				return
+			}
+			_, tail, ok := identityLiteral(text[open+1:close], s.budget)
+			if ok && strings.TrimSpace(tail) == "" && sourceSelectorBoundary(text, close+1) {
+				s.add(text[:close+1], offset, false)
+			}
+			return
+		}
+		if name != "cluster" && name != "database" && name != "workspace" && name != "app" {
+			break
+		}
+		close := findMatchingParen(text, open)
+		if close < 0 {
+			return
+		}
+		next, ok := letHeaderTrivia(text, close+1, s.budget)
+		if !ok || next >= len(text) || text[next] != '.' {
+			return
+		}
+		if name == "database" {
+			value, tail, valid := identityLiteral(text[open+1:close], s.budget)
+			if !valid || strings.TrimSpace(tail) != "" {
+				return
+			}
+			qualifierPattern = qualifierPattern || strings.Contains(value, "*")
+		}
+		cursor, ok = letHeaderTrivia(text, next+1, s.budget)
+		if !ok {
+			return
+		}
+	}
+	rest := text[cursor:]
+	if strings.HasPrefix(rest, "[") {
+		if !qualifierPattern {
+			return
+		}
+		end, _, ok := columnNameSpan(rest, 0, s.budget)
+		if !ok {
+			return
+		}
+		if _, valid := decodedColumnName(rest[:end], s.budget); !valid || !sourceSelectorBoundary(rest, end) {
+			return
+		}
+		s.add(text[:cursor+end], offset, true)
+		return
+	}
+	end := 0
+	for end < len(rest) && (rest[end] == '*' || isIdentChar(rest[end])) {
+		end++
+	}
+	if end == 0 || !sourceSelectorBoundary(rest, end) {
+		return
+	}
+	if !qualifierPattern && !strings.Contains(rest[:end], "*") {
+		return
+	}
+	s.add(text[:cursor+end], offset, true)
+}
+
+func sourceSelectorBoundary(text string, at int) bool {
+	return at == len(text) || strings.ContainsRune(" \t\r\n|,;)", rune(text[at]))
+}
+
+func (s *sourcePatternScan) add(selector string, offset int, pattern bool) {
+	span := kqlByteSpan{Start: offset, End: offset + len(selector)}
+	if s.seen[span] {
+		return
+	}
+	authored := s.original[span.Start:span.End]
+	s.budget.reserveMetadataStrings(5, authored)
+	s.seen[span] = true
+	s.spans = append(s.spans, span)
+	if pattern {
+		s.patternSpans[span] = true
+		if !s.patternSeen[authored] {
+			s.patternSeen[authored] = true
+			s.patterns = append(s.patterns, authored)
+		}
+	}
+}
+
+func (s *sourcePatternScan) exactQuery() string {
+	if len(s.spans) == 0 {
+		return s.text
+	}
+	sort.Slice(s.spans, func(i, j int) bool { s.budget.step(); return s.spans[i].Start < s.spans[j].Start })
+	s.budget.reserveWork(len(s.text))
+	var out strings.Builder
+	cursor := 0
+	for _, span := range s.spans {
+		s.budget.step()
+		if !s.patternSpans[span] || span.Start < cursor {
+			continue
+		}
+		out.WriteString(s.text[cursor:span.Start])
+		out.WriteString(" AllTables ")
+		cursor = span.End
+	}
+	out.WriteString(s.text[cursor:])
+	return out.String()
+}
+
+func hasSourceOperatorPrefix(text, keyword string) bool {
+	if !strings.HasPrefix(text, keyword) || len(text) == len(keyword) {
+		return false
+	}
+	next, _ := utf8.DecodeRuneInString(text[len(keyword):])
+	return unicode.IsSpace(next)
+}
+
+// Use the existing normalization source map to mask only selector-owned text.
+// Exact copied pieces preserve unrelated occurrences even when their spelling
+// equals a wildcard-stripped table. Synthetic overlapping pieces are withheld
+// conservatively; they cannot establish independent authored table identity.
+func (s *sourcePatternScan) normalizedQuery(text string, mapped *kqlMappedSource) string {
+	if len(s.spans) == 0 {
+		return text
+	}
+	if mapped == nil || mapped.Original != s.original || mapped.Text != text {
+		return ""
+	}
+	s.budget.reserveWork(len(text))
+	s.budget.reserveMetadata(1, len(text))
+	masked := make([]bool, len(text))
+	at := 0
+	for _, piece := range mapped.Pieces {
+		s.budget.step()
+		end := at + len(piece.Text)
+		for i := sort.Search(len(s.spans), func(i int) bool { s.budget.step(); return s.spans[i].End > piece.Origin.Start }); i < len(s.spans) && s.spans[i].Start < piece.Origin.End; i++ {
+			s.budget.step()
+			lo, hi := at, end
+			if piece.Exact && len(piece.Text) == piece.Origin.End-piece.Origin.Start {
+				lo = at + max(s.spans[i].Start, piece.Origin.Start) - piece.Origin.Start
+				hi = at + min(s.spans[i].End, piece.Origin.End) - piece.Origin.Start
+			}
+			s.budget.reserveWork(hi - lo)
+			for j := lo; j < hi; j++ {
+				masked[j] = true
+			}
+		}
+		at = end
+	}
+	if at != len(text) {
+		sourceAbort("source inventory mapping mismatch")
+	}
+	var out strings.Builder
+	for i := 0; i < len(text); {
+		if !masked[i] {
+			out.WriteByte(text[i])
+			i++
+			continue
+		}
+		out.WriteString(" AllTables ")
+		for i < len(text) && masked[i] {
+			i++
+		}
+	}
+	return out.String()
+}
+
+// Inspect the already-budgeted raw tokens rather than rescanning large literal
+// IOC lists. Only union can introduce wildcard tables/databases; table() needs
+// protection even without a wildcard. String predicates are not source roles.
+func sourceSelectorsPossible(tokens []antlr.Token, budget *parseBudget) bool {
+	union, star, database := false, false, false
+	for _, token := range tokens {
+		budget.step()
+		switch token.GetTokenType() {
+		case KQLLexerUNION:
+			union = true
+		case KQLLexerSTAR:
+			star = true
+		case KQLLexerIDENTIFIER:
+			switch token.GetText() {
+			case "table":
+				return true
+			case "database":
+				database = true
+			}
+		}
+	}
+	return union && (star || database)
+}
+
+type sourceInventoryContext struct {
+	mapped *kqlMappedSource
+	tokens []antlr.Token
+}
