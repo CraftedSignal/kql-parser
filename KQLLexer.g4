@@ -267,8 +267,8 @@ PACK_ARRAY      : 'pack_array' ;
 // BOOLEAN LITERALS
 // -----------------------------------------------------------------------------
 
-TRUE            : 'true' ;
-FALSE           : 'false' ;
+TRUE            : 'true' | 'True' | 'TRUE' ;
+FALSE           : 'false' | 'False' | 'FALSE' ;
 
 // -----------------------------------------------------------------------------
 // NULL LITERAL
