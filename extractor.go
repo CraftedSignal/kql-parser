@@ -873,6 +873,45 @@ func skipLetStatements(query string) int {
 			continue
 		}
 
+		// Block comments are accepted KQL lexer trivia and may appear before
+		// either a let declaration or the main query.
+		if i+1 < n && query[i] == '/' && query[i+1] == '*' {
+			end := strings.Index(query[i+2:], "*/")
+			if end < 0 {
+				break
+			}
+			commentStart := i
+			probe := i + end + 4
+			for probe < n {
+				for probe < n && (query[probe] == ' ' || query[probe] == '\t' || query[probe] == '\n' || query[probe] == '\r') {
+					probe++
+				}
+				if probe+1 < n && query[probe] == '/' && query[probe+1] == '/' {
+					for probe < n && query[probe] != '\n' && query[probe] != '\r' {
+						probe++
+					}
+					continue
+				}
+				if probe+1 < n && query[probe] == '/' && query[probe+1] == '*' {
+					end = strings.Index(query[probe+2:], "*/")
+					if end < 0 {
+						probe = n
+						break
+					}
+					probe += end + 4
+					continue
+				}
+				break
+			}
+			if probe < n && (letKeywordEnd(query, probe) != probe || isKQLRootUnionKeyword(query, probe)) {
+				i = probe
+			} else {
+				i = commentStart
+				break
+			}
+			continue
+		}
+
 		// Check for let statement
 		if letKeywordEnd(query, i) != i {
 			// Skip the let statement entirely
@@ -884,6 +923,13 @@ func skipLetStatements(query string) int {
 		break
 	}
 	return i
+}
+
+func isKQLRootUnionKeyword(query string, at int) bool {
+	if at+len("union") > len(query) || !strings.EqualFold(query[at:at+len("union")], "union") {
+		return false
+	}
+	return at+len("union") == len(query) || !isIdentChar(query[at+len("union")])
 }
 
 func mainQuerySpan(query string) kqlByteSpan {
@@ -8130,7 +8176,7 @@ func extractLetNames(query string, budgets ...*parseBudget) map[string]bool {
 
 func extractDataSourcesFromQuery(query string, letNames map[string]bool, budgets ...*parseBudget) []string {
 	budget := suppliedBudget(budgets)
-	query = stripLineComments(normalizeNewlines(query))
+	query = stripKQLComments(normalizeNewlines(query), budget)
 	var sources []string
 	for _, line := range strings.Split(query, "\n") {
 		_, rhs, ok := parseLetAssignment(strings.TrimSpace(line), budget)
@@ -8765,9 +8811,16 @@ func extractPortableConditions(originalQuery, normalizedQuery string, allowGener
 	return []Condition{portableKeywordCondition(keyword)}, portableKeywordExtractionNote
 }
 
-func stripKQLComments(query string) string {
+func stripKQLComments(query string, budgets ...*parseBudget) string {
+	var budget *parseBudget
+	if len(budgets) > 0 {
+		budget = suppliedBudget(budgets)
+	}
 	var masked []byte
 	for i := 0; i < len(query); {
+		if budget != nil {
+			budget.step()
+		}
 		if isStringLiteralStart(query, i) {
 			end := stringLiteralEnd(query, i)
 			if end < 0 {
@@ -8796,6 +8849,12 @@ func stripKQLComments(query string) string {
 				masked = []byte(query)
 			}
 			for j := i; j < end; j++ {
+				// The mapped-source inventory has already charged this comment
+				// byte by byte. Keep cancellation responsive during this repeated
+				// masking pass without charging the same input work again.
+				if budget != nil && (j-i)%256 == 0 {
+					budget.check()
+				}
 				if query[j] != '\r' && query[j] != '\n' {
 					masked[j] = ' '
 				}
@@ -9767,32 +9826,6 @@ func indexOutsideQuotesAndParens(s, token string) int {
 		}
 	}
 	return -1
-}
-
-// stripLineComments removes // comments outside string literals and keeps
-// their line breaks, so commented-out text never names a data source.
-func stripLineComments(query string) string {
-	var b strings.Builder
-	last := 0
-	for i := 0; i < len(query); i++ {
-		if isStringLiteralStart(query, i) {
-			end := stringLiteralEnd(query, i)
-			if end < 0 {
-				break
-			}
-			i = end - 1
-			continue
-		}
-		if strings.HasPrefix(query[i:], "//") {
-			b.WriteString(query[last:i])
-			for i < len(query) && query[i] != '\r' && query[i] != '\n' {
-				i++
-			}
-			last = i
-		}
-	}
-	b.WriteString(query[last:])
-	return b.String()
 }
 
 func trimLineComment(line string) string {
