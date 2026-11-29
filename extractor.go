@@ -8423,17 +8423,71 @@ func skipOperatorParameters(text string) string {
 
 func extractJoinSources(statement string, letNames map[string]bool, budgets ...*parseBudget) []string {
 	budget := suppliedBudget(budgets)
-	rest := skipOperatorParameters(strings.TrimSpace(statement[len("join "):]))
-	if strings.HasPrefix(rest, "(") {
-		close := findMatchingParen(rest, 0)
-		if close > 0 {
-			return extractDataSourcesFromQuery(rest[1:close], letNames, budget)
+	rest := statement[len("join "):]
+	rest = rest[skipKQLTrivia(rest, 0, nil, budget):]
+	rest = skipOperatorParameters(strings.TrimSpace(rest))
+	open := skipKQLTrivia(rest, 0, nil, budget)
+	if open < len(rest) && rest[open] == '(' {
+		close := findKQLMatchingParen(rest, open, budget)
+		if close > open {
+			inner := trimKQLTriviaEdges(rest[open+1:close], budget)
+			return extractDataSourcesFromQuery(inner, letNames, budget)
 		}
 	}
-	if source := leadingDataSource(rest, letNames, budget); source != "" {
+	if source := leadingDataSource(rest[open:], letNames, budget); source != "" {
 		return []string{source}
 	}
 	return nil
+}
+
+func findKQLMatchingParen(text string, open int, budget *parseBudget) int {
+	if open < 0 || open >= len(text) || text[open] != '(' {
+		return -1
+	}
+	depth := 0
+	for at := open; at < len(text); {
+		budget.step()
+		if next, ok := skipKQLLexicalRegion(text, at, len(text), budget); ok {
+			at = next
+			continue
+		}
+		switch text[at] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				return at
+			}
+		}
+		at++
+	}
+	return -1
+}
+
+func trimKQLTriviaEdges(text string, budget *parseBudget) string {
+	start := skipKQLTrivia(text, 0, nil, budget)
+	last := start
+	for at := start; at < len(text); {
+		budget.step()
+		if strings.ContainsRune(" \t\r\n", rune(text[at])) {
+			at++
+			continue
+		}
+		if isKQLCommentStart(text, at, len(text)) {
+			next, _ := skipKQLLexicalRegion(text, at, len(text), budget)
+			at = next
+			continue
+		}
+		if next, ok := skipKQLLexicalRegion(text, at, len(text), budget); ok {
+			at = next
+			last = at
+			continue
+		}
+		at++
+		last = at
+	}
+	return text[start:last]
 }
 
 func sourcePositionDataSource(statement string, letNames map[string]bool, budget *parseBudget) string {

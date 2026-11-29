@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/antlr4-go/antlr/v4"
@@ -636,6 +637,39 @@ func isKQLFullyParenthesized(text string, span kqlByteSpan, budget *parseBudget)
 	return false
 }
 
+func kqlJoinHasOnBefore(query string, lo, hi int, budget *parseBudget) bool {
+	for at := lo; at < hi; {
+		budget.step()
+		if next, ok := skipKQLLexicalRegion(query, at, hi, budget); ok {
+			at = next
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(query[at:hi])
+		if isKQLIdentifierRune(r) {
+			start := at
+			at += size
+			for at < hi {
+				budget.step()
+				r, size = utf8.DecodeRuneInString(query[at:hi])
+				if !isKQLIdentifierRune(r) {
+					break
+				}
+				at += size
+			}
+			if strings.EqualFold(query[start:at], "on") {
+				return true
+			}
+			continue
+		}
+		at += size
+	}
+	return false
+}
+
+func isKQLIdentifierRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) || r == '_'
+}
+
 func appendKQLStageInventory(src *kqlMappedSource, query string, lo, hi, ordinal, ownerID int, budget *parseBudget) {
 	stageSpan := trimKQLSpan(query, lo, hi)
 	if stageSpan.Start == stageSpan.End {
@@ -834,7 +868,7 @@ func appendNestedKQLInventory(src *kqlMappedSource, query string, span kqlByteSp
 					}
 				}
 			}
-			parentJoin := parentStage > 0 && kqlSourceParentIsJoin(src, parentStage, budget) && !strings.Contains(strings.ToLower(query[span.Start:at]), " on ")
+			parentJoin := parentStage > 0 && kqlSourceParentIsJoin(src, parentStage, budget) && !kqlJoinHasOnBefore(query, span.Start, at, budget)
 			parentUnion := parentStage > 0 && strings.EqualFold(src.Occurrences[parentStage].Command, "union")
 			nestedUnionOperator := parentUnion && isKQLLeadingOperatorAfterTrivia(query, body.Start, body.End, budget)
 			if pipe < 0 && parentJoin && isKQLFullyParenthesized(query, body, budget) {

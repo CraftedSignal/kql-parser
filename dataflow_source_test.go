@@ -20,6 +20,11 @@ func TestKQLRedundantParenthesesInJoinInputsKeepAuthoredSources(t *testing.T) {
 		{`T | join (((B | where x == 1))) on Id`, []string{"T", "B"}, true},
 		{`T | join ((union A,B)) on Id`, []string{"T", "A", "B"}, false},
 		{`T | join ((B | where x == 1)) on Id | join ((C | where y == 2)) on Id`, []string{"T", "B", "C"}, true},
+		{`T | join /* on fake */ ((B | where x == 1)) on Id`, []string{"T", "B"}, true},
+		{`T | join ( /*pre*/ ((B | where x == 1)) /*post*/ ) on Id`, []string{"T", "B"}, true},
+		{`T | join /* comment */ ((B | where x == 1)) on Id`, []string{"T", "B"}, true},
+		{`T | join ( /*pre*/ ((B)) /*post*/ ) on Id`, []string{"T", "B"}, true},
+		{`T | join /* option */ kind=inner /* operand */ ((B)) on Id`, []string{"T", "B"}, true},
 	}
 	for depth := 1; depth <= 5; depth++ {
 		for _, input := range []struct {
@@ -53,7 +58,11 @@ func TestKQLRedundantParenthesesInJoinInputsKeepAuthoredSources(t *testing.T) {
 				}
 				for _, source := range test.wantSources {
 					if !containsKQLTestString(result.DataSources, source) {
-						t.Fatalf("%s missing data source %q: %v", name, source, result.DataSources)
+						var childSources []string
+						if len(result.Joins) > 0 && result.Joins[0].Subsearch != nil {
+							childSources = result.Joins[0].Subsearch.DataSources
+						}
+						t.Fatalf("%s missing data source %q: %v child=%v", name, source, result.DataSources, childSources)
 					}
 				}
 				if len(result.Joins) == 0 {
@@ -156,6 +165,35 @@ func TestKQLRedundantJoinParenthesesPreserveOwnersAndBounds(t *testing.T) {
 	limits.maxWork = 100
 	if result := extractConditionsContext(context.Background(), query, limits); len(result.Errors) == 0 || len(result.DataSources) != 0 {
 		t.Fatalf("bounded extraction returned partial source: %+v", result)
+	}
+}
+
+func TestKQLCommentedJoinOperandsKeepAuthoredStageSpans(t *testing.T) {
+	for _, query := range []string{
+		`T | join /* on fake */ ((B | where x == 1)) on Id`,
+		`T | join ( /*pre*/ ((B | where x == 1)) /*post*/ ) on Id`,
+	} {
+		budget, cancel := newParseBudget(context.Background(), defaultParseLimits())
+		source := newKQLMappedSource(query, budget)
+		cancel()
+		var joins, wheres []string
+		for _, occurrence := range source.Occurrences {
+			if occurrence.Kind != "stage" {
+				continue
+			}
+			checkedKQLSpan(occurrence.Span, query)
+			switch occurrence.Command {
+			case "join":
+				joins = append(joins, query[occurrence.Span.Start:occurrence.Span.End])
+			case "where":
+				wheres = append(wheres, query[occurrence.Span.Start:occurrence.Span.End])
+			}
+		}
+		wantJoin := strings.SplitN(query, "|", 2)[1]
+		wantJoin = strings.TrimSpace(wantJoin)
+		if !reflect.DeepEqual(joins, []string{wantJoin}) || !reflect.DeepEqual(wheres, []string{"where x == 1"}) {
+			t.Fatalf("%q join spans=%q where spans=%q", query, joins, wheres)
+		}
 	}
 }
 
