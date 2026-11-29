@@ -276,3 +276,26 @@ func TestActualParserNegativeOperatorRoles(t *testing.T) {
 		}
 	}
 }
+
+func TestAmbiguousDottedFieldsAreExcluded(t *testing.T) {
+	// The parser's flat Field currently does not distinguish dynamic-property
+	// access from a quoted column whose name contains a dot. Do not certify a
+	// round trip that silently changes one role into the other.
+	for _, query := range []string{`T | where Bag.foo == "x"`, `T | where Bag["foo"] == "x"`, `T | where ["Bag.foo"] == "x"`} {
+		result := processInputEntry(1, inputQueryEntry{Query: query})
+		if result.Failure == nil || result.Failure.Stage != "sigma_build" || !strings.Contains(result.Failure.Reason, "ambiguous dotted field") {
+			t.Fatalf("ambiguous LHS was certified: %s %+v", query, result)
+		}
+	}
+	parsed := sigma.ExtractConditions("title: t\ndetection:\n  sel: {'Bag.foo|cased': x}\n  condition: sel\n")
+	if len(parsed.Errors) > 0 {
+		t.Fatal(parsed.Errors)
+	}
+	if _, err := sigmaResultToKQL(parsed); err == nil || !strings.Contains(err.Error(), "ambiguous dotted field") {
+		t.Fatalf("reverse dotted role was fabricated: %v", err)
+	}
+	control := processInputEntry(2, inputQueryEntry{Query: `T | where Bag_foo == "x"`})
+	if control.Failure != nil {
+		t.Fatalf("ordinary field control excluded: %+v", control.Failure)
+	}
+}

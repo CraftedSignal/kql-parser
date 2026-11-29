@@ -122,6 +122,9 @@ func checkedKQLOperator(c kql.Condition) (op string, cased bool, err error) {
 var decimalOperand = regexp.MustCompile(`^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$`)
 
 func checkedKQLSelection(c kql.Condition) (any, error) {
+	if strings.Contains(c.Field, ".") {
+		return nil, fmt.Errorf("unsupported ambiguous dotted field %q: property/column provenance unavailable", c.Field)
+	}
 	op, cased, err := checkedKQLOperator(c)
 	if err != nil {
 		return nil, err
@@ -260,6 +263,9 @@ func sigmaResultToKQL(r *sigma.ParseResult) (string, error) {
 }
 
 func checkedSigmaCondition(c sigma.Condition) (string, error) {
+	if strings.Contains(c.Field, ".") {
+		return "", fmt.Errorf("unsupported ambiguous dotted field %q: property/column provenance unavailable", c.Field)
+	}
 	if c.Field == "" || c.BinaryValue != nil || c.NullTest || c.ValueReference != "" || c.RequiresExpansion || c.DatePart != "" {
 		return "", fmt.Errorf("unsupported Sigma typed, keyword, reference, or pipeline operand")
 	}

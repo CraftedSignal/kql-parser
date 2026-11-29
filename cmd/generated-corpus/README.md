@@ -20,6 +20,11 @@ inline syntax, nested/set-operation classes, and lookaround are rejected rather
 than forwarded with an equivalence claim. Sigma regex case, multiline, and dotall
 flags are emitted explicitly for accepted patterns.
 
+Dotted field names are conservatively excluded in both directions: current
+flat field metadata cannot distinguish `Bag.foo` property access from the literal
+column `["Bag.foo"]`. Quoting every dotted field would change its role. These
+queries remain excluded until authored left-operand provenance is available.
+
 Unsupported predicates produce failure records with a reason. These include term
 operators (`has` is not substring `contains`), field references, typed constructor
 operands, null/presence predicates, placeholders, binary operands, time extraction,
