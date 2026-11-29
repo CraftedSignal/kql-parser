@@ -101,7 +101,7 @@ tableName
 // A table in another scope: workspace("w").T, app("a").T, database("d").T,
 // cluster("c").database("d").T
 qualifiedTableName
-    : tableScope (DOT tableScope)* DOT (identifier | QUOTED_IDENTIFIER)
+    : tableScope (DOT tableScope)* DOT (identifier | QUOTED_IDENTIFIER | WITH_SOURCE)
     ;
 
 tableScope
