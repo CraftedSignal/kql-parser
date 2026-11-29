@@ -8816,6 +8816,15 @@ func stripKQLComments(query string, budgets ...*parseBudget) string {
 	if len(budgets) > 0 {
 		budget = suppliedBudget(budgets)
 	}
+	// Comment-masked input can pass through this helper more than once. Avoid
+	// charging and scanning a second full copy when there are no comment
+	// delimiters left to process.
+	if !strings.Contains(query, "//") && !strings.Contains(query, "/*") {
+		if budget != nil {
+			budget.check()
+		}
+		return query
+	}
 	var masked []byte
 	for i := 0; i < len(query); {
 		if budget != nil {
