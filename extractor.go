@@ -8476,7 +8476,7 @@ func extractJoinSources(statement string, letNames map[string]bool, budgets ...*
 
 func kqlJoinMissingOperandBeforeOn(text string, budget *parseBudget) bool {
 	start := skipKQLSourceTrivia(text, 0, len(text), budget)
-	if start+2 > len(text) || !strings.EqualFold(text[start:start+2], "on") {
+	if start+2 > len(text) || text[start:start+2] != "on" {
 		return false
 	}
 	after := start + 2
@@ -8491,7 +8491,7 @@ func kqlJoinMissingOperandBeforeOn(text string, budget *parseBudget) bool {
 	// clause token, a leading unquoted `on` is the join predicate introducer,
 	// not an authored table operand.
 	next := skipKQLSourceTrivia(text, after, len(text), budget)
-	if next+2 <= len(text) && strings.EqualFold(text[next:next+2], "on") {
+	if next+2 <= len(text) && text[next:next+2] == "on" {
 		end := next + 2
 		if end == len(text) {
 			return false

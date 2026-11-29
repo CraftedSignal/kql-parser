@@ -642,6 +642,9 @@ func TestJoinMissingOperandDoesNotInventoryOnAsSource(t *testing.T) {
 		`T | join ['on'] on Id`:   {"T", "on"},
 		`T | join on on Id`:       {"T", "on"},
 		`T | join on_table on Id`: {"T", "on_table"},
+		`T | join ON on Id`:       {"T", "ON"},
+		`T | join On on Id`:       {"T", "On"},
+		`T | join oN on Id`:       {"T", "oN"},
 	} {
 		t.Run("valid_"+query, func(t *testing.T) {
 			result := ExtractConditions(query)
@@ -650,6 +653,34 @@ func TestJoinMissingOperandDoesNotInventoryOnAsSource(t *testing.T) {
 			}
 			if !reflect.DeepEqual(result.DataSources, sources) {
 				t.Errorf("sources=%q; want %q", result.DataSources, sources)
+			}
+		})
+	}
+
+	for _, source := range []string{"ON", "On", "oN"} {
+		query := "T | join " + source + " Id"
+		t.Run("case_sensitive_"+source, func(t *testing.T) {
+			for name, result := range map[string]*ParseResult{
+				"extract": ExtractConditions(query),
+				"context": ExtractConditionsContext(context.Background(), query),
+			} {
+				if !reflect.DeepEqual(result.DataSources, []string{"T", source}) {
+					t.Errorf("%s sources=%q; want authored source %q preserved", name, result.DataSources, source)
+				}
+				if len(result.Errors) == 0 {
+					t.Errorf("%s expected malformed-join diagnostic, got no errors", name)
+				}
+				raw, err := json.Marshal(result)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var restored ParseResult
+				if err := json.Unmarshal(raw, &restored); err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(restored.DataSources, []string{"T", source}) {
+					t.Errorf("%s JSON sources=%q; want T and authored source %q", name, restored.DataSources, source)
+				}
 			}
 		})
 	}
