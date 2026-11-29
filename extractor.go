@@ -9101,13 +9101,93 @@ func portableLetPredicates(bindings []LetStatement, fullQuery string, referenced
 			continue
 		}
 		budget.reserveWork(len(binding.Expression))
-		for _, condition := range extractPortablePredicatesWithLists(binding.Expression, lists) {
+		expression := stripFullyWrappedTabularExpression(binding.Expression, budget)
+		expression = stripKQLComments(expression, budget)
+		for _, condition := range extractPortablePredicatesWithLists(expression, lists) {
 			if !containsCondition(conditions, condition) {
 				conditions = append(conditions, condition)
 			}
 		}
 	}
 	return conditions
+}
+
+// Remove only parentheses proven by lexer tokens to wrap the complete let RHS.
+// This keeps the predicate scanner from including the wrapper's trailing ')'
+// in its final comparison while preserving comments, literals, and the exact
+// authored bytes inside the wrapper.
+func stripFullyWrappedTabularExpression(expression string, budget *parseBudget) string {
+	trimmed := strings.TrimSpace(expression)
+	if len(trimmed) < 2 || trimmed[0] != '(' || trimmed[len(trimmed)-1] != ')' {
+		return expression
+	}
+	lexerErrors := &errorListener{budget: budget}
+	stream := preflight(expression, budget, true, lexerErrors)
+	if len(lexerErrors.errors) > 0 {
+		return expression
+	}
+	tokens := stream.GetAllTokens()
+	first, last := -1, -1
+	for i, token := range tokens {
+		budget.step()
+		if token.GetChannel() != antlr.TokenDefaultChannel || token.GetTokenType() == antlr.TokenEOF {
+			continue
+		}
+		if first < 0 {
+			first = i
+		}
+		last = i
+	}
+	if first < 0 || tokens[first].GetTokenType() != KQLLexerLPAREN || tokens[last].GetTokenType() != KQLLexerRPAREN {
+		return expression
+	}
+	startToken, endToken := first, last
+	lastOpen, lastClose := -1, -1
+	for startToken < endToken {
+		depth := 0
+		matchingLast := false
+		for i := startToken; i <= endToken; i++ {
+			budget.step()
+			token := tokens[i]
+			if token.GetChannel() != antlr.TokenDefaultChannel {
+				continue
+			}
+			switch token.GetTokenType() {
+			case KQLLexerLPAREN:
+				depth++
+			case KQLLexerRPAREN:
+				depth--
+				if depth == 0 {
+					matchingLast = i == endToken
+					i = endToken + 1
+				}
+			}
+		}
+		if !matchingLast {
+			break
+		}
+		lastOpen, lastClose = startToken, endToken
+		startToken++
+		for startToken < endToken && tokens[startToken].GetChannel() != antlr.TokenDefaultChannel {
+			startToken++
+		}
+		endToken--
+		for endToken > startToken && tokens[endToken].GetChannel() != antlr.TokenDefaultChannel {
+			endToken--
+		}
+	}
+	if lastOpen < 0 {
+		return expression
+	}
+	// ANTLR token offsets count Unicode code points, so translate them before
+	// slicing the UTF-8 source and keep all interior trivia byte-for-byte.
+	byteOffsets := newKQLRuneByteIndex(expression, budget)
+	start := tokens[lastOpen].GetStop() + 1
+	end := tokens[lastClose].GetStart()
+	if start < 0 || end < start || end >= len(byteOffsets) {
+		sourceAbort("wrapped let expression source span unavailable")
+	}
+	return expression[byteOffsets[start]:byteOffsets[end]]
 }
 
 func portableLetPredicatesHaveUnscopedEntries(letPredicates, rootPredicates []Condition) bool {
@@ -9166,12 +9246,20 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, bud
 					}
 				}
 			}
-			if join := operator.JoinOperator(); join != nil {
-				if join.TableName() != nil {
-					match(join.TableName().GetText())
+			for _, child := range []antlr.ParserRuleContext{operator.JoinOperator(), operator.LookupOperator()} {
+				if child == nil {
+					continue
 				}
-				if join.TabularExpression() != nil {
-					visitTabular(join.TabularExpression())
+				if source, ok := child.(interface {
+					TableName() ITableNameContext
+					TabularExpression() ITabularExpressionContext
+				}); ok {
+					if source.TableName() != nil {
+						match(source.TableName().GetText())
+					}
+					if source.TabularExpression() != nil {
+						visitTabular(source.TabularExpression())
+					}
 				}
 			}
 		}

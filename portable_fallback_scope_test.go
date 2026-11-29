@@ -278,6 +278,100 @@ func TestPortableFallbackDoesNotTreatScalarReferencesAsLetSources(t *testing.T) 
 	}
 }
 
+func TestPortableFallbackTracksLookupLetSources(t *testing.T) {
+	for _, query := range []string{
+		`let A=(T|where X==1|project K); B|extend Z=1|where Z==2|lookup A on K`,
+		`let A=(T|where X==1|project K); B|lookup (A|where Y==2) on K`,
+	} {
+		result := ExtractConditions(query)
+		if !containsConditionField(result.Conditions, "X") || !containsString(result.Errors, portableLetPredicateScopeNote) {
+			t.Fatalf("lookup RHS let predicate was silently omitted: query=%q conditions=%+v errors=%v", query, result.Conditions, result.Errors)
+		}
+		for _, condition := range result.Conditions {
+			if condition.Field == "X" && (condition.Pipeline != -1 || condition.StageID != "" || condition.InputScopeID != "") {
+				t.Fatalf("lookup let predicate got invented root ownership: %+v", condition)
+			}
+		}
+		encoded, err := json.Marshal(result)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var decoded ParseResult
+		if err := json.Unmarshal(encoded, &decoded); err != nil {
+			t.Fatal(err)
+		}
+		if !containsString(decoded.Errors, portableLetPredicateScopeNote) || !containsConditionField(decoded.Conditions, "X") {
+			t.Fatalf("lookup ownership uncertainty or candidate dropped by JSON: %+v", decoded)
+		}
+		semantic := AnalyzeQuery(query)
+		if !containsString(semantic.Errors, portableLetPredicateScopeNote) {
+			t.Fatalf("lookup ownership uncertainty dropped by AnalyzeQuery: %+v", semantic)
+		}
+	}
+}
+
+func TestPortableFallbackScansFullyWrappedLetPredicates(t *testing.T) {
+	tests := []struct {
+		name  string
+		query string
+	}{
+		{"single wrapper", `let A=(T | where X == 1); A`},
+		{"nested wrappers", `let A=(((T | where X == 1))); A`},
+		{"wrapped quoted source", `let ['my A']=((T | where X == "(literal)")); ['my A']`},
+		{"wrapped union", `let A=((union T, U | where X == 1)); A`},
+		{"wrapped source with comment and string decoy", "let A=((T | where X == \"(literal) where Y == 99\" /* | where Z == 3 */)); A"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			result := ExtractConditions(tc.query)
+			if !containsConditionField(result.Conditions, "X") || !containsString(result.Errors, portableLetPredicateScopeNote) {
+				t.Fatalf("fully wrapped let predicate was omitted: conditions=%+v errors=%v", result.Conditions, result.Errors)
+			}
+			for _, condition := range result.Conditions {
+				if condition.Field == "Y" || condition.Field == "Z" {
+					t.Fatalf("wrapper/comment/string text fabricated a predicate: %+v", result.Conditions)
+				}
+			}
+		})
+	}
+}
+
+func TestStripFullyWrappedLetExpressionUsesSharedBudget(t *testing.T) {
+	limits := defaultParseLimits()
+	limits.maxWork = 8
+	budget, cancel := newParseBudget(context.Background(), limits)
+	defer cancel()
+	func() {
+		defer func() {
+			value := recover()
+			abort, ok := value.(budgetAbort)
+			if !ok || !strings.Contains(abort.err.Error(), "work budget") {
+				t.Fatalf("wrapper scanner did not honor shared budget: %v", value)
+			}
+		}()
+		stripFullyWrappedTabularExpression(`(((T | where X == 1)))`, budget)
+	}()
+	cancel()
+
+	canceled, stop := newParseBudget(context.Background(), defaultParseLimits())
+	stop()
+	defer func() {
+		if value := recover(); value == nil {
+			t.Fatal("wrapper scanner ignored cancellation")
+		}
+	}()
+	stripFullyWrappedTabularExpression(`((T | where X == 1))`, canceled)
+}
+
+func TestStripFullyWrappedLetExpressionLeavesMalformedInputUnchanged(t *testing.T) {
+	query := `((T | where X == 1)`
+	budget, cancel := newParseBudget(context.Background(), defaultParseLimits())
+	defer cancel()
+	if got := stripFullyWrappedTabularExpression(query, budget); got != query {
+		t.Fatalf("malformed wrapper was partially stripped: %q", got)
+	}
+}
+
 func containsConditionField(conditions []Condition, field string) bool {
 	for _, condition := range conditions {
 		if condition.Field == field {
