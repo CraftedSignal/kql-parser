@@ -85,19 +85,10 @@ func eventTypeProof(result *ParseResult) string {
 			}
 			return "", true
 		case BooleanSearch:
-			if len(n.Children) != 0 || n.Search == nil || n.Scalar != nil || n.ConditionIndex != 0 {
-				return "", false
-			}
-			s := n.Search
-			if !b.take(1+len(s.TableSources), s.Text, s.Kind, s.Scope, s.StageID, s.InputScopeID) || !eventLeafScope(s.StageID, s.InputScopeID, s.PipeStage, s.Pipeline, stages) {
-				return "", false
-			}
-			for _, source := range s.TableSources {
-				if !b.take(0, source) {
-					return "", false
-				}
-			}
-			return "", true
+			// Search transforms output schema. Old or fabricated preserving-stage
+			// annotations cannot establish an input-field proof through this leaf.
+			return "", false
+
 		case BooleanAnd, BooleanOr:
 			if n.ConditionIndex != 0 || len(n.Children) < 2 || len(n.Children) > eventProofMaxItems || n.Scalar != nil || n.Search != nil {
 				return "", false
@@ -139,7 +130,7 @@ func eventTypeProof(result *ParseResult) string {
 	return eventIDName(proof)
 }
 
-// Only a single unmodified input followed by WHERE/filter/search filters is proven.
+// Only a single unmodified input followed by WHERE/filter predicates is proven.
 // This intentionally excludes even harmless projections/aliases: a full lineage
 // interpreter would need stronger guarantees than this categorical helper.
 func eventFilterChain(r *ParseResult, b *eventProofBudget) (map[string]DataflowStage, bool) {
@@ -170,7 +161,7 @@ func eventFilterChain(r *ParseResult, b *eventProofBudget) (map[string]DataflowS
 	seenScopes := map[string]bool{previous: true}
 	lastPipe := -1
 	for _, s := range f.Stages {
-		if s.ID == "" || s.Pipeline != 0 || s.PipeStage <= lastPipe || s.Effect != "filter" || !isKQLWhereCommand(s.Command) && s.Command != "search" || len(s.BindingIDs) > 0 || len(s.Inputs) != 1 || s.Inputs[0].QueryPath != "" || s.Inputs[0].ScopeID != previous || !b.take(0, s.ID, s.Command, s.Source, s.Effect, s.OutputScopeID, s.Inputs[0].ScopeID) {
+		if s.ID == "" || s.Pipeline != 0 || s.PipeStage <= lastPipe || s.Effect != "filter" || !isKQLWhereCommand(s.Command) || len(s.BindingIDs) > 0 || len(s.Inputs) != 1 || s.Inputs[0].QueryPath != "" || s.Inputs[0].ScopeID != previous || !b.take(0, s.ID, s.Command, s.Source, s.Effect, s.OutputScopeID, s.Inputs[0].ScopeID) {
 			return nil, false
 		}
 		if _, exists := stages[s.ID]; exists {

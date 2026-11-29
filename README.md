@@ -47,6 +47,23 @@ output scope. Check `Dataflow.Complete` and `Warnings` before using the graph:
 an opaque transform keeps its original stage and an unknown output scope.
 The graph describes provenance; it does not execute KQL predicates.
 
+Search output is deliberately opaque: Microsoft documents that `search` adds
+`$table` and selects a schema using `project-smart`, which can pack fields and
+split differently typed columns. A search stage therefore has `Effect: "opaque"`,
+an opaque output scope, a bounded diagnostic, and `Dataflow.Complete: false`.
+This applies even to `search *`. Conditions after search have unknown input
+bindings, including `$table` and fields assigned before search; a later explicit
+assignment can establish a new binding. The search predicate still reads its
+original **pre-search** scope and retains its exact text, kind, selectors, stage,
+and pipeline. No source-table constant, collision rule, or generated output
+binding is invented. See [search remarks](https://learn.microsoft.com/en-us/kusto/query/search-operator#remarks)
+and [project-smart output](https://learn.microsoft.com/en-us/kusto/query/find-operator#output-schema).
+Valid search queries keep their predicates and do not gain parse errors.
+The strict input-event-type helper now returns an empty result for any chain
+containing search, including older JSON graphs that label search as preserving.
+This is a deliberate conservative compatibility change; ordinary where/filter
+proofs and the documented legacy singleton fallback remain available.
+
 An unaliased integer literal in `project` has a generated output name outside
 this graph's finite naming contract, so the whole projection remains opaque.
 Explicit aliases and quoted numeric column references remain distinct supported
@@ -67,7 +84,7 @@ search predicates establish no event type. Negated, field-valued, constructor,
 computed, or ambiguous values are not evaluated.
 
 Inference requires an internally consistent, complete single-input dataflow
-chain containing only WHERE (including its `filter` alias) or search filters. Stage/scope references must match
+chain containing only WHERE (including its `filter` alias) predicates. Stage/scope references must match
 that chain. Projections, aliases, assignments, joins, nested pipelines,
 aggregations, other operators (including `take`), lets, warnings and errors
 currently return an empty string, even where a future lineage proof could

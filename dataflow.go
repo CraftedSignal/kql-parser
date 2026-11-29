@@ -202,16 +202,12 @@ func (b *kqlDataflowBuilder) leadingSearch(ctx *SearchOperatorContext) {
 	input := b.inputScope(info.Pipeline)
 	id := fmt.Sprintf("t%d", len(b.flow.Stages))
 	b.budget.input(source)
-	b.budget.reserveMetadataStrings(2, id, occurrence.Command, source, "filter", input)
-	stage := DataflowStage{ID: id, Pipeline: info.Pipeline, PipeStage: info.PipeStage, Command: occurrence.Command, Source: source, Effect: "filter", Inputs: []ScopeReference{{ScopeID: input}}}
-	if occurrence.Rewrite != "" {
-		stage.Effect = "opaque"
-		b.diagnostic(&stage, "unsupported_stage_dataflow", "rewritten search output")
-	}
-	mode := "inherit"
-	if stage.Effect == "opaque" {
-		mode = "opaque"
-	}
+	b.budget.reserveMetadataStrings(2, id, occurrence.Command, source, "opaque", input)
+	// Search adds $table and applies schema-dependent project-smart output.
+	// Preserve the predicate's input scope without inventing output bindings.
+	stage := DataflowStage{ID: id, Pipeline: info.Pipeline, PipeStage: info.PipeStage, Command: occurrence.Command, Source: source, Effect: "opaque", Inputs: []ScopeReference{{ScopeID: input}}}
+	b.diagnostic(&stage, "unsupported_stage_dataflow", "unrepresented search output schema")
+	mode := "opaque"
 	output := b.scope(info.Pipeline, mode, input, "", nil, nil)
 	b.budget.reserveMetadataStrings(0, output)
 	stage.OutputScopeID = output
@@ -364,7 +360,8 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 	case ctx.WhereOperator() != nil:
 		stage.Effect = "filter"
 	case ctx.SearchOperator() != nil:
-		stage.Effect = "filter"
+		// Unlike WHERE, search generates $table and project-smart columns.
+		stage.Effect = "opaque"
 	case ctx.ExtendOperator() != nil:
 		stage.Effect = "assign"
 	case ctx.ProjectOperator() != nil:
