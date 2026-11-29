@@ -63,6 +63,13 @@ func TestAuthoredPipelineSourcePublic(t *testing.T) {
 		{`/* lead */ ((A | where x == "literal ) |") /* tail */)`, []string{"", "", "A"}},
 		{`(union (A | where x == 1), B)`, []string{"", "A", "B"}},
 		{`(A | join (B | where x == 1) on Id)`, []string{"", "A", "B"}},
+		{`union ((union A,B)), C`, []string{"", "", "", "A", "B", "C"}},
+		{`union ((union A,B)), ((union C,D))`, []string{"", "", "", "A", "B", "", "", "C", "D"}},
+		{`union ( /* outer */ (union A,B) /* inner */ ), C`, []string{"", "", "", "A", "B", "C"}},
+		{`union ((union A,B)), C | where X == "((union fake, broken))"`, []string{"", "", "", "A", "B", "C"}},
+		{`Logs | join ((B)) on Key`, []string{"Logs", "", "B"}},
+		{`Logs | join (union A,B) on Key`, []string{"Logs", "", "A", "B"}},
+		{`union ((union A,B)), C | join (D) on Key`, []string{"", "", "", "A", "B", "C", "D"}},
 	}...)
 	cases = append(cases, []struct {
 		query   string
@@ -111,7 +118,7 @@ func TestAuthoredPipelineSourceResources(t *testing.T) {
 	cancel()
 	limits := defaultParseLimits()
 	limits.maxWork = 1
-	for _, query := range []string{`database("D").['A B'] | where X==1`, `((A | where x == 1))`} {
+	for _, query := range []string{`database("D").['A B'] | where X==1`, `((A | where x == 1))`, `union ((union A,B)), ((union C,D))`} {
 		for _, result := range []*ParseResult{ExtractConditionsContext(ctx, query), extractConditionsContext(context.Background(), query, limits)} {
 			if len(result.Errors) == 0 || result.Dataflow != nil || len(result.Pipelines) > 0 {
 				t.Fatalf("resource failure returned source graph for %q: %+v", query, result)
@@ -123,6 +130,9 @@ func TestAuthoredPipelineSourceResources(t *testing.T) {
 	}
 	if got := ExtractConditions(`database("D").['A B' | where X==1`); len(got.Errors) == 0 {
 		t.Fatal("malformed source lost diagnostics")
+	}
+	if got := AnalyzeQuery(`union ((union A,B)), ((union C,D)`); len(got.Errors) == 0 {
+		t.Fatalf("malformed nested union lost diagnostics: %+v", got)
 	}
 	extractor := conditionExtractor{}
 	if extractor.authoredPipelineSource(nil) != "" {
