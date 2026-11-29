@@ -14,6 +14,7 @@ type SemanticQuery struct {
 	Conditions          []Condition         `json:"conditions,omitempty"`
 	Expression          *SemanticExpression `json:"expression,omitempty"`
 	DataSources         []string            `json:"data_sources,omitempty"`
+	DataSourcePatterns  []string            `json:"data_source_patterns,omitempty"`
 	LetStatements       []LetStatement      `json:"let_statements,omitempty"`
 	ComputedFields      map[string]string   `json:"computed_fields,omitempty"`
 	ComputedExpressions map[string]string   `json:"computed_expressions,omitempty"`
@@ -85,6 +86,7 @@ func semanticFromExtraction(result *ParseResult, budget *parseBudget) *SemanticQ
 		GroupByExpressions:  cloneDataflowStrings(result.GroupByExpressions, budget),
 		Conditions:          cloneSemanticConditions(result.Conditions, budget),
 		DataSources:         cloneSemanticStrings(result.DataSources, budget),
+		DataSourcePatterns:  cloneSemanticStrings(result.DataSourcePatterns, budget),
 		LetStatements:       append([]LetStatement(nil), result.LetStatements...),
 		ComputedFields:      cloneSemanticStringMap(result.ComputedFields, budget),
 		ComputedExpressions: cloneSemanticStringMap(result.ComputedExpressions, budget),
