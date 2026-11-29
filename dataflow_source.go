@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/antlr4-go/antlr/v4"
@@ -636,6 +637,39 @@ func isKQLFullyParenthesized(text string, span kqlByteSpan, budget *parseBudget)
 	return false
 }
 
+func kqlJoinHasOnBefore(query string, lo, hi int, budget *parseBudget) bool {
+	for at := lo; at < hi; {
+		budget.step()
+		if next, ok := skipKQLLexicalRegion(query, at, hi, budget); ok {
+			at = next
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(query[at:hi])
+		if isKQLIdentifierRune(r) {
+			start := at
+			at += size
+			for at < hi {
+				budget.step()
+				r, size = utf8.DecodeRuneInString(query[at:hi])
+				if !isKQLIdentifierRune(r) {
+					break
+				}
+				at += size
+			}
+			if strings.EqualFold(query[start:at], "on") {
+				return true
+			}
+			continue
+		}
+		at += size
+	}
+	return false
+}
+
+func isKQLIdentifierRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) || r == '_'
+}
+
 func appendKQLStageInventory(src *kqlMappedSource, query string, lo, hi, ordinal, ownerID int, budget *parseBudget) {
 	stageSpan := trimKQLSpan(query, lo, hi)
 	if stageSpan.Start == stageSpan.End {
@@ -834,9 +868,21 @@ func appendNestedKQLInventory(src *kqlMappedSource, query string, span kqlByteSp
 					}
 				}
 			}
-			parentJoin := parentStage > 0 && strings.EqualFold(src.Occurrences[parentStage].Command, "join") && !strings.Contains(strings.ToLower(query[span.Start:at]), " on ")
+			parentJoin := parentStage > 0 && kqlSourceParentIsJoin(src, parentStage, budget) && !kqlJoinHasOnBefore(query, span.Start, at, budget)
 			parentUnion := parentStage > 0 && strings.EqualFold(src.Occurrences[parentStage].Command, "union")
 			nestedUnionOperator := parentUnion && isKQLLeadingOperatorAfterTrivia(query, body.Start, body.End, budget)
+			if pipe < 0 && parentJoin && isKQLFullyParenthesized(query, body, budget) {
+				// Keep the span consumed by the join's tabular expression as a
+				// query owner, including its redundant wrapper. The recursive scan
+				// can then attach inner operators below that owner while the parser
+				// maps the join operand's opening token back to authored source.
+				queryID := len(src.Occurrences)
+				budget.reserveMetadataStrings(1, "query")
+				src.Occurrences = append(src.Occurrences, kqlSourceOccurrence{ID: queryID, OwnerID: queryID, ParentID: parentStage, Kind: "query", Span: body})
+				appendNestedKQLInventory(src, query, body, queryID, budget)
+				at = close - 1
+				continue
+			}
 			if pipe < 0 && parentStage != 0 && !parentJoin && !nestedUnionOperator {
 				scan(body.Start, body.End)
 				at = close - 1
@@ -878,6 +924,23 @@ func appendNestedKQLInventory(src *kqlMappedSource, query string, span kqlByteSp
 		}
 	}
 	scan(span.Start, span.End)
+}
+
+func kqlSourceParentIsJoin(src *kqlMappedSource, parentID int, budget *parseBudget) bool {
+	if src == nil {
+		return false
+	}
+	// Redundant parenthesized operands can add query owners at each nesting
+	// level. Walk the bounded owner chain so those wrappers retain join context.
+	for steps := 0; parentID > 0 && parentID < len(src.Occurrences) && steps < len(src.Occurrences); steps++ {
+		budget.step()
+		parent := src.Occurrences[parentID]
+		if parent.Kind == "stage" {
+			return strings.EqualFold(parent.Command, "join")
+		}
+		parentID = parent.ParentID
+	}
+	return false
 }
 
 func applyKQLSourceEdits(src *kqlMappedSource, edits []kqlSourceEdit, budget *parseBudget) *kqlMappedSource {

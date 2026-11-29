@@ -8228,13 +8228,13 @@ func splitStatements(query string) []string {
 
 func extractDataSourcesFromStatement(statement string, letNames map[string]bool, allowLeadingSource bool, budgets ...*parseBudget) []string {
 	budget := suppliedBudget(budgets)
-	statement = strings.TrimSpace(statement)
+	statement = trimKQLDataSourceStatementEdges(statement, budget)
 	for depth := 0; depth < 16; depth++ {
 		inner, wrapped := parenthesizedQueryExpression(statement, budget)
 		if !wrapped {
 			break
 		}
-		statement = inner
+		statement = trimKQLDataSourceStatementEdges(inner, budget)
 	}
 	statement = strings.TrimLeft(statement, " \t\r\n(),")
 	statement = stripOuterParens(statement)
@@ -8254,7 +8254,7 @@ func extractDataSourcesFromStatement(statement string, letNames map[string]bool,
 		return extractParenthesizedSources(statement, "find in", letNames, budget)
 	case hasSourceOperatorPrefix(lower, "union"):
 		return extractUnionSources(statement, letNames, budget)
-	case strings.HasPrefix(lower, "join "):
+	case hasKQLSourceOperatorPrefix(statement, "join", budget):
 		return extractJoinSources(statement, letNames, budget)
 	case strings.HasPrefix(lower, "lookup "):
 		// A lookup's right side has the form of a join's.
@@ -8271,6 +8271,34 @@ func extractDataSourcesFromStatement(statement string, letNames map[string]bool,
 		return []string{source}
 	}
 	return nil
+}
+
+func trimKQLDataSourceStatementEdges(statement string, budget *parseBudget) string {
+	start := skipKQLSourceTrivia(statement, 0, len(statement), budget)
+	end := len(statement)
+	for end > start && isKQLSpaceByte(statement[end-1]) {
+		budget.step()
+		end--
+	}
+	if end-start >= 2 && statement[end-2:end] == "*/" {
+		return trimKQLTriviaEdges(statement[start:end], budget)
+	}
+	return statement[start:end]
+}
+
+func hasKQLSourceOperatorPrefix(text, keyword string, budget *parseBudget) bool {
+	if len(text) <= len(keyword) || !strings.EqualFold(text[:len(keyword)], keyword) {
+		return false
+	}
+	budget.step()
+	next, _ := utf8.DecodeRuneInString(text[len(keyword):])
+	if isKQLIdentifierRune(next) {
+		return false
+	}
+	if next == '(' {
+		return true
+	}
+	return skipKQLSourceTrivia(text, len(keyword), len(text), budget) > len(keyword)
 }
 
 // qualifiedDataSource returns the table a statement starts with when it is
@@ -8423,17 +8451,107 @@ func skipOperatorParameters(text string) string {
 
 func extractJoinSources(statement string, letNames map[string]bool, budgets ...*parseBudget) []string {
 	budget := suppliedBudget(budgets)
-	rest := skipOperatorParameters(strings.TrimSpace(statement[len("join "):]))
-	if strings.HasPrefix(rest, "(") {
-		close := findMatchingParen(rest, 0)
-		if close > 0 {
-			return extractDataSourcesFromQuery(rest[1:close], letNames, budget)
+	if len(statement) < len("join") || !strings.EqualFold(statement[:len("join")], "join") {
+		return nil
+	}
+	rest := statement[len("join"):]
+	rest = rest[skipKQLSourceTrivia(rest, 0, len(rest), budget):]
+	rest = skipOperatorParameters(strings.TrimSpace(rest))
+	open := skipKQLSourceTrivia(rest, 0, len(rest), budget)
+	if open < len(rest) && rest[open] == '(' {
+		close := findKQLMatchingParen(rest, open, budget)
+		if close > open {
+			inner := trimKQLTriviaEdges(rest[open+1:close], budget)
+			return extractDataSourcesFromQuery(inner, letNames, budget)
 		}
 	}
-	if source := leadingDataSource(rest, letNames, budget); source != "" {
+	if source := leadingDataSource(rest[open:], letNames, budget); source != "" {
+		if kqlJoinMissingOperandBeforeOn(rest[open:], budget) {
+			return nil
+		}
 		return []string{source}
 	}
 	return nil
+}
+
+func kqlJoinMissingOperandBeforeOn(text string, budget *parseBudget) bool {
+	start := skipKQLSourceTrivia(text, 0, len(text), budget)
+	if start+2 > len(text) || text[start:start+2] != "on" {
+		return false
+	}
+	after := start + 2
+	if after < len(text) {
+		r, _ := utf8.DecodeRuneInString(text[after:])
+		if isKQLIdentifierRune(r) {
+			return false
+		}
+	}
+	// A real table named `on` can still be represented when it is quoted, or
+	// when followed by its own ON clause (`join on on Id`). Without that second
+	// clause token, a leading unquoted `on` is the join predicate introducer,
+	// not an authored table operand.
+	next := skipKQLSourceTrivia(text, after, len(text), budget)
+	if next+2 <= len(text) && text[next:next+2] == "on" {
+		end := next + 2
+		if end == len(text) {
+			return false
+		}
+		r, _ := utf8.DecodeRuneInString(text[end:])
+		if !isKQLIdentifierRune(r) {
+			return false
+		}
+	}
+	return next < len(text)
+}
+
+func findKQLMatchingParen(text string, open int, budget *parseBudget) int {
+	if open < 0 || open >= len(text) || text[open] != '(' {
+		return -1
+	}
+	depth := 0
+	for at := open; at < len(text); {
+		budget.step()
+		if next, ok := skipKQLLexicalRegion(text, at, len(text), budget); ok {
+			at = next
+			continue
+		}
+		switch text[at] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				return at
+			}
+		}
+		at++
+	}
+	return -1
+}
+
+func trimKQLTriviaEdges(text string, budget *parseBudget) string {
+	start := skipKQLSourceTrivia(text, 0, len(text), budget)
+	last := start
+	for at := start; at < len(text); {
+		budget.step()
+		if strings.ContainsRune(" \t\r\n", rune(text[at])) {
+			at++
+			continue
+		}
+		if isKQLCommentStart(text, at, len(text)) {
+			next, _ := skipKQLLexicalRegion(text, at, len(text), budget)
+			at = next
+			continue
+		}
+		if next, ok := skipKQLLexicalRegion(text, at, len(text), budget); ok {
+			at = next
+			last = at
+			continue
+		}
+		at++
+		last = at
+	}
+	return text[start:last]
 }
 
 func sourcePositionDataSource(statement string, letNames map[string]bool, budget *parseBudget) string {
