@@ -60,10 +60,9 @@ func kqlparserParserInit() {
 		"'pack'", "'pack_all'", "'bag_pack'", "'view'", "'others'", "'$'", "'withsource'",
 		"'isfuzzy'", "'bagexpansion'", "'with_itemindex'", "'with_match_id'",
 		"'output'", "'datascope'", "'decodeblocks'", "'nodes'", "'edges'", "'datatable'",
-		"'case'", "'iff'", "'iif'", "'toscalar'", "'pack_array'", "'true'",
-		"'false'", "'null'", "", "", "", "", "", "'bool'", "'datetime'", "'decimal'",
-		"'double'", "'dynamic'", "'guid'", "'int'", "'long'", "'real'", "'string'",
-		"'timespan'",
+		"'case'", "'iff'", "'iif'", "'toscalar'", "'pack_array'", "", "", "'null'",
+		"", "", "", "", "", "'bool'", "'datetime'", "'decimal'", "'double'",
+		"'dynamic'", "'guid'", "'int'", "'long'", "'real'", "'string'", "'timespan'",
 	}
 	staticData.SymbolicNames = []string{
 		"", "WHERE", "SEARCH", "FIND", "TAKE", "LIMIT", "SAMPLE", "SAMPLE_DISTINCT",
