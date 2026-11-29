@@ -490,7 +490,7 @@ func TestKQLPreambleCommentAndProvenanceEdges(t *testing.T) {
 
 	result := &ParseResult{
 		Conditions:     []Condition{{Field: "EventID", PipeStage: 0}, {Field: "JoinedField", PipeStage: 3}},
-		ComputedFields: map[string]string{"extendedfield": "EventID"},
+		ComputedFields: map[string]string{"ExtendedField": "EventID"},
 		Joins: []JoinInfo{{
 			PipeStage:     2,
 			JoinFields:    []string{"Account"},

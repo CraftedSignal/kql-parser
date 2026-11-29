@@ -6267,28 +6267,27 @@ func deriveExposedFields(subResult *ParseResult, joinFields []string) []string {
 	return result
 }
 
-// ClassifyFieldProvenance determines where a field originates relative to joins in the result
+// ClassifyFieldProvenance determines where a field originates relative to joins in the result.
+// Field names use Kusto's case-sensitive column identity.
 func ClassifyFieldProvenance(result *ParseResult, field string) FieldProvenance {
 	if result == nil || len(result.Joins) == 0 {
 		return ProvenanceAmbiguous
 	}
 
-	fieldLower := strings.ToLower(field)
-
 	// Check join keys first (simple fields that exist on both sides)
 	for _, j := range result.Joins {
 		for _, jf := range j.JoinFields {
-			if strings.ToLower(jf) == fieldLower {
+			if jf == field {
 				return ProvenanceJoinKey
 			}
 		}
 		for _, lf := range j.LeftFields {
-			if strings.ToLower(lf) == fieldLower {
+			if lf == field {
 				return ProvenanceJoinKey
 			}
 		}
 		for _, rf := range j.RightFields {
-			if strings.ToLower(rf) == fieldLower {
+			if rf == field {
 				return ProvenanceJoinKey
 			}
 		}
@@ -6305,19 +6304,19 @@ func ClassifyFieldProvenance(result *ParseResult, field string) FieldProvenance 
 	// Check if field appears in main query conditions (before any join)
 	// This takes priority over joined fields since the field was established in the main pipeline
 	for _, c := range result.Conditions {
-		if strings.ToLower(c.Field) == fieldLower && c.PipeStage < firstJoinStage {
+		if c.Field == field && c.PipeStage < firstJoinStage {
 			return ProvenanceMain
 		}
 	}
 
-	if _, ok := result.ComputedFields[fieldLower]; ok {
+	if _, ok := result.ComputedFields[field]; ok {
 		return ProvenanceMain
 	}
 
 	// Check if field is in exposed fields from any join's right side
 	for _, j := range result.Joins {
 		for _, ef := range j.ExposedFields {
-			if strings.ToLower(ef) == fieldLower {
+			if ef == field {
 				return ProvenanceJoined
 			}
 		}
