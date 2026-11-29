@@ -453,13 +453,29 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 				stage.Effect = "opaque"
 				break
 			}
-			for _, item := range away.IdentifierOrWildcardList().AllIdentifierOrWildcard() {
-				name := item.GetText()
-				if strings.ContainsAny(name, "*?") {
-					stage.Effect = "opaque"
-					break
+			// Keep rule and quoted-terminal selectors in authored order. A
+			// quoted name is exact identity, not an unquoted wildcard pattern.
+			for _, child := range away.IdentifierOrWildcardList().GetChildren() {
+				b.budget.step()
+				if item, ok := child.(IIdentifierOrWildcardContext); ok {
+					name := item.GetText()
+					if strings.ContainsAny(name, "*?") {
+						stage.Effect = "opaque"
+						break
+					}
+					removed = append(removed, b.authoredIdentifier(item))
+				} else if quoted, ok := child.(antlr.TerminalNode); ok && quoted.GetSymbol().GetTokenType() == KQLParserQUOTED_IDENTIFIER {
+					source, found := b.owners.authoredToken(quoted.GetSymbol(), b.budget)
+					if !found {
+						sourceAbort("quoted removal lacks authored source")
+					}
+					name, valid := decodedColumnName(source, b.budget)
+					if !valid || name == "" {
+						stage.Effect = "opaque"
+						break
+					}
+					removed = appendTemporary(removed, b.budget, name)
 				}
-				removed = append(removed, b.authoredIdentifier(item))
 			}
 		}
 	case "rename":

@@ -258,7 +258,7 @@ projectItem
     ;
 
 identifierOrWildcardList
-    : identifierOrWildcard (COMMA identifierOrWildcard)*
+    : (identifierOrWildcard | QUOTED_IDENTIFIER) (COMMA (identifierOrWildcard | QUOTED_IDENTIFIER))*
     ;
 
 identifierOrWildcard
