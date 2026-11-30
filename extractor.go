@@ -1172,6 +1172,21 @@ func convertBracketAccessProtected(query string, protection *typedProtection, bu
 	stringChar := byte(0)
 	isVerbatim := false
 
+	// Cache the preceding syntax position when skipping comments, so accessor
+	// trivia is handled in one pass without rescanning comment bodies.
+	commentEnd, commentPrevious := -1, -1
+	previousSyntax := func(at int) int {
+		previous := at - 1
+		for previous >= 0 && strings.ContainsRune(" \t\r\n", rune(query[previous])) {
+			budget.step()
+			previous--
+		}
+		if previous == commentEnd {
+			return commentPrevious
+		}
+		return previous
+	}
+
 	for i < len(query) {
 		c := query[i]
 
@@ -1179,6 +1194,8 @@ func convertBracketAccessProtected(query string, protection *typedProtection, bu
 		if !inString && strings.HasPrefix(query[i:], "/*") {
 			if close := strings.Index(query[i+2:], "*/"); close >= 0 {
 				end := i + close + 4
+				commentPrevious = previousSyntax(i)
+				commentEnd = end - 1
 				result.WriteString(query[i:end])
 				i = end
 				continue
@@ -1187,11 +1204,13 @@ func convertBracketAccessProtected(query string, protection *typedProtection, bu
 
 		// Skip line comments (// ...) - important to avoid false string detection in comments
 		if !inString && c == '/' && i+1 < len(query) && query[i+1] == '/' {
+			commentPrevious = previousSyntax(i)
 			// Write the comment as-is until end of line
 			for i < len(query) && query[i] != '\n' && query[i] != '\r' {
 				result.WriteByte(query[i])
 				i++
 			}
+			commentEnd = i - 1
 			continue
 		}
 
@@ -1391,11 +1410,7 @@ func convertBracketAccessProtected(query string, protection *typedProtection, bu
 				// Keep a typed opaque origin for every generated accessor. Never
 				// infer semantics from the public spelling of a placeholder.
 				replacement := "_dyn"
-				previous := i - 1
-				for previous >= 0 && strings.ContainsRune(" \t\r\n", rune(query[previous])) {
-					budget.step()
-					previous--
-				}
+				previous := previousSyntax(i)
 				accessor := previous >= 0 && (isIdentChar(query[previous]) || query[previous] == ']' || query[previous] == ')')
 				if accessor {
 					replacement = "." + replacement

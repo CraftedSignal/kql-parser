@@ -7,7 +7,7 @@ import (
 )
 
 func TestDynamicSubscriptsRemainAuthoredScalar(t *testing.T) {
-	for _, predicate := range []string{`Bag[Key] == "value"`, `Bag [Key] == "value"`, `Bag["literal"][Key /* ] */] == "value"`, `"value" == Bag[Key]`, `Bag[Keys[0]] == "value"`, `Bag[Key][Other] == "value"`, `tolower(Bag[Key]) == "value"`, `isnotempty(Bag[Key])`, `Bag[1 + Offset] == 2`, `parse_json(Value)[Key] == "value"`, `Bag[Key /* ] */] == "value"`} {
+	for _, predicate := range []string{`Bag[Key] == "value"`, `Bag [Key] == "value"`, `Bag /* gap */ [Key] == "value"`, "Bag // gap\n [Key] == \"value\"", `Bag /* first */ /* second */ [Key] == "value"`, `Bag["literal"][Key /* ] */] == "value"`, `"value" == Bag[Key]`, `Bag[Keys[0]] == "value"`, `Bag[Key][Other] == "value"`, `tolower(Bag[Key]) == "value"`, `isnotempty(Bag[Key])`, `Bag[1 + Offset] == 2`, `parse_json(Value)[Key] == "value"`, `Bag[Key /* ] */] == "value"`} {
 		t.Run(predicate, func(t *testing.T) {
 			r := ExtractConditions(`T | where ` + predicate)
 			if len(r.Errors) > 0 || len(r.Conditions) != 0 || r.Expression == nil || r.Expression.Scalar == nil || r.Expression.Scalar.Text != predicate {
@@ -56,7 +56,7 @@ func TestDynamicSubscriptDataflowPreservesBinding(t *testing.T) {
 }
 
 func TestDynamicSubscriptCommentsDoNotCreateOpaqueOrigins(t *testing.T) {
-	for _, query := range []string{`T | where Bag._dyn == "v" /* Other[Key] */`, "T | where Bag._dyn == \"v\" // Other[Key]\n", `T | where Bag["key"] == "Other[Key]"`} {
+	for _, query := range []string{`T | where Bag._dyn == "v" /* Other[Key] */`, `T | where Bag /* [Fake] */ ._dyn == "v"`, "T | where Bag._dyn == \"v\" // Other[Key]\n", `T | where Bag["key"] == "Other[Key]"`} {
 		r := ExtractConditions(query)
 		if len(r.Errors) > 0 || len(r.Conditions) != 1 {
 			t.Fatalf("comment/string control: %#v expression=%#v errors=%v", r.Conditions, r.Expression, r.Errors)
