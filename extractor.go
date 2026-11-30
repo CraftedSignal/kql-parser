@@ -9454,7 +9454,10 @@ func referencedLetHasParseWhere(bindings []LetStatement, referenced map[int]bool
 			continue
 		}
 		lexerErrors := &errorListener{budget: budget}
-		stream := preflight(binding.Expression, budget, true, lexerErrors)
+		// Reachable binding tokens were already charged while resolving their
+		// let dependencies. This second lexical pass is still charged as work,
+		// but must not charge the same token stream to the cumulative token cap.
+		stream := preflight(binding.Expression, budget, false, lexerErrors)
 		if hasParseWhereStage(stream.GetAllTokens(), 0, budget) {
 			return true
 		}
@@ -9469,7 +9472,10 @@ func referencedLetHasMvApplySubqueryFilters(bindings []LetStatement, referenced 
 			continue
 		}
 		lexerErrors := &errorListener{budget: budget}
-		stream := preflight(binding.Expression, budget, true, lexerErrors)
+		// Reachable binding tokens were already charged while resolving their
+		// let dependencies. This second lexical pass is still charged as work,
+		// but must not charge the same token stream to the cumulative token cap.
+		stream := preflight(binding.Expression, budget, false, lexerErrors)
 		if hasMvApplySubqueryFilters(stream.GetAllTokens(), 0, budget) {
 			return true
 		}
