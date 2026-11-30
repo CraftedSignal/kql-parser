@@ -110,7 +110,7 @@ func hasFindInputFilters(tokens []antlr.Token, sourceStart int, bindings []LetSt
 				unionLevels[depth] = false
 			}
 			if typ == KQLLexerLPAREN {
-				openSource = depth == 0 || prev == KQLLexerLPAREN || prev == KQLLexerCOMMA || prev == KQLLexerUNION || prev == KQLLexerJOIN || prev == KQLLexerMATERIALIZE
+				openSource = depth == 0 || prev == KQLLexerLPAREN || prev == KQLLexerCOMMA || prev == KQLLexerUNION || prev == KQLLexerMATERIALIZE || findJoinSourceOpen(tokens, j, budget)
 				depth++
 				unionLevels[depth] = false
 			}
@@ -168,7 +168,7 @@ func findSourceHasFilters(tokens []antlr.Token, bindings []LetStatement, limit i
 			unionLevels[depth] = false
 		}
 		if typ == KQLLexerLPAREN {
-			openSource = prev == -1 || prev == KQLLexerLPAREN || prev == KQLLexerCOMMA || prev == KQLLexerUNION || prev == KQLLexerJOIN || prev == KQLLexerMATERIALIZE
+			openSource = prev == -1 || prev == KQLLexerLPAREN || prev == KQLLexerCOMMA || prev == KQLLexerUNION || prev == KQLLexerMATERIALIZE || findJoinSourceOpen(tokens, i, budget)
 			depth++
 			unionLevels[depth] = false
 		}
@@ -233,4 +233,23 @@ func findInputSourceName(tokens []antlr.Token, index int, budget *parseBudget) s
 		}
 	}
 	return ""
+}
+
+// Join and lookup accept options before their parenthesized RHS. Stop at
+// expression delimiters and on-clauses so parentheses in computed expressions
+// cannot accidentally acquire source identity.
+func findJoinSourceOpen(tokens []antlr.Token, index int, budget *parseBudget) bool {
+	for i := index - 1; i >= 0; i-- {
+		budget.step()
+		if tokens[i].GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		switch tokens[i].GetTokenType() {
+		case KQLLexerJOIN, KQLLexerLOOKUP:
+			return previousDefaultTokenType(tokens, i, budget) == KQLLexerPIPE
+		case KQLLexerPIPE, KQLLexerLPAREN, KQLLexerRPAREN, KQLLexerON, KQLLexerSEMICOLON:
+			return false
+		}
+	}
+	return false
 }

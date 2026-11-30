@@ -14,6 +14,11 @@ func TestFindInputFiltersWithholdCompleteExpression(t *testing.T) {
 		`find in ((union (T | where A==1), U)) where B==2`,
 		`find in ((T | join (U | where A==1) on Key)) where B==2`,
 		`let X = T | where A==1; find in (X) where B==2`,
+		`let X = U | where A==1; find in ((T | lookup (X) on Key)) where B==2`,
+		`let X = U | where A==1; find in ((T | lookup kind=inner (X) on Key)) where B==2`,
+		`let X = U | where A==1; let Y = T | lookup (X) on Key; find in (Y) where B==2`,
+		`let X = U | where A==1; find in ((T | join kind=inner (X) on Key)) where B==2`,
+		`let X = U | where A==1; find in ((T | lookup (V | lookup (X) on Key) on Key)) where B==2`,
 		`let ['X Y'] = T | where A==1; find in (['X Y']) where B==2`,
 		`let X = T | where A==1; let Y = X; find in (Y) where B==2`,
 		`let X = T | where A==1; find in ((union X, U)) where B==2`,
@@ -53,6 +58,13 @@ func TestFindInputFiltersWithholdCompleteExpression(t *testing.T) {
 func TestFindInputSafeSourcesRemainComplete(t *testing.T) {
 	for _, query := range []string{
 		`find in (T, U) where B==2`,
+		`let X = U | project Key; find in ((T | lookup (X) on Key)) where B==2`,
+		`let X = U | project Key; find in ((T | lookup kind=inner (X) on Key)) where B==2`,
+		`let X = U | where A==1; let X = V | project Key; find in ((T | lookup (X) on Key)) where B==2`,
+		`let X = U | where A==1; find in ((T | lookup (V) on $left.Key == strlen(X))) where B==2`,
+		`let X = U | where A==1; find in ((T | project B, V=toscalar(U | lookup (X) on Key | count))) where B==2`,
+		`let X = U | where A==1; find in ((T | lookup (V) on Key)) where B==2`,
+		`let X = U | where A==1; find in ((T | project B, V=strlen(X))) where B==2`,
 		`find in ((T | project B)) where B==2`,
 		`find in ((T | extend Message="| where A==1" | project B)) where B==2`,
 		"find in ((T | project B /* | where A==1 */)) where B==2",
@@ -132,5 +144,23 @@ func TestFindNormalizerSelectsOuterWhere(t *testing.T) {
 		if got := normalizeFindOperator(query); got != `DummyTable | where B == 2` {
 			t.Fatalf("normalization chose nested or quoted where: %q", got)
 		}
+	}
+}
+
+func TestFindLookupGuardDoesNotRechargeTokens(t *testing.T) {
+	budget, cancel := newParseBudget(context.Background(), defaultParseLimits())
+	defer cancel()
+	bindings := []LetStatement{{Name: "X", Expression: `U | where A==1`}}
+	query := `find in ((T | lookup kind=inner (X) on Key)) where B==2`
+	stream := preflight(query, budget, true, &errorListener{budget: budget})
+	// Resolving the let has already inventoried its authored tokens.
+	preflight(bindings[0].Expression, budget, true, &errorListener{budget: budget})
+	tokensBefore, workBefore := budget.tokens, budget.work
+	budget.limits.maxTokens = tokensBefore
+	if !hasFindInputFilters(stream.GetAllTokens(), 0, bindings, len(bindings), budget) {
+		t.Fatal("lookup RHS alias filter was missed")
+	}
+	if budget.tokens != tokensBefore || budget.work <= workBefore {
+		t.Fatalf("guard must charge work, not duplicate tokens: before=%d/%d after=%d/%d", tokensBefore, workBefore, budget.tokens, budget.work)
 	}
 }
