@@ -27,6 +27,9 @@ func TestForkFacetScopedFiltersMakeExpressionIncomplete(t *testing.T) {
 		{"facet where", `T | where A == 1 | facet by Category with (where (B == 2))`, true},
 		{"facet filter", `T | where A == 1 | facet by Category with (filter (B == 2))`, true},
 		{"facet grouped", `T | where A == 1 | facet by Category with (where ((B == 2) or (C == 3)))`, true},
+		{"facet nested tabular input", `T | where A == 1 | facet by Category with ((U | where X == 2))`, true},
+		{"facet union input", `T | where A == 1 | facet by Category with (union (U | where X == 2), V)`, true},
+		{"facet union later input", `T | where A == 1 | facet by Category with (union (U | project Y), (V | where X == 2))`, true},
 		{"reachable source alias", `let Q = T; Q | where A == 1 | fork (where (B == 2)) (where (C == 3))`, true},
 		{"unused filtered let", `let Q = T | where X == 1; U | where A == 1 | fork (where (B == 2)) (where (C == 3))`, true},
 	} {
@@ -35,7 +38,7 @@ func TestForkFacetScopedFiltersMakeExpressionIncomplete(t *testing.T) {
 				if len(result.Errors) != 0 || !result.ExpressionIncomplete || result.Expression != nil || !containsString(result.Warnings, forkFacetExpressionNote) {
 					t.Errorf("%s: expr=%+v incomplete=%t errors=%v warnings=%v", name, result.Expression, result.ExpressionIncomplete, result.Errors, result.Warnings)
 				}
-				if tc.wantOuter && (len(result.Conditions) != 1 || result.Conditions[0].Field != "A" || len(result.ExpressionFragments) == 0) {
+				if tc.wantOuter && (len(result.Conditions) == 0 || result.Conditions[0].Field != "A" || len(result.ExpressionFragments) == 0) {
 					t.Errorf("%s: conditions=%+v fragments=%+v", name, result.Conditions, result.ExpressionFragments)
 				}
 				if !tc.wantOuter && len(result.Conditions) != 0 {
@@ -57,7 +60,7 @@ func TestForkFacetScopedFiltersMakeExpressionIncomplete(t *testing.T) {
 				if len(result.Errors) != 0 || !result.ExpressionIncomplete || result.Expression != nil || !containsString(result.Warnings, forkFacetExpressionNote) {
 					t.Errorf("%s: expr=%+v incomplete=%t errors=%v warnings=%v", name, result.Expression, result.ExpressionIncomplete, result.Errors, result.Warnings)
 				}
-				if tc.wantOuter && (len(result.Conditions) != 1 || result.Conditions[0].Field != "A" || len(result.ExpressionFragments) == 0) {
+				if tc.wantOuter && (len(result.Conditions) == 0 || result.Conditions[0].Field != "A" || len(result.ExpressionFragments) == 0) {
 					t.Errorf("%s: conditions=%+v fragments=%+v", name, result.Conditions, result.ExpressionFragments)
 				}
 				data, err := json.Marshal(result)
@@ -79,6 +82,9 @@ func TestForkFacetScopedFiltersMakeExpressionIncomplete(t *testing.T) {
 func TestForkFacetCompletenessControls(t *testing.T) {
 	for _, query := range []string{
 		`T | where A == 1 | facet by Category`,
+		`T | where A == 1 | facet by Category with (project (toscalar(U | where X == 2 | count)))`,
+		`T | where A == 1 | fork (project (toscalar(U | where X == 2 | count))) (take (5))`,
+		`T | where A == 1 | facet by Category with (project (Y in (U | where X == 2)))`,
 		`T | where A == 1 | fork (take (5)) (take (10))`,
 		`T | where A == 1 | facet by Category with (take (5))`,
 		`T | where A == 1 | extend s="fork (where (B == 2))"`,

@@ -9778,6 +9778,15 @@ func nextDefaultTokenIndex(tokens []antlr.Token, start int, budget *parseBudget)
 func forkFacetBranchHasFilter(tokens []antlr.Token, open int, budget *parseBudget) (int, bool) {
 	depth := 1
 	operatorStart := true
+	// Parenthesized inputs to these tabular operators can themselves filter
+	// rows. Parentheses in ordinary stage arguments instead contain scalar
+	// expressions, including toscalar() and in-subqueries; filters inside
+	// those computations are not predicates on the branch's output rows.
+	scalarArguments := false
+	scalarDepth := 0
+	// The preflight nesting limit is lower than this fixed stack; keeping the
+	// enclosing stage restores union/join ownership after each nested input.
+	var enclosingScalarArguments [128]bool
 	for i := open + 1; i < len(tokens); i++ {
 		budget.step()
 		token := tokens[i]
@@ -9785,21 +9794,42 @@ func forkFacetBranchHasFilter(tokens []antlr.Token, open int, budget *parseBudge
 			continue
 		}
 		typ := token.GetTokenType()
-		if operatorStart && (typ == KQLLexerWHERE || typ == KQLLexerPARSE_WHERE || typ == KQLLexerIDENTIFIER && token.GetText() == "filter") {
-			return i, true
+		if operatorStart && scalarDepth == 0 {
+			if typ == KQLLexerWHERE || typ == KQLLexerPARSE_WHERE || typ == KQLLexerIDENTIFIER && token.GetText() == "filter" {
+				return i, true
+			}
+			if typ != KQLLexerLPAREN {
+				switch typ {
+				case KQLLexerUNION, KQLLexerJOIN, KQLLexerLOOKUP, KQLLexerFORK, KQLLexerFACET, KQLLexerPARTITION, KQLLexerMV_APPLY:
+					scalarArguments = false
+				default:
+					scalarArguments = true
+				}
+			}
 		}
 		switch typ {
 		case KQLLexerLPAREN:
+			if depth >= len(enclosingScalarArguments) {
+				return i, true
+			}
+			enclosingScalarArguments[depth] = scalarArguments
 			depth++
+			if scalarArguments && scalarDepth == 0 {
+				scalarDepth = depth
+			}
 		case KQLLexerRPAREN:
+			if scalarDepth == depth {
+				scalarDepth = 0
+			}
 			depth--
 			if depth == 0 {
 				return i, false
 			}
+			scalarArguments = enclosingScalarArguments[depth]
 		case antlr.TokenEOF:
 			return len(tokens), false
 		}
-		operatorStart = typ == KQLLexerPIPE
+		operatorStart = typ == KQLLexerPIPE || typ == KQLLexerLPAREN && scalarDepth == 0 && !scalarArguments
 	}
 	return len(tokens), false
 }
