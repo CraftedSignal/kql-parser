@@ -194,10 +194,33 @@ func TestUnionWithoutBranchFiltersKeepsCompleteDownstreamExpression(t *testing.T
 }
 
 func TestUnionIgnoresFiltersOwnedByJoinSubqueries(t *testing.T) {
-	query := `T | join (U | where EventID == 2) on Id | union V`
-	parsed := ExtractConditions(query)
-	if len(parsed.Errors) != 0 || parsed.ExpressionIncomplete {
-		t.Fatalf("join-subquery filter was attributed to a union input: %+v", parsed)
+	for _, test := range []struct {
+		query          string
+		wantField      string
+		wantExpr       bool
+		wantIncomplete bool
+	}{
+		{query: `T | join (union (U | where A == 1), V) on Id`},
+		{query: `T | join (union (U | where A == 1), V) on Id | where B == 2`, wantField: "B", wantExpr: true},
+		{query: `T | lookup (union (U | where A == 1), V) on Id`},
+		{query: `T | lookup (union (U | where A == 1), V) on Id | where B == 2`, wantField: "B", wantExpr: true},
+	} {
+		t.Run(test.query, func(t *testing.T) {
+			parsed := ExtractConditions(test.query)
+			if len(parsed.Errors) != 0 || parsed.ExpressionIncomplete != test.wantIncomplete || (parsed.Expression != nil) != test.wantExpr {
+				t.Fatalf("ExtractConditions attributed nested union to root: %+v", parsed)
+			}
+			if got := conditionFields(parsed.Conditions); test.wantField == "" && len(got) != 0 || test.wantField != "" && !reflect.DeepEqual(got, []string{test.wantField}) {
+				t.Fatalf("ExtractConditions fields = %q; want %q", got, test.wantField)
+			}
+			semantic := AnalyzeQuery(test.query)
+			if len(semantic.Errors) != 0 || semantic.ExpressionIncomplete != test.wantIncomplete || (semantic.Expression != nil) != test.wantExpr {
+				t.Fatalf("AnalyzeQuery attributed nested union to root: %+v", semantic)
+			}
+			if got := conditionFields(semantic.Conditions); test.wantField == "" && len(got) != 0 || test.wantField != "" && !reflect.DeepEqual(got, []string{test.wantField}) {
+				t.Fatalf("AnalyzeQuery fields = %q; want %q", got, test.wantField)
+			}
+		})
 	}
 }
 

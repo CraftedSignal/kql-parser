@@ -120,6 +120,10 @@ func hasUnionBranchFilters(tree antlr.Tree, budget *parseBudget) bool {
 	var visit func(antlr.Tree) bool
 	visit = func(node antlr.Tree) bool {
 		budget.step()
+		switch node.(type) {
+		case IJoinOperatorContext, ILookupOperatorContext:
+			return false
+		}
 		if expression, ok := node.(ITabularExpressionContext); ok {
 			operators := expression.AllTabularOperator()
 			for index, operator := range operators {
