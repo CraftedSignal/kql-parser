@@ -10,12 +10,13 @@ import (
 // marker literals survive subsequent normalization; restore the public marker
 // and record its final rune offsets before ANTLR sees the input.
 type kqlNormalizationMetadata struct {
-	mapped          *kqlMappedSource
-	subqueryMarker  string
-	subqueryOffsets []int
-	searchCount     int
-	membership      *membershipProtection
-	typed           *typedProtection
+	mapped                        *kqlMappedSource
+	subqueryMarker                string
+	subqueryOffsets               []int
+	searchCount                   int
+	partitionExpressionIncomplete bool
+	membership                    *membershipProtection
+	typed                         *typedProtection
 }
 
 func newKQLNormalizationMetadata(query string, budgets ...*parseBudget) *kqlNormalizationMetadata {
