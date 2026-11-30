@@ -164,7 +164,7 @@ func partitionPredicateCandidateAt(query string, tokens []antlr.Token, partition
 func partitionBodyHasSupportedLocalShape(tokens []antlr.Token, budget *parseBudget) bool {
 	firstType := -1
 	hasFilter := false
-	for _, token := range tokens {
+	for tokenIndex, token := range tokens {
 		budget.step()
 		if token.GetChannel() != antlr.TokenDefaultChannel {
 			continue
@@ -179,8 +179,12 @@ func partitionBodyHasSupportedLocalShape(tokens []antlr.Token, budget *parseBudg
 		switch tokenType {
 		case KQLLexerWHERE, KQLLexerSEARCH:
 			hasFilter = true
-		case KQLLexerJOIN, KQLLexerLOOKUP, KQLLexerUNION, KQLLexerPARTITION, KQLLexerIN, KQLLexerIN_CS, KQLLexerMV_APPLY, KQLLexerLBRACE, KQLLexerRBRACE:
+		case KQLLexerJOIN, KQLLexerLOOKUP, KQLLexerUNION, KQLLexerPARTITION, KQLLexerMV_APPLY:
 			return false
+		case KQLLexerIN, KQLLexerNOT_IN, KQLLexerIN_CS, KQLLexerNOT_IN_CS:
+			if !partitionMembershipHasLiteralList(tokens, tokenIndex, budget) {
+				return false
+			}
 		}
 	}
 	if !hasFilter {
@@ -198,21 +202,65 @@ func partitionBodyHasSupportedLocalShape(tokens []antlr.Token, budget *parseBudg
 	}
 }
 
-func extractPartitionPredicateScopes(query string, candidates []kqlPartitionPredicateCandidate, dataflow *QueryDataflow, budget *parseBudget) []PartitionPredicateScope {
+func partitionMembershipHasLiteralList(tokens []antlr.Token, operatorIndex int, budget *parseBudget) bool {
+	open := -1
+	for i := operatorIndex + 1; i < len(tokens); i++ {
+		budget.step()
+		if tokens[i].GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		if tokens[i].GetTokenType() != KQLLexerLPAREN {
+			return false
+		}
+		open = i
+		break
+	}
+	if open < 0 {
+		return false
+	}
+	depth, hasLiteral := 1, false
+	for i := open + 1; i < len(tokens); i++ {
+		budget.step()
+		if tokens[i].GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		switch tokens[i].GetTokenType() {
+		case KQLLexerLPAREN:
+			depth++
+		case KQLLexerRPAREN:
+			depth--
+			if depth == 0 {
+				return hasLiteral
+			}
+		case KQLLexerSTRING_LITERAL, KQLLexerVERBATIM_STRING, KQLLexerMULTILINE_STRING,
+			KQLLexerINT_NUMBER, KQLLexerLONG_NUMBER, KQLLexerREAL_NUMBER, KQLLexerDECIMAL_NUMBER,
+			KQLLexerHEX_NUMBER, KQLLexerTRUE, KQLLexerFALSE, KQLLexerNULL, KQLLexerDATETIME_LITERAL,
+			KQLLexerTIMESPAN_LITERAL, KQLLexerGUID_LITERAL, KQLLexerDYNAMIC_LITERAL:
+			hasLiteral = true
+		case KQLLexerCOMMA, KQLLexerMINUS, KQLLexerPLUS:
+			// Separators and signed numeric literals are safe in a literal list.
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+func extractPartitionPredicateScopes(candidates []kqlPartitionPredicateCandidate, dataflow *QueryDataflow, budget *parseBudget) []PartitionPredicateScope {
 	if len(candidates) == 0 || dataflow == nil {
 		return nil
 	}
 	matched := make(map[int]bool)
 	var scopes []PartitionPredicateScope
 	sourceName := "__kql_partition_scope_source__"
-	budget.reserveWork(len(query))
-	if strings.Contains(query, sourceName) {
-		// If this unlikely name is authored, skip scoped extraction rather
-		// than risk binding to the wrong source.
-		return nil
-	}
 	for _, candidate := range candidates {
 		budget.step()
+		if strings.Contains(candidate.body, sourceName) {
+			// If this unlikely name occurs in a body, skip that scope rather
+			// than risk binding to the wrong source. Candidate bodies are
+			// disjoint, so this remains a single linear scan of authored input.
+			continue
+		}
 		stageIndex := -1
 		for i := range dataflow.Stages {
 			budget.step()
@@ -225,7 +273,16 @@ func extractPartitionPredicateScopes(query string, candidates []kqlPartitionPred
 		if stageIndex < 0 {
 			continue
 		}
-		childQuery := sourceName + " | " + candidate.body
+		// Whitespace surrounding the body has no query semantics. Removing it
+		// before the scoped parse avoids charging the shared parser for repeated
+		// scans of potentially large padding while authored spans still point at
+		// the original parent source.
+		budget.reserveWork(len(candidate.body))
+		body := strings.TrimSpace(candidate.body)
+		if body == "" {
+			continue
+		}
+		childQuery := sourceName + " | " + body
 		child := extractConditionsSource(kqlExtractionSource{Authored: childQuery}, budget)
 		if child == nil {
 			continue
@@ -250,14 +307,34 @@ func extractPartitionPredicateScopes(query string, candidates []kqlPartitionPred
 				cloned.StageID = ""
 				cloned.InputScopeID = ""
 				cloned.FieldBinding = nil
+				clearPartitionOperandProvenance(cloned.RHS, budget)
 				scope.Conditions = append(scope.Conditions, *cloned)
 			}
 		}
 		if !scope.ExpressionIncomplete {
-			scope.Expression = child.Expression
-			scope.ExpressionFragments = child.ExpressionFragments
-		} else if len(child.ExpressionFragments) != 0 {
-			scope.ExpressionFragments = child.ExpressionFragments
+			scope.Expression = clonePartitionExpression(child.Expression, budget)
+		}
+		for _, fragment := range child.ExpressionFragments {
+			budget.step()
+			cloned := clonePartitionExpression(fragment, budget)
+			if cloned != nil {
+				budget.reserveOutput(1)
+				scope.ExpressionFragments = append(scope.ExpressionFragments, cloned)
+			}
+		}
+		if scope.ExpressionIncomplete {
+			for _, search := range partitionSearchLeaves(child.Expression, budget) {
+				if partitionExpressionHasSearch(scope.ExpressionFragments, search.Search, budget) {
+					continue
+				}
+				fragment := &ConditionExpression{Operator: BooleanSearch, Search: cloneSearchPredicate(search.Search, budget)}
+				if fragment.Search != nil {
+					fragment.Search.StageID = ""
+					fragment.Search.InputScopeID = ""
+				}
+				budget.reserveOutput(1)
+				scope.ExpressionFragments = append(scope.ExpressionFragments, fragment)
+			}
 		}
 		if len(child.Pipelines) != 0 {
 			budget.reserveOutput(len(child.Pipelines))
@@ -293,4 +370,93 @@ func redactPartitionSource(values []string, sourceName string, budget *parseBudg
 		budget.reserveMetadataStrings(0, result[i])
 	}
 	return result
+}
+
+func clonePartitionExpression(expression *ConditionExpression, budget *parseBudget) *ConditionExpression {
+	budget.step()
+	if expression == nil {
+		return nil
+	}
+	budget.reserveOutput(1)
+	copy := &ConditionExpression{Operator: expression.Operator, ConditionIndex: expression.ConditionIndex}
+	if expression.Scalar != nil {
+		copy.Scalar = cloneScalarPredicate(expression.Scalar, budget)
+		copy.Scalar.StageID = ""
+		copy.Scalar.InputScopeID = ""
+	}
+	if expression.Search != nil {
+		copy.Search = cloneSearchPredicate(expression.Search, budget)
+		copy.Search.StageID = ""
+		copy.Search.InputScopeID = ""
+	}
+	if len(expression.Children) != 0 {
+		copy.Children = make([]*ConditionExpression, 0, len(expression.Children))
+		for _, child := range expression.Children {
+			budget.step()
+			copy.Children = append(copy.Children, clonePartitionExpression(child, budget))
+		}
+	}
+	return copy
+}
+
+func clearPartitionOperandProvenance(operand *Operand, budget *parseBudget) {
+	budget.step()
+	if operand == nil {
+		return
+	}
+	operand.FieldBinding = nil
+	for i := range operand.Items {
+		budget.step()
+		clearPartitionOperandProvenance(&operand.Items[i], budget)
+	}
+}
+
+func partitionSearchLeaves(expression *ConditionExpression, budget *parseBudget) []*ConditionExpression {
+	var leaves []*ConditionExpression
+	var visit func(*ConditionExpression)
+	visit = func(node *ConditionExpression) {
+		budget.step()
+		if node == nil {
+			return
+		}
+		if node.Operator == BooleanSearch && node.Search != nil {
+			budget.reserveOutput(1)
+			leaves = append(leaves, node)
+			return
+		}
+		for _, child := range node.Children {
+			visit(child)
+		}
+	}
+	visit(expression)
+	return leaves
+}
+
+func partitionExpressionHasSearch(expressions []*ConditionExpression, search *SearchPredicate, budget *parseBudget) bool {
+	if search == nil {
+		return false
+	}
+	var found bool
+	var visit func(*ConditionExpression)
+	visit = func(node *ConditionExpression) {
+		budget.step()
+		if node == nil || found {
+			return
+		}
+		if node.Operator == BooleanSearch && node.Search != nil &&
+			node.Search.Text == search.Text && node.Search.Kind == search.Kind && node.Search.Scope == search.Scope {
+			found = true
+			return
+		}
+		for _, child := range node.Children {
+			visit(child)
+		}
+	}
+	for _, expression := range expressions {
+		visit(expression)
+		if found {
+			return true
+		}
+	}
+	return false
 }

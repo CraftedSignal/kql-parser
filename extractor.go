@@ -6599,7 +6599,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	// instead of replacing it with those fabricated exact table names.
 	budget.outputSize(len(conditions))
 	budget.check()
-	partitionPredicateScopes := extractPartitionPredicateScopes(query, partitionPredicateCandidates, dataflow, budget)
+	partitionPredicateScopes := extractPartitionPredicateScopes(partitionPredicateCandidates, dataflow, budget)
 
 	result = &ParseResult{
 		Dataflow:                 dataflow,

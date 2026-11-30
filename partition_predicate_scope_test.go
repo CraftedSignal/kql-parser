@@ -111,6 +111,184 @@ func TestPartitionPredicateScopesKeepLocalOrderAndDistinctStages(t *testing.T) {
 	}
 }
 
+func TestPartitionSearchIsPreservedAsAnIncompleteLocalFragment(t *testing.T) {
+	queries := []struct {
+		query       string
+		rootFields  []string
+		localFields []string
+	}{
+		{query: `T | partition by K (search "needle")`, rootFields: []string{}, localFields: []string{}},
+		{
+			query:       `T | where Pre == 1 | partition by K (where X == 1 | search "needle" | where Y == 2) | where Post == 3`,
+			rootFields:  []string{"Pre", "Post"},
+			localFields: []string{"X", "Y"},
+		},
+	}
+	for _, tt := range queries {
+		t.Run(tt.query, func(t *testing.T) {
+			parsed := ExtractConditions(tt.query)
+			if len(parsed.Errors) != 0 || len(parsed.PartitionPredicateScopes) != 1 {
+				t.Fatalf("parsed errors=%v scopes=%+v", parsed.Errors, parsed.PartitionPredicateScopes)
+			}
+			if got := conditionFields(parsed.Conditions); !reflect.DeepEqual(got, tt.rootFields) {
+				t.Fatalf("root fields=%q want=%q", got, tt.rootFields)
+			}
+			scope := parsed.PartitionPredicateScopes[0]
+			if !scope.ExpressionIncomplete || len(scope.ExpressionFragments) == 0 {
+				t.Fatalf("search scope needs incomplete local fragments: %+v", scope)
+			}
+			if got := conditionFields(scope.Conditions); !reflect.DeepEqual(got, tt.localFields) {
+				t.Fatalf("local fields=%q want=%q", got, tt.localFields)
+			}
+			var searches int
+			for _, fragment := range scope.ExpressionFragments {
+				searches += len(searchLeaves(fragment))
+			}
+			if searches != 1 {
+				t.Fatalf("local search predicate count=%d fragments=%+v", searches, scope.ExpressionFragments)
+			}
+
+			semantic := AnalyzeQuery(tt.query)
+			if len(semantic.Errors) != 0 || len(semantic.PartitionPredicateScopes) != 1 || !semantic.PartitionPredicateScopes[0].ExpressionIncomplete {
+				t.Fatalf("semantic errors=%v scopes=%+v", semantic.Errors, semantic.PartitionPredicateScopes)
+			}
+			var semanticSearches int
+			for _, fragment := range semantic.PartitionPredicateScopes[0].ExpressionFragments {
+				semanticSearches += len(semanticSearchLeaves(fragment))
+			}
+			if semanticSearches != 1 {
+				t.Fatalf("semantic local search predicate count=%d fragments=%+v", semanticSearches, semantic.PartitionPredicateScopes[0].ExpressionFragments)
+			}
+			for name, model := range map[string]any{"parse": parsed, "semantic": semantic} {
+				data, err := json.Marshal(model)
+				if err != nil || !strings.Contains(string(data), `"operator":"search"`) || strings.Contains(string(data), `__kql_partition_scope_source__`) {
+					t.Fatalf("%s search JSON=%s err=%v", name, data, err)
+				}
+			}
+		})
+	}
+}
+
+func TestPartitionScopesScrubChildBindingsAndKeepLiteralMembership(t *testing.T) {
+	queries := []string{
+		"T | partition by K (where X == Y)",
+		"T | partition by K (where X in (\"A\", \"B\"))",
+		"T | partition by K (where X in~ (\"A\", \"B\"))",
+		"T | partition by K (where X == dynamic({\"A\": 1}))",
+		"T | partition by K (where tobool(X))",
+		"T | partition by K (where long(1 + 2) == X)",
+	}
+	for _, query := range queries {
+		t.Run(query, func(t *testing.T) {
+			parsed := ExtractConditions(query)
+			if len(parsed.Errors) != 0 || len(parsed.PartitionPredicateScopes) != 1 {
+				t.Fatalf("parsed errors=%v scopes=%+v", parsed.Errors, parsed.PartitionPredicateScopes)
+			}
+			scope := parsed.PartitionPredicateScopes[0]
+			for _, condition := range scope.Conditions {
+				if condition.StageID != "" || condition.InputScopeID != "" || condition.FieldBinding != nil {
+					t.Errorf("condition leaked child provenance: %+v", condition)
+				}
+				assertOperandHasNoFieldBinding(t, condition.RHS)
+			}
+			assertExpressionHasNoChildProvenance(t, scope.Expression)
+			for _, fragment := range scope.ExpressionFragments {
+				assertExpressionHasNoChildProvenance(t, fragment)
+			}
+			semantic := AnalyzeQuery(query)
+			if len(semantic.Errors) != 0 || len(semantic.PartitionPredicateScopes) != 1 {
+				t.Fatalf("semantic errors=%v scopes=%+v", semantic.Errors, semantic.PartitionPredicateScopes)
+			}
+			assertSemanticExpressionHasNoChildProvenance(t, semantic.PartitionPredicateScopes[0].Expression)
+			for _, fragment := range semantic.PartitionPredicateScopes[0].ExpressionFragments {
+				assertSemanticExpressionHasNoChildProvenance(t, fragment)
+			}
+		})
+	}
+
+	unsupported := ExtractConditions("T | partition by K (where X in (U | where Y == 1))")
+	if len(unsupported.PartitionPredicateScopes) != 0 || !unsupported.ExpressionIncomplete {
+		t.Fatalf("tabular membership subquery must remain unsupported: %+v", unsupported)
+	}
+	semantic := AnalyzeQuery("T | partition by K (where X in (U | where Y == 1))")
+	if len(semantic.Errors) != 0 || len(semantic.PartitionPredicateScopes) != 0 || !semantic.ExpressionIncomplete {
+		t.Fatalf("semantic tabular membership subquery should be incomplete without a fatal error: %+v", semantic)
+	}
+}
+
+func assertOperandHasNoFieldBinding(t *testing.T, operand *Operand) {
+	t.Helper()
+	if operand == nil {
+		return
+	}
+	if operand.FieldBinding != nil {
+		t.Errorf("operand leaked child field binding: %+v", operand.FieldBinding)
+	}
+	for i := range operand.Items {
+		assertOperandHasNoFieldBinding(t, &operand.Items[i])
+	}
+}
+
+func assertExpressionHasNoChildProvenance(t *testing.T, expression *ConditionExpression) {
+	t.Helper()
+	if expression == nil {
+		return
+	}
+	if expression.Search != nil && (expression.Search.StageID != "" || expression.Search.InputScopeID != "") {
+		t.Errorf("search expression leaked child provenance: %+v", expression.Search)
+	}
+	if expression.Scalar != nil && (expression.Scalar.StageID != "" || expression.Scalar.InputScopeID != "") {
+		t.Errorf("scalar expression leaked child provenance: %+v", expression.Scalar)
+	}
+	for _, child := range expression.Children {
+		assertExpressionHasNoChildProvenance(t, child)
+	}
+}
+
+func assertSemanticExpressionHasNoChildProvenance(t *testing.T, expression *SemanticExpression) {
+	t.Helper()
+	if expression == nil {
+		return
+	}
+	if expression.Search != nil && (expression.Search.StageID != "" || expression.Search.InputScopeID != "") {
+		t.Errorf("semantic search leaked child provenance: %+v", expression.Search)
+	}
+	if expression.Scalar != nil && (expression.Scalar.StageID != "" || expression.Scalar.InputScopeID != "") {
+		t.Errorf("semantic scalar leaked child provenance: %+v", expression.Scalar)
+	}
+	if expression.Condition != nil {
+		if expression.Condition.StageID != "" || expression.Condition.InputScopeID != "" || expression.Condition.FieldBinding != nil {
+			t.Errorf("semantic condition leaked child provenance: %+v", expression.Condition)
+		}
+		assertOperandHasNoFieldBinding(t, expression.Condition.RHS)
+	}
+	for _, child := range expression.Children {
+		assertSemanticExpressionHasNoChildProvenance(t, child)
+	}
+}
+
+func TestPartitionScopesWhitespaceDoNotExhaustSharedWork(t *testing.T) {
+	query := "T | partition by K (where X == 1" + strings.Repeat(" ", 40_000) + ")"
+	parsed := ExtractConditions(query)
+	if len(parsed.Errors) != 0 || len(parsed.PartitionPredicateScopes) != 1 {
+		t.Fatalf("large whitespace query errors=%v scopes=%+v", parsed.Errors, parsed.PartitionPredicateScopes)
+	}
+}
+
+func semanticSearchLeaves(expression *SemanticExpression) []*SearchPredicate {
+	if expression == nil {
+		return nil
+	}
+	if expression.Operator == BooleanSearch {
+		return []*SearchPredicate{expression.Search}
+	}
+	var result []*SearchPredicate
+	for _, child := range expression.Children {
+		result = append(result, semanticSearchLeaves(child)...)
+	}
+	return result
+}
+
 func TestPartitionPredicateScopeSkipsUnsupportedAndUnusedBodies(t *testing.T) {
 	for _, query := range []string{
 		"T | partition by K (summarize count())",
