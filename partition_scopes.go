@@ -21,6 +21,7 @@ type kqlPartitionPredicateCandidate struct {
 func authoredPartitionPredicateCandidates(query string, tokens []antlr.Token, budget *parseBudget) []kqlPartitionPredicateCandidate {
 	rootByte := skipLetStatements(query)
 	rootRune := utf8.RuneCountInString(query[:rootByte])
+	allowBuiltinStringCalls := !partitionLetShadowsStringBuiltins(tokens, budget)
 	var byteOffsets []int
 	var candidates []kqlPartitionPredicateCandidate
 	parenDepth, braceDepth := 0, 0
@@ -40,7 +41,7 @@ func authoredPartitionPredicateCandidates(query string, tokens []antlr.Token, bu
 			if byteOffsets == nil {
 				byteOffsets = newKQLRuneByteIndex(query, budget)
 			}
-			candidate, closeIndex, ok := partitionPredicateCandidateAt(query, tokens, i, byteOffsets, budget)
+			candidate, closeIndex, ok := partitionPredicateCandidateAt(query, tokens, i, byteOffsets, allowBuiltinStringCalls, budget)
 			if closeIndex >= i {
 				i = closeIndex
 			}
@@ -70,7 +71,38 @@ func authoredPartitionPredicateCandidates(query string, tokens []antlr.Token, bu
 	return candidates
 }
 
-func partitionPredicateCandidateAt(query string, tokens []antlr.Token, partitionIndex int, byteOffsets []int, budget *parseBudget) (kqlPartitionPredicateCandidate, int, bool) {
+// partitionLetShadowsStringBuiltins conservatively disables the narrow
+// membership-call allowlist when a query binding uses one of the exact built-in
+// names. The public parser doesn't resolve function bindings, so it must not
+// assume whether a same-name query function takes precedence in this context.
+func partitionLetShadowsStringBuiltins(tokens []antlr.Token, budget *parseBudget) bool {
+	for i := 0; i < len(tokens); i++ {
+		budget.step()
+		if tokens[i].GetChannel() != antlr.TokenDefaultChannel || tokens[i].GetTokenType() != KQLLexerLET {
+			continue
+		}
+		for j := i + 1; j < len(tokens); j++ {
+			budget.step()
+			if tokens[j].GetChannel() != antlr.TokenDefaultChannel {
+				continue
+			}
+			name := tokens[j].GetText()
+			if tokens[j].GetTokenType() == KQLLexerIDENTIFIER && (name == "tolower" || name == "toupper") {
+				return true
+			}
+			if tokens[j].GetTokenType() == KQLLexerQUOTED_IDENTIFIER {
+				lowerName := strings.ToLower(name)
+				if strings.Contains(lowerName, "tolower") || strings.Contains(lowerName, "toupper") {
+					return true
+				}
+			}
+			break
+		}
+	}
+	return false
+}
+
+func partitionPredicateCandidateAt(query string, tokens []antlr.Token, partitionIndex int, byteOffsets []int, allowBuiltinStringCalls bool, budget *parseBudget) (kqlPartitionPredicateCandidate, int, bool) {
 	noCandidate := kqlPartitionPredicateCandidate{}
 	byIndex := -1
 	for i := partitionIndex + 1; i < len(tokens); i++ {
@@ -150,7 +182,7 @@ func partitionPredicateCandidateAt(query string, tokens []antlr.Token, partition
 		return noCandidate, closeIndex, false
 	}
 	bodyTokens := tokens[openIndex+1 : closeIndex]
-	if !partitionBodyHasSupportedLocalShape(bodyTokens, budget) {
+	if !partitionBodyHasSupportedLocalShapeWithStringCalls(bodyTokens, allowBuiltinStringCalls, budget) {
 		return noCandidate, closeIndex, false
 	}
 	return kqlPartitionPredicateCandidate{
@@ -161,7 +193,7 @@ func partitionPredicateCandidateAt(query string, tokens []antlr.Token, partition
 	}, closeIndex, true
 }
 
-func partitionBodyHasSupportedLocalShape(tokens []antlr.Token, budget *parseBudget) bool {
+func partitionBodyHasSupportedLocalShapeWithStringCalls(tokens []antlr.Token, allowBuiltinStringCalls bool, budget *parseBudget) bool {
 	firstType := -1
 	hasFilter := false
 	for tokenIndex, token := range tokens {
@@ -182,7 +214,7 @@ func partitionBodyHasSupportedLocalShape(tokens []antlr.Token, budget *parseBudg
 		case KQLLexerJOIN, KQLLexerLOOKUP, KQLLexerUNION, KQLLexerPARTITION, KQLLexerMV_APPLY:
 			return false
 		case KQLLexerIN, KQLLexerNOT_IN, KQLLexerIN_CS, KQLLexerNOT_IN_CS:
-			if !partitionMembershipHasLiteralList(tokens, tokenIndex, budget) {
+			if !partitionMembershipHasLiteralList(tokens, tokenIndex, allowBuiltinStringCalls, budget) {
 				return false
 			}
 		}
@@ -202,7 +234,7 @@ func partitionBodyHasSupportedLocalShape(tokens []antlr.Token, budget *parseBudg
 	}
 }
 
-func partitionMembershipHasLiteralList(tokens []antlr.Token, operatorIndex int, budget *parseBudget) bool {
+func partitionMembershipHasLiteralList(tokens []antlr.Token, operatorIndex int, allowBuiltinStringCalls bool, budget *parseBudget) bool {
 	open := -1
 	for i := operatorIndex + 1; i < len(tokens); i++ {
 		budget.step()
@@ -218,7 +250,7 @@ func partitionMembershipHasLiteralList(tokens []antlr.Token, operatorIndex int, 
 	if open < 0 {
 		return false
 	}
-	depth, hasLiteral := 1, false
+	depth, itemStart := 1, open+1
 	for i := open + 1; i < len(tokens); i++ {
 		budget.step()
 		if tokens[i].GetChannel() != antlr.TokenDefaultChannel {
@@ -230,20 +262,134 @@ func partitionMembershipHasLiteralList(tokens []antlr.Token, operatorIndex int, 
 		case KQLLexerRPAREN:
 			depth--
 			if depth == 0 {
-				return hasLiteral
+				return partitionMembershipSafeScalarItem(tokens[itemStart:i], allowBuiltinStringCalls, budget)
 			}
-		case KQLLexerSTRING_LITERAL, KQLLexerVERBATIM_STRING, KQLLexerMULTILINE_STRING,
-			KQLLexerINT_NUMBER, KQLLexerLONG_NUMBER, KQLLexerREAL_NUMBER, KQLLexerDECIMAL_NUMBER,
-			KQLLexerHEX_NUMBER, KQLLexerTRUE, KQLLexerFALSE, KQLLexerNULL, KQLLexerDATETIME_LITERAL,
-			KQLLexerTIMESPAN_LITERAL, KQLLexerGUID_LITERAL, KQLLexerDYNAMIC_LITERAL:
-			hasLiteral = true
-		case KQLLexerCOMMA, KQLLexerMINUS, KQLLexerPLUS:
-			// Separators and signed numeric literals are safe in a literal list.
-		default:
-			return false
+		case KQLLexerCOMMA:
+			if depth == 1 {
+				if !partitionMembershipSafeScalarItem(tokens[itemStart:i], allowBuiltinStringCalls, budget) {
+					return false
+				}
+				itemStart = i + 1
+			}
 		}
 	}
 	return false
+}
+
+func partitionMembershipSafeScalarItem(tokens []antlr.Token, allowBuiltinStringCalls bool, budget *parseBudget) bool {
+	var visible []antlr.Token
+	budget.reserveWork(len(tokens))
+	for _, token := range tokens {
+		budget.step()
+		if token.GetChannel() == antlr.TokenDefaultChannel {
+			visible = append(visible, token)
+		}
+	}
+	return partitionMembershipSafeScalarTokens(visible, allowBuiltinStringCalls, budget)
+}
+
+func partitionMembershipSafeScalarTokens(tokens []antlr.Token, allowBuiltinStringCalls bool, budget *parseBudget) bool {
+	budget.step()
+	if len(tokens) == 0 {
+		return false
+	}
+	if len(tokens) == 1 && partitionMembershipLiteralToken(tokens[0].GetTokenType()) {
+		return true
+	}
+	if (tokens[0].GetTokenType() == KQLLexerMINUS || tokens[0].GetTokenType() == KQLLexerPLUS) &&
+		len(tokens) == 2 && partitionMembershipNumericToken(tokens[1].GetTokenType()) {
+		return true
+	}
+	if tokens[0].GetTokenType() == KQLLexerLPAREN && tokens[len(tokens)-1].GetTokenType() == KQLLexerRPAREN &&
+		partitionMembershipOuterParens(tokens, budget) {
+		return partitionMembershipSafeScalarTokens(tokens[1:len(tokens)-1], allowBuiltinStringCalls, budget)
+	}
+	if allowBuiltinStringCalls && len(tokens) >= 4 && tokens[0].GetTokenType() == KQLLexerIDENTIFIER && tokens[1].GetTokenType() == KQLLexerLPAREN &&
+		tokens[len(tokens)-1].GetTokenType() == KQLLexerRPAREN &&
+		(tokens[0].GetText() == "tolower" || tokens[0].GetText() == "toupper") &&
+		partitionMembershipOuterCallParens(tokens, budget) {
+		return partitionMembershipSafeStringScalarTokens(tokens[2:len(tokens)-1], allowBuiltinStringCalls, budget)
+	}
+	return false
+}
+
+func partitionMembershipSafeStringScalarTokens(tokens []antlr.Token, allowBuiltinStringCalls bool, budget *parseBudget) bool {
+	for len(tokens) >= 2 && tokens[0].GetTokenType() == KQLLexerLPAREN && tokens[len(tokens)-1].GetTokenType() == KQLLexerRPAREN &&
+		partitionMembershipOuterParens(tokens, budget) {
+		budget.step()
+		tokens = tokens[1 : len(tokens)-1]
+	}
+	if len(tokens) == 1 {
+		budget.step()
+		return tokens[0].GetTokenType() == KQLLexerSTRING_LITERAL || tokens[0].GetTokenType() == KQLLexerVERBATIM_STRING || tokens[0].GetTokenType() == KQLLexerMULTILINE_STRING
+	}
+	if !allowBuiltinStringCalls || len(tokens) < 4 || tokens[0].GetTokenType() != KQLLexerIDENTIFIER || tokens[1].GetTokenType() != KQLLexerLPAREN ||
+		tokens[len(tokens)-1].GetTokenType() != KQLLexerRPAREN || (tokens[0].GetText() != "tolower" && tokens[0].GetText() != "toupper") ||
+		!partitionMembershipOuterCallParens(tokens, budget) {
+		return false
+	}
+	return partitionMembershipSafeStringScalarTokens(tokens[2:len(tokens)-1], allowBuiltinStringCalls, budget)
+}
+
+func partitionMembershipOuterParens(tokens []antlr.Token, budget *parseBudget) bool {
+	depth := 0
+	for i, token := range tokens {
+		budget.step()
+		switch token.GetTokenType() {
+		case KQLLexerLPAREN:
+			depth++
+		case KQLLexerRPAREN:
+			depth--
+			if depth == 0 && i != len(tokens)-1 {
+				return false
+			}
+			if depth < 0 {
+				return false
+			}
+		}
+	}
+	return depth == 0
+}
+
+func partitionMembershipOuterCallParens(tokens []antlr.Token, budget *parseBudget) bool {
+	if len(tokens) < 3 || tokens[1].GetTokenType() != KQLLexerLPAREN {
+		return false
+	}
+	depth := 0
+	for i := 1; i < len(tokens); i++ {
+		budget.step()
+		switch tokens[i].GetTokenType() {
+		case KQLLexerLPAREN:
+			depth++
+		case KQLLexerRPAREN:
+			depth--
+			if depth == 0 {
+				return i == len(tokens)-1
+			}
+		}
+	}
+	return false
+}
+
+func partitionMembershipLiteralToken(tokenType int) bool {
+	switch tokenType {
+	case KQLLexerSTRING_LITERAL, KQLLexerVERBATIM_STRING, KQLLexerMULTILINE_STRING,
+		KQLLexerINT_NUMBER, KQLLexerLONG_NUMBER, KQLLexerREAL_NUMBER, KQLLexerDECIMAL_NUMBER,
+		KQLLexerHEX_NUMBER, KQLLexerTRUE, KQLLexerFALSE, KQLLexerNULL, KQLLexerDATETIME_LITERAL,
+		KQLLexerTIMESPAN_LITERAL, KQLLexerGUID_LITERAL, KQLLexerDYNAMIC_LITERAL:
+		return true
+	default:
+		return false
+	}
+}
+
+func partitionMembershipNumericToken(tokenType int) bool {
+	switch tokenType {
+	case KQLLexerINT_NUMBER, KQLLexerLONG_NUMBER, KQLLexerREAL_NUMBER, KQLLexerDECIMAL_NUMBER, KQLLexerHEX_NUMBER:
+		return true
+	default:
+		return false
+	}
 }
 
 func extractPartitionPredicateScopes(candidates []kqlPartitionPredicateCandidate, dataflow *QueryDataflow, budget *parseBudget) []PartitionPredicateScope {

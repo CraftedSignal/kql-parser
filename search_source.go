@@ -128,6 +128,7 @@ func protectSearchClausesWithSource(query string, budget *parseBudget, recorder 
 		return query, protection
 	}
 	partitionBodies := partitionBodyTokenRanges(tokens, budget)
+	allowBuiltinStringCalls := !partitionLetShadowsStringBuiltins(tokens, budget)
 	positions := searchRuneBytes(query, budget)
 	var out strings.Builder
 	last := 0
@@ -156,7 +157,7 @@ func protectSearchClausesWithSource(query string, budget *parseBudget, recorder 
 		reserveSearchBytes(out.Len()+start-last+len(replacement)+len(query)-end, budget)
 		budget.reserveOutput(1)
 		selected := start >= selectedStart
-		if selected && partitionBodyIsSupportedSearchScope(span.first, tokens, partitionBodies, budget) {
+		if selected && partitionBodyIsSupportedSearchScope(span.first, tokens, partitionBodies, allowBuiltinStringCalls, budget) {
 			selected = false
 		}
 		protection.clauses = append(protection.clauses, protectedSearchClause{
@@ -270,11 +271,11 @@ func tokenIndexInRanges(index int, ranges []tokenRange, budget *parseBudget) boo
 	return false
 }
 
-func partitionBodyIsSupportedSearchScope(index int, tokens []antlr.Token, ranges []tokenRange, budget *parseBudget) bool {
+func partitionBodyIsSupportedSearchScope(index int, tokens []antlr.Token, ranges []tokenRange, allowBuiltinStringCalls bool, budget *parseBudget) bool {
 	for _, interval := range ranges {
 		budget.step()
 		if index >= interval.first && index < interval.end {
-			return partitionBodyHasSupportedLocalShape(tokens[interval.first:interval.end], budget)
+			return partitionBodyHasSupportedLocalShapeWithStringCalls(tokens[interval.first:interval.end], allowBuiltinStringCalls, budget)
 		}
 	}
 	return false
