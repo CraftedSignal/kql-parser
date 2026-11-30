@@ -1,6 +1,7 @@
 package kql
 
 import (
+	"context"
 	"strings"
 	"testing"
 )
@@ -8,6 +9,11 @@ import (
 func TestValidate_AcceptsQueries(t *testing.T) {
 	for name, query := range map[string]string{
 		"filter":                         `SecurityEvent | where EventID == 4625`,
+		"print root":                     `print value = 1`,
+		"table function call":            `SomeTableFunction()`,
+		"datatable root":                 `datatable(x:int) [1]`,
+		"parenthesized root":             `(SecurityEvent)`,
+		"let followed by root":           `let x = 1; print value = x`,
 		"lets":                           "let threshold = 5;\nlet allowed = dynamic([\"a\", \"b\"]);\nSigninLogs\n| where AppDisplayName !in (allowed)\n| summarize count() by UserPrincipalName\n| where count_ > threshold",
 		"leading union":                  `union SecurityEvent, WindowsEvent | where EventID == 4625`,
 		"multi-line subquery":            "union\n(\n\n    DeviceProcessEvents\n    | where FileName =~ \"cmd.exe\"\n),\n(\n\n    SecurityEvent\n    | where EventID == 4688\n)",
@@ -53,6 +59,49 @@ func TestValidate_RejectsNonQueries(t *testing.T) {
 				t.Fatal("Validate() reported no errors")
 			}
 		})
+	}
+}
+
+func TestValidate_RequiresTabularExpressionStatement(t *testing.T) {
+	for name, query := range map[string]string{
+		"let only":         `let x = 1;`,
+		"multiple lets":    `let x = 1; let y = x + 1;`,
+		"set only":         `set query_now = datetime(2024-01-01);`,
+		"comment only":     `// no tabular result`,
+		"let with comment": `let x = 1; // no tabular result`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			errs := Validate(query)
+			if len(errs) == 0 || !strings.Contains(strings.ToLower(strings.Join(errs, " ")), "tabular expression") {
+				t.Fatalf("Validate(%q) = %q, want a missing tabular-expression diagnostic", query, errs)
+			}
+		})
+	}
+}
+
+func TestLetOnlyTextDoesNotPublishQueryDataflow(t *testing.T) {
+	query := `let x = 1;`
+	parsed := ExtractConditions(query)
+	if len(parsed.Errors) == 0 || parsed.Dataflow != nil {
+		t.Fatalf("ExtractConditions(%q) claimed a complete query result: %+v", query, parsed)
+	}
+	semantic := AnalyzeQuery(query)
+	if len(semantic.Errors) == 0 || semantic.Dataflow != nil {
+		t.Fatalf("AnalyzeQuery(%q) claimed a complete query result: %+v", query, semantic)
+	}
+}
+
+func TestValidateMissingTabularExpressionHonorsBudgetAndCancellation(t *testing.T) {
+	query := `let x = 1;`
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if got := ValidateContext(ctx, query); len(got) == 0 || !strings.Contains(got[0], "context canceled") {
+		t.Fatalf("canceled no-root validation = %q, want cancellation", got)
+	}
+	limits := defaultParseLimits()
+	limits.maxOutputItems = 0
+	if got := validateContext(context.Background(), query, limits); len(got) == 0 || !strings.Contains(got[0], "output items") {
+		t.Fatalf("output-limited no-root validation = %q, want output limit", got)
 	}
 }
 
