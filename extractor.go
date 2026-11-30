@@ -6380,7 +6380,15 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 			letExpressionIncomplete = true
 		}
 		if unresolvedLetReferences {
-			if !containsString(allErrors, portableLetPredicateScopeNote) {
+			hasScopeNote := false
+			for _, message := range allErrors {
+				budget.step()
+				if message == portableLetPredicateScopeNote {
+					hasScopeNote = true
+					break
+				}
+			}
+			if !hasScopeNote {
 				allErrors = append(allErrors, portableLetPredicateScopeNote)
 			}
 			letExpressionIncomplete = true
