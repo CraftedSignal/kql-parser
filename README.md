@@ -90,6 +90,20 @@ explicit `Conditions` and their fragments remain available, while the complete
 unused lets, comments, and string contents do not make the expression
 incomplete.
 
+`find in (...)` inputs may contain query expressions, as documented in
+[Microsoft's find syntax](https://learn.microsoft.com/en-us/kusto/query/find-operator).
+When these inputs contain filters (including reachable source aliases), their
+branch ownership is unavailable after normalization. The parser withholds the
+complete `Expression`, sets `ExpressionIncomplete`, and emits a
+`boolean-expression:` warning. Safe outer conditions and fragments remain
+available; omitted input predicates are not flattened into an AND or OR.
+Plain table lists, projection-only inputs, unused lets, comments, strings, and
+filters confined to `toscalar` computations do not trigger this guard.
+Discarded find inputs containing opaque `invoke`/`evaluate`, unknown pipeline
+stages, or unknown tabular source functions also fail closed: they can execute filters the parser cannot inspect.
+The guard recognizes known transformations without claiming result equivalence
+for limits, aggregation, expansion, or joins.
+
 `ExpressionIncomplete` concerns the Boolean filter composition represented by
 `Expression` and `ExpressionFragments`: when filters are present,
 `ExpressionIncomplete == false` means the parser has not identified a missing

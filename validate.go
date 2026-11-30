@@ -30,11 +30,12 @@ func validateContext(ctx context.Context, query string, limits parseLimits) (err
 	budget, cancel := newParseBudget(ctx, limits)
 	defer cancel()
 	budget.input(query)
-	rawStream := preflight(query, budget, false, nil)
+	selectorInventory := &kqlSelectorPreflight{}
+	rawStream := preflight(query, budget, false, nil, selectorInventory)
 	if strings.TrimSpace(query) == "" {
 		return []string{"query is empty"}
 	}
-	normalization := &kqlNormalizationMetadata{mapped: newKQLMappedSource(query, budget)}
+	normalization := &kqlNormalizationMetadata{mapped: newKQLMappedSource(query, budget), selectorPreflight: selectorInventory}
 	normalized := normalizeBudgetedMetadata(query, true, budget, normalization)
 	listener := &errorListener{budget: budget}
 	stream := preflight(normalized, budget, true, listener)

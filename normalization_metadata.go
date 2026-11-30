@@ -11,6 +11,7 @@ import (
 // and record its final rune offsets before ANTLR sees the input.
 type kqlNormalizationMetadata struct {
 	mapped                        *kqlMappedSource
+	selectorPreflight             *kqlSelectorPreflight
 	subqueryMarker                string
 	subqueryOffsets               []int
 	searchCount                   int

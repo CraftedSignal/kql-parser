@@ -1,0 +1,198 @@
+package kql
+
+import (
+	"sort"
+	"strings"
+
+	"github.com/antlr4-go/antlr/v4"
+)
+
+// The required raw preflight already distinguishes syntax from hidden trivia.
+// Keep a conservative candidate inventory while tokens are emitted, avoiding a
+// second source scan when no separated selector can reach normalization.
+type kqlSelectorPreflight struct {
+	previous antlr.Token
+	possible bool
+}
+
+func (inventory *kqlSelectorPreflight) observe(token antlr.Token, budget *parseBudget) {
+	if inventory.possible || token.GetChannel() != antlr.TokenDefaultChannel {
+		return
+	}
+	kind := token.GetTokenType()
+	if kind == KQLLexerERROR_CHAR {
+		inventory.possible = true
+		return
+	}
+	if kind == KQLLexerQUOTED_IDENTIFIER {
+		budget.step()
+		if previous := inventory.previous; previous != nil && token.GetStart() > previous.GetStop()+1 {
+			switch previous.GetTokenType() {
+			case KQLLexerIDENTIFIER, KQLLexerQUOTED_IDENTIFIER, KQLLexerRPAREN, KQLLexerRBRACKET, KQLLexerCLIENT_PARAMETER, KQLLexerPATTERN, KQLLexerNODES:
+				inventory.possible = true
+			}
+		}
+	}
+	inventory.previous = token
+}
+
+// normalizeFilterSelectorTrivia joins a separated quoted selector to a scalar
+// base only inside a where stage. Tokens establish context; literal/comment
+// spelling cannot turn an operator or a standalone quoted column into a base.
+// Nested tabular scopes start in source context and recognize their own filters.
+func normalizeFilterSelectorTrivia(query string, p *typedProtection, budget *parseBudget, recorder *kqlSourceRecorder, inventories ...*kqlSelectorPreflight) string {
+	if len(inventories) > 0 && inventories[0] != nil && !inventories[0].possible {
+		budget.step()
+		return query
+	}
+	// Most queries have no separated quoted selector. Avoid a second lexer
+	// pass (and its shared work cost) for ordinary IOC lists or long comments.
+	candidate := false
+	for at := 0; at < len(query); {
+		budget.step()
+		if strings.HasPrefix(query[at:], "/*") {
+			if end := strings.Index(query[at+2:], "*/"); end >= 0 {
+				at += end + 4
+				continue
+			}
+		}
+		if strings.HasPrefix(query[at:], "//") {
+			if end := strings.IndexAny(query[at+2:], "\r\n"); end >= 0 {
+				at += end + 2
+				continue
+			}
+			break
+		}
+		if isStringLiteralStart(query, at) {
+			if end := stringLiteralEnd(query, at); end > at {
+				at = end
+				continue
+			}
+		}
+		if query[at] == '[' && at > 0 && strings.ContainsRune(" \t\r\n\f/", rune(query[at-1])) {
+			candidate = true
+			break
+		}
+		at++
+	}
+	if !candidate {
+		return query
+	}
+	tokens := searchTokens(query, budget)
+	offsets := newKQLRuneByteIndex(query, budget)
+	budget.reserveWork(len(tokens) + 1)
+	tabular := make([]bool, len(tokens)+1)
+	type scope struct {
+		start   int
+		tabular bool
+	}
+	var scopes []scope
+	for i, token := range tokens {
+		budget.step()
+		if token.GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		switch token.GetTokenType() {
+		case KQLLexerLPAREN:
+			scopes = appendTemporary(scopes, budget, scope{start: i})
+		case KQLLexerPIPE:
+			if len(scopes) > 0 {
+				scopes[len(scopes)-1].tabular = true
+			}
+		case KQLLexerRPAREN:
+			if len(scopes) > 0 {
+				s := scopes[len(scopes)-1]
+				scopes = scopes[:len(scopes)-1]
+				if s.tabular {
+					tabular[s.start] = true
+				}
+			}
+		}
+	}
+	for _, s := range scopes {
+		if s.tabular {
+			tabular[s.start] = true
+		}
+	}
+	var out strings.Builder
+	last, previous := 0, -1
+	type filterScope struct{ filter, operator bool }
+	state := filterScope{}
+	var states []filterScope
+	for i, token := range tokens {
+		budget.step()
+		if token.GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		kind := token.GetTokenType()
+		switch kind {
+		case KQLLexerLPAREN:
+			states = appendTemporary(states, budget, state)
+			if tabular[i] {
+				state = filterScope{}
+			} else {
+				state.operator = false
+			}
+		case KQLLexerRPAREN:
+			if len(states) > 0 {
+				state = states[len(states)-1]
+				states = states[:len(states)-1]
+			}
+		case KQLLexerPIPE:
+			state = filterScope{operator: true}
+		case KQLLexerSEMICOLON:
+			state = filterScope{}
+		default:
+			if state.operator {
+				state.filter = kind == KQLLexerWHERE
+				state.operator = false
+			}
+		}
+		if state.filter && kind == KQLLexerQUOTED_IDENTIFIER && previous >= 0 {
+			base := tokens[previous]
+			valueEnd := base.GetTokenType() == KQLLexerIDENTIFIER || base.GetTokenType() == KQLLexerQUOTED_IDENTIFIER || base.GetTokenType() == KQLLexerRPAREN || base.GetTokenType() == KQLLexerRBRACKET
+			if valueEnd && token.GetStart() > base.GetStop()+1 {
+				start, end := offsets[token.GetStart()], offsets[token.GetStop()+1]
+				source := query[start:end]
+				key, ok := decodedColumnName(source, budget)
+				if ok {
+					replacement := "._dyn"
+					origin := letOrigin{source: source, normalized: replacement, opaqueReference: true, bracketReference: true, selectorTrivia: true}
+					if isValidPropertyKey(key) && !grammarReservedWords[strings.ToLower(key)] {
+						replacement = "." + key
+						origin.normalized, origin.referenceValue, origin.opaqueReference = replacement, replacement, false
+					}
+					if p != nil {
+						replacement = p.mark(origin, budget) + replacement
+					}
+					out.WriteString(query[last:start])
+					out.WriteString(replacement)
+					if recorder != nil {
+						recorder.Replace(start, end, replacement, "")
+					}
+					last = end
+				}
+			}
+		}
+		previous = i
+	}
+	if last == 0 {
+		return query
+	}
+	out.WriteString(query[last:])
+	return finishKQLRecorded(query, out.String(), recorder)
+}
+
+func (p *typedProtection) hasSelectorTrivia(ctx antlr.ParserRuleContext) bool {
+	if p == nil || ctx == nil || ctx.GetStart() == nil || ctx.GetStop() == nil {
+		return false
+	}
+	start, stop := ctx.GetStart().GetStart(), ctx.GetStop().GetStop()
+	for i := sort.SearchInts(p.starts, start); i < len(p.starts) && p.starts[i] <= stop; i++ {
+		p.budget.step()
+		if p.byStart[p.starts[i]].selectorTrivia {
+			return true
+		}
+	}
+	return false
+}
