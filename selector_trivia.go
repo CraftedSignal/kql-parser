@@ -10,19 +10,33 @@ import (
 // normalizeFilterSelectorTrivia joins a separated quoted selector to a scalar
 // base only inside a where stage. Tokens establish context; literal/comment
 // spelling cannot turn an operator or a standalone quoted column into a base.
-// Parenthesized tabular syntax is deliberately outside this recognition subset.
+// Nested tabular scopes start in source context and recognize their own filters.
 func normalizeFilterSelectorTrivia(query string, p *typedProtection, budget *parseBudget, recorder *kqlSourceRecorder) string {
 	// Most queries have no separated quoted selector. Avoid a second lexer
 	// pass (and its shared work cost) for ordinary IOC lists or long comments.
 	candidate := false
 	for at := 0; at < len(query); {
 		budget.step()
-		next := strings.IndexByte(query[at:], '[')
-		if next < 0 {
+		if strings.HasPrefix(query[at:], "/*") {
+			if end := strings.Index(query[at+2:], "*/"); end >= 0 {
+				at += end + 4
+				continue
+			}
+		}
+		if strings.HasPrefix(query[at:], "//") {
+			if end := strings.IndexAny(query[at+2:], "\r\n"); end >= 0 {
+				at += end + 2
+				continue
+			}
 			break
 		}
-		at += next
-		if at > 0 && strings.ContainsRune(" \t\r\n\f/", rune(query[at-1])) {
+		if isStringLiteralStart(query, at) {
+			if end := stringLiteralEnd(query, at); end > at {
+				at = end
+				continue
+			}
+		}
+		if query[at] == '[' && at > 0 && strings.ContainsRune(" \t\r\n\f/", rune(query[at-1])) {
 			candidate = true
 			break
 		}
@@ -34,7 +48,7 @@ func normalizeFilterSelectorTrivia(query string, p *typedProtection, budget *par
 	tokens := searchTokens(query, budget)
 	offsets := newKQLRuneByteIndex(query, budget)
 	budget.reserveWork(len(tokens) + 1)
-	deltas := make([]int, len(tokens)+1)
+	tabular := make([]bool, len(tokens)+1)
 	type scope struct {
 		start   int
 		tabular bool
@@ -57,44 +71,51 @@ func normalizeFilterSelectorTrivia(query string, p *typedProtection, budget *par
 				s := scopes[len(scopes)-1]
 				scopes = scopes[:len(scopes)-1]
 				if s.tabular {
-					deltas[s.start]++
-					deltas[i+1]--
+					tabular[s.start] = true
 				}
 			}
 		}
 	}
-	// An unclosed tabular parenthesis is uncertain through end of input.
 	for _, s := range scopes {
 		if s.tabular {
-			deltas[s.start]++
+			tabular[s.start] = true
 		}
 	}
 	var out strings.Builder
-	last, previous, blocked := 0, -1, 0
-	filter, operator := false, false
+	last, previous := 0, -1
+	type filterScope struct{ filter, operator bool }
+	state := filterScope{}
+	var states []filterScope
 	for i, token := range tokens {
 		budget.step()
-		blocked += deltas[i]
 		if token.GetChannel() != antlr.TokenDefaultChannel {
 			continue
 		}
 		kind := token.GetTokenType()
-		if blocked > 0 {
-			previous = -1
-			continue
-		}
 		switch kind {
+		case KQLLexerLPAREN:
+			states = appendTemporary(states, budget, state)
+			if tabular[i] {
+				state = filterScope{}
+			} else {
+				state.operator = false
+			}
+		case KQLLexerRPAREN:
+			if len(states) > 0 {
+				state = states[len(states)-1]
+				states = states[:len(states)-1]
+			}
 		case KQLLexerPIPE:
-			filter, operator = false, true
+			state = filterScope{operator: true}
 		case KQLLexerSEMICOLON:
-			filter, operator = false, false
+			state = filterScope{}
 		default:
-			if operator {
-				filter = kind == KQLLexerWHERE
-				operator = false
+			if state.operator {
+				state.filter = kind == KQLLexerWHERE
+				state.operator = false
 			}
 		}
-		if filter && kind == KQLLexerQUOTED_IDENTIFIER && previous >= 0 {
+		if state.filter && kind == KQLLexerQUOTED_IDENTIFIER && previous >= 0 {
 			base := tokens[previous]
 			valueEnd := base.GetTokenType() == KQLLexerIDENTIFIER || base.GetTokenType() == KQLLexerQUOTED_IDENTIFIER || base.GetTokenType() == KQLLexerRPAREN || base.GetTokenType() == KQLLexerRBRACKET
 			if valueEnd && token.GetStart() > base.GetStop()+1 {

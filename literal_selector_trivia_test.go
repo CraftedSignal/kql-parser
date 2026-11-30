@@ -147,3 +147,34 @@ func TestLiteralSelectorTriviaResourceBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func TestLiteralSelectorTriviaHiddenCandidatesStayWithinBudget(t *testing.T) {
+	for _, query := range []string{`union T /* ` + strings.Repeat(`x`, 40_000) + ` ["fake"] */ | where X == 1`, `T | where Message == "` + strings.Repeat(`x`, 30_000) + ` [fake]"`} {
+		r := ExtractConditions(query)
+		if len(r.Errors) > 0 || len(r.Conditions) != 1 {
+			t.Fatalf("hidden candidate exhausted budget: errors=%v", r.Errors)
+		}
+	}
+}
+
+func TestLiteralSelectorTriviaNestedTabularFilters(t *testing.T) {
+	for _, query := range []string{`T | join (R | where Bag ["key"] == "x") on Id`, `T | where toscalar(R | where Bag ["key"] == "x" | count) > 1`, `union (R | where Bag ["key"] == "x"), S`} {
+		r := ExtractConditions(query)
+		if len(r.Errors) > 0 {
+			t.Fatalf("nested filter %s: errors=%v", query, r.Errors)
+		}
+		s := AnalyzeQuery(query)
+		if len(s.Errors) > 0 {
+			t.Fatalf("nested semantic %s: errors=%v", query, s.Errors)
+		}
+		if strings.Contains(query, "join") {
+			if len(r.Joins) != 1 || r.Joins[0].Subsearch == nil || len(r.Joins[0].Subsearch.Conditions) != 1 || r.Joins[0].Subsearch.Conditions[0].Field != "Bag.key" {
+				t.Fatalf("join child filter lost: %#v", r.Joins)
+			}
+			if len(s.Joins) != 1 || s.Joins[0].Subquery == nil || len(s.Joins[0].Subquery.Conditions) != 1 || s.Joins[0].Subquery.Conditions[0].Field != "Bag.key" {
+				t.Fatalf("semantic join child lost: %#v", s.Joins)
+			}
+		}
+
+	}
+}

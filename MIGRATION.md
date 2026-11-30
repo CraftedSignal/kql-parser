@@ -48,8 +48,8 @@ not a claim that every accessor form is supported; syntax errors still require
 handling. Within `where`/`filter` stages, literal keys separated from their base
 by whitespace or comments now retain the adjacent accessor's identity and
 preserve authored operand source. Enclosing scalar predicates retain their full
-authored text. Separated literal keys in other contexts, including uncertain
-nested tabular expressions, remain outside this recognition subset.
+authored text. Nested tabular pipelines recognize their own `where` stages; their source
+expressions remain outside this recognition subset, as do other operators.
 
 Consumers must walk `Expression`, handle `BooleanScalar`, and preserve its
 `Text`, `Negated`, `PipeStage`, and `Pipeline`. `Text` is an exact slice of the
