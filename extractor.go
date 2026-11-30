@@ -9101,8 +9101,7 @@ func portableLetPredicates(bindings []LetStatement, fullQuery string, referenced
 			continue
 		}
 		budget.reserveWork(len(binding.Expression))
-		expression := stripFullyWrappedTabularExpression(binding.Expression, budget)
-		expression = stripKQLComments(expression, budget)
+		expression := scanPortableLetExpression(binding.Expression, budget)
 		for _, condition := range extractPortablePredicatesWithLists(expression, lists) {
 			if !containsCondition(conditions, condition) {
 				conditions = append(conditions, condition)
@@ -9110,6 +9109,92 @@ func portableLetPredicates(bindings []LetStatement, fullQuery string, referenced
 		}
 	}
 	return conditions
+}
+
+func scanPortableLetExpression(expression string, budget *parseBudget) string {
+	expression = flattenMaterializeCalls(expression, budget)
+	for {
+		unwrapped := stripFullyWrappedTabularExpression(expression, budget)
+		if unwrapped != expression {
+			expression = unwrapped
+			continue
+		}
+		return stripKQLComments(expression, budget)
+	}
+}
+
+// Flatten only lexer-recognized materialize tabular calls in a let expression.
+// This exposes the authored tabular pipeline to the portable predicate scanner,
+// including calls followed by more pipeline stages, while excluding strings
+// and comments and preserving the argument bytes exactly.
+func flattenMaterializeCalls(expression string, budget *parseBudget) string {
+	for {
+		lexerErrors := &errorListener{budget: budget}
+		stream := preflight(expression, budget, true, lexerErrors)
+		if len(lexerErrors.errors) > 0 {
+			return expression
+		}
+		tokens := stream.GetAllTokens()
+		flattened := false
+		for i, token := range tokens {
+			budget.step()
+			if token.GetChannel() != antlr.TokenDefaultChannel || token.GetTokenType() != KQLLexerMATERIALIZE {
+				continue
+			}
+			open := i + 1
+			for open < len(tokens) && tokens[open].GetChannel() != antlr.TokenDefaultChannel {
+				budget.step()
+				open++
+			}
+			if open >= len(tokens) || tokens[open].GetTokenType() != KQLLexerLPAREN {
+				continue
+			}
+			depth, close := 0, -1
+			for j := open; j < len(tokens); j++ {
+				budget.step()
+				nested := tokens[j]
+				if nested.GetChannel() != antlr.TokenDefaultChannel {
+					continue
+				}
+				switch nested.GetTokenType() {
+				case KQLLexerLPAREN:
+					depth++
+				case KQLLexerRPAREN:
+					depth--
+					if depth == 0 {
+						close = j
+						j = len(tokens)
+					}
+				}
+			}
+			if close <= open+1 {
+				continue // malformed or zero-argument; leave it to normal diagnostics.
+			}
+			byteOffsets := newKQLRuneByteIndex(expression, budget)
+			start := token.GetStart()
+			argStart := tokens[open].GetStop() + 1
+			argEnd := tokens[close].GetStart()
+			end := tokens[close].GetStop() + 1
+			if start < 0 || argStart < start || argEnd < argStart || end < argEnd || end >= len(byteOffsets) {
+				sourceAbort("materialize argument source span unavailable")
+			}
+			startByte, argStartByte := byteOffsets[start], byteOffsets[argStart]
+			argEndByte, endByte := byteOffsets[argEnd], byteOffsets[end]
+			newLength := len(expression) - (endByte - startByte)
+			budget.reserveWork(newLength)
+			var builder strings.Builder
+			builder.Grow(newLength)
+			builder.WriteString(expression[:startByte])
+			builder.WriteString(expression[argStartByte:argEndByte])
+			builder.WriteString(expression[endByte:])
+			expression = builder.String()
+			flattened = true
+			break
+		}
+		if !flattened {
+			return expression
+		}
+	}
 }
 
 // Remove only parentheses proven by lexer tokens to wrap the complete let RHS.
@@ -9230,6 +9315,9 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, bud
 			}
 			if source.TabularExpression() != nil {
 				visitTabular(source.TabularExpression())
+			}
+			if materialize := source.MaterializeExpression(); materialize != nil {
+				visitTabular(materialize.TabularExpression())
 			}
 		}
 		for _, operator := range tabular.AllTabularOperator() {

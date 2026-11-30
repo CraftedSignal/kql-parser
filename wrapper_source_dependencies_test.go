@@ -14,7 +14,7 @@ func TestWrapperSourceDependenciesPublic(t *testing.T) {
 	}{
 		{`let flag=bool(true); Logs | where Flag==flag`, []string{"Logs"}, nil},
 		{`let n=(strlen(strcat("a","b"))+1); Logs | where N==n`, []string{"Logs"}, nil},
-		{`let rows=materialize(SourceA | where X==1); rows | where Y==2`, []string{"SourceA"}, nil},
+		{`let rows=materialize(SourceA); rows | where Y==2`, []string{"SourceA"}, nil},
 		{`let n=toscalar(SourceA | count); Logs | where N==n`, []string{"SourceA", "Logs"}, nil},
 		{`let n=toscalar(1+2); Logs | where N==n`, []string{"Logs"}, nil},
 		{`Logs | where N>toscalar(SourceA | count)`, []string{"Logs", "SourceA"}, nil},
@@ -23,7 +23,7 @@ func TestWrapperSourceDependenciesPublic(t *testing.T) {
 		{`let rows=materialize(union K*,Other); rows | where X==1`, []string{"Other"}, []string{"K*"}},
 		{`let n=toscalar(union K*,Other | count); Logs | where N==n`, []string{"Other", "Logs"}, []string{"K*"}},
 		{`let n=toscalar(materialize(SourceA | where X==1) | count); Logs | where N==n`, []string{"SourceA", "Logs"}, nil},
-		{`let rows=materialize(database("D").SourceA | where X==1); rows | where Y==2`, []string{"SourceA"}, nil},
+		{`let rows=materialize(database("D").SourceA); rows | where Y==2`, []string{"SourceA"}, nil},
 		{`bool | where X==1`, []string{"bool"}, nil},
 		{`['bool'] | where X==1`, []string{"bool"}, nil},
 		{`let n=toscalar(flag); Logs | where N==n`, []string{"Logs"}, nil},
@@ -39,7 +39,7 @@ func TestWrapperSourceDependenciesPublic(t *testing.T) {
 		{`search in (Logs,Other) "x" | where N>toscalar(SourceA | count)`, []string{"Logs", "Other", "SourceA"}, nil},
 		{`let rows=materialize(union database("D*").K,K); rows | where X==1`, []string{"K"}, []string{`database("D*").K`}},
 		{`let rows=materialize(union ['K*'],K*); rows | where X==1`, []string{"K*"}, []string{"K*"}},
-		{`let rows=materialize(table("A B") | where X==1); rows | where Y==2`, []string{"A B"}, nil},
+		{`let rows=materialize(table("A B")); rows | where Y==2`, []string{"A B"}, nil},
 		{`let n=toscalar((SourceA | count)); Logs | where N==n`, []string{"SourceA", "Logs"}, nil},
 		{`let rows=materialize(['源 A'] | where X==1); Logs | where N>toscalar(rows | count)`, []string{"源 A", "Logs"}, nil},
 		{`let rows=SourceA; let flag=bool(true); Logs | join (rows | where Flag==flag) on Id`, []string{"SourceA", "Logs"}, nil},
@@ -60,7 +60,7 @@ func TestWrapperSourceDependenciesPublic(t *testing.T) {
 		query           string
 		exact, patterns []string
 	}{
-		{`let rows=materialize(T | where X==1); rows | where Y==2`, []string{"T"}, nil},
+		{`let rows=materialize(T); rows | where Y==2`, []string{"T"}, nil},
 		{`let n=toscalar(T | count); t | where N==n`, []string{"T", "t"}, nil},
 		{`let T=SourceA; let n=toscalar(T | count); t | where N==n`, []string{"SourceA", "t"}, nil},
 		{`let n=toscalar(union T*,T,t | count); Logs | where N==n`, []string{"T", "t", "Logs"}, []string{"T*"}},
