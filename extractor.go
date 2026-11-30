@@ -6240,21 +6240,44 @@ func partitionBodyHasOpaqueFilters(tokens []antlr.Token, rootStart int, budget *
 		}
 
 		depth := 1
+		operatorStart, mvApplyHeader, mvApplyBody := true, false, false
 		for j := open + 1; j < len(tokens); j++ {
 			budget.step()
+			if tokens[j].GetChannel() != antlr.TokenDefaultChannel {
+				continue
+			}
 			tokenType := tokens[j].GetTokenType()
+			// filter is lexed as an identifier, so recognize it only where a
+			// tabular operator may start, never as a projected or scalar field.
+			if operatorStart && (tokenType == KQLLexerPARSE_WHERE || (tokenType == KQLLexerIDENTIFIER && tokens[j].GetText() == "filter")) {
+				return true
+			}
+			if operatorStart && tokenType == KQLLexerMV_APPLY {
+				mvApplyHeader = true
+			}
+			if tokenType == KQLLexerON && mvApplyHeader {
+				mvApplyBody, mvApplyHeader = true, false
+			}
 			switch tokenType {
 			case KQLLexerWHERE, KQLLexerSEARCH:
 				return true
+			case KQLLexerPIPE:
+				operatorStart, mvApplyHeader = true, false
 			case KQLLexerLPAREN:
 				depth++
+				if mvApplyBody {
+					operatorStart, mvApplyBody = true, false
+				}
 			case KQLLexerRPAREN:
 				depth--
+				operatorStart = false
 				if depth == 0 {
 					j = len(tokens)
 				}
 			case antlr.TokenEOF:
 				return true
+			default:
+				operatorStart = false
 			}
 		}
 		if depth != 0 {
