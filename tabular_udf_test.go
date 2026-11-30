@@ -29,6 +29,12 @@ func TestUsedTabularUDFHasExplicitIncompleteDataflowDiagnostic(t *testing.T) {
 		"direct in nested source":        `let F = () { Hidden | project Id }; Events | where Id in ((F))`,
 		"direct in casefold source":      `let F = () { Hidden | project Id }; Events | where Id in~ (F)`,
 		"alias in source":                `let F = () { Hidden | project Id }; let A = Events | where Id in (F); A`,
+		"alias materialize bare":         `let F = () { Hidden | where X == 1 }; let A = materialize(F); A`,
+		"alias materialize call":         `let F = () { Hidden | where X == 1 }; let A = materialize(F()); A`,
+		"alias materialize nested bare":  `let F = () { Hidden | where X == 1 }; let A = materialize(((F))); A`,
+		"alias materialize nested call":  `let F = () { Hidden | where X == 1 }; let A = materialize(((F()))); A`,
+		"direct materialize bare":        `let F = () { Hidden | where X == 1 }; materialize(F)`,
+		"direct materialize call":        `let F = () { Hidden | where X == 1 }; materialize(F())`,
 		"quoted name":                    `let ['My-F'] = () { Hidden | where X == 1 }; ['My-F']`,
 		"view function":                  `let F = view () { Hidden | where X == 1 }; F`,
 		"view print body":                `let F = view () { print X=1 }; F`,
@@ -90,8 +96,9 @@ func TestTabularUDFResolutionHonorsCaseAndShadowing(t *testing.T) {
 
 func TestUnusedTabularUDFBodyDoesNotLeakIntoQueryResults(t *testing.T) {
 	for label, query := range map[string]string{
-		"lambda": `let F = () { HiddenTable | where Hidden == 1 }; Events | where Visible == 2`,
-		"view":   `let F = view () { HiddenTable | where Hidden == 1 }; Events | where Visible == 2`,
+		"lambda":                    `let F = () { HiddenTable | where Hidden == 1 }; Events | where Visible == 2`,
+		"view":                      `let F = view () { HiddenTable | where Hidden == 1 }; Events | where Visible == 2`,
+		"unused materialized alias": `let F = () { HiddenTable | where Hidden == 1 }; let A = materialize(F); Events | where Visible == 2`,
 	} {
 		t.Run(label, func(t *testing.T) {
 			parsed, semantic := ExtractConditions(query), AnalyzeQuery(query)

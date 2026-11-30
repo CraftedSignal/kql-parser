@@ -245,7 +245,7 @@ func isTabularSourceReference(tokens []antlr.Token, at int, budget *parseBudget)
 	}
 	previous := tokens[start-1].GetTokenType()
 	switch previous {
-	case KQLLexerUNION, KQLLexerJOIN, KQLLexerLOOKUP, KQLLexerIN, KQLLexerIN_CS, KQLLexerNOT_IN, KQLLexerNOT_IN_CS:
+	case KQLLexerUNION, KQLLexerJOIN, KQLLexerLOOKUP, KQLLexerMATERIALIZE, KQLLexerIN, KQLLexerIN_CS, KQLLexerNOT_IN, KQLLexerNOT_IN_CS:
 		return true
 	}
 	if previous == KQLLexerKIND || previous == KQLLexerASSIGN || isJoinFlavor(previous) {
