@@ -124,14 +124,8 @@ func TestReferencedLetFallbackIsUnownedAndDiagnosed(t *testing.T) {
 	if letPredicate.Pipeline != -1 || letPredicate.StageID != "" || letPredicate.InputScopeID != "" {
 		t.Fatalf("let predicate was assigned invented root ownership: %+v", letPredicate)
 	}
-	if result.Expression == nil || !containsString(result.Errors, portableLetPredicateScopeNote) {
-		t.Fatalf("missing scoped uncertainty for let predicate: expression=%+v errors=%v", result.Expression, result.Errors)
-	}
-	if len(scalarLeaves(result.Expression)) != 0 {
-		t.Fatalf("fallback let predicate was fabricated as scalar root expression: %+v", result.Expression)
-	}
-	if referencedConditionIndexes(result.Expression)[1] {
-		t.Fatalf("root expression references unowned let candidate: %+v", result.Expression)
+	if result.Expression != nil || !result.ExpressionIncomplete || !containsString(result.Errors, portableLetPredicateScopeNote) || len(result.ExpressionFragments) != 2 {
+		t.Fatalf("missing scoped expression uncertainty or filter fragments: expression=%+v incomplete=%t fragments=%+v errors=%v", result.Expression, result.ExpressionIncomplete, result.ExpressionFragments, result.Errors)
 	}
 	encoded, err := json.Marshal(result)
 	if err != nil {
@@ -141,13 +135,12 @@ func TestReferencedLetFallbackIsUnownedAndDiagnosed(t *testing.T) {
 	if err := json.Unmarshal(encoded, &decoded); err != nil {
 		t.Fatal(err)
 	}
-	if !containsString(decoded.Errors, portableLetPredicateScopeNote) || decoded.Conditions[1].Pipeline != -1 {
+	if !containsString(decoded.Errors, portableLetPredicateScopeNote) || decoded.Conditions[1].Pipeline != -1 || !decoded.ExpressionIncomplete || decoded.Expression != nil || len(decoded.ExpressionFragments) != 2 {
 		t.Fatalf("JSON dropped scope uncertainty or unowned marker: %+v", decoded)
 	}
 
 	semantic := AnalyzeQuery(query)
-	semanticFields := semanticExpressionFields(semantic.Expression)
-	if !containsString(semantic.Errors, portableLetPredicateScopeNote) || len(semantic.Conditions) != 2 || !semanticFields["Z"] || semanticFields["X"] {
+	if !containsString(semantic.Errors, portableLetPredicateScopeNote) || len(semantic.Conditions) != 2 || !semantic.ExpressionIncomplete || semantic.Expression != nil || len(semantic.ExpressionFragments) != 2 {
 		t.Fatalf("semantic API did not preserve explicit uncertainty: %+v", semantic)
 	}
 

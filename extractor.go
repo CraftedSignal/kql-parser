@@ -6345,6 +6345,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 			allErrors = append(allErrors, note)
 		}
 	}
+	letExpressionIncomplete := false
 	if len(letStatements) > 0 {
 		referencedLets := rootReferencedLetBindings(tree, letStatements, budget)
 		letPortablePredicates := portableLetPredicates(letStatements, query, referencedLets, budget)
@@ -6363,12 +6364,20 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 		if appendedLetPredicate {
 			allErrors = append(allErrors, portablePredicateExtractionNote, portableLetPredicateScopeNote)
+			letExpressionIncomplete = true
 		} else if rootReferencesAnyLetBinding(referencedLets) &&
 			portableLetPredicatesHaveUnscopedEntries(portableLetPredicates(letStatements, query, nil, budget), rawConditions) {
 			// A let chain may make predicates reachable even when the root only
 			// names an intermediate binding. Report the incomplete ownership
 			// rather than guessing which nested binding contributes it.
 			allErrors = append(allErrors, portableLetPredicateScopeNote)
+			letExpressionIncomplete = true
+		} else if rootReferencesAnyLetBinding(referencedLets) && referencedLetContainsFilter(letStatements, referencedLets, budget) {
+			// Even when the portable predicate scanner cannot translate a let
+			// filter, its reachable presence prevents publishing a complete root
+			// expression based only on downstream filters.
+			allErrors = append(allErrors, portableLetPredicateScopeNote)
+			letExpressionIncomplete = true
 		}
 	}
 	keyword := ""
@@ -6393,7 +6402,8 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 			allErrors = append(allErrors, portableKeywordExtractionNote)
 		}
 	}
-	expressionIncomplete := len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && hasUnionBranchFilters(tree, budget)
+	unionExpressionIncomplete := len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && hasUnionBranchFilters(tree, budget)
+	expressionIncomplete := len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && (unionExpressionIncomplete || letExpressionIncomplete)
 	var expressionFragments []*ConditionExpression
 	if expressionIncomplete {
 		expression = nil
@@ -6429,7 +6439,10 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 			budget.reserveOutput(1)
 			expressionFragments = append(expressionFragments, &ConditionExpression{Operator: BooleanCondition, ConditionIndex: index})
 		}
-		const warning = "boolean-expression: union input filters cannot be represented by one complete expression"
+		warning := "boolean-expression: reachable let-scoped filters have unknown source ownership, so no complete expression can be published"
+		if unionExpressionIncomplete {
+			warning = "boolean-expression: union input filters cannot be represented by one complete expression"
+		}
 		budget.reserveMetadataStrings(1, warning)
 		dataflowWarnings = append(dataflowWarnings, warning)
 	}
@@ -9155,6 +9168,7 @@ func extractPortableRootPredicatesWithBindings(query, letBindings string) []Cond
 func extractPortablePredicatesWithLists(query string, lists map[string][]string) []Condition {
 	var conditions []Condition
 	for _, expr := range extractWhereExpressions(query) {
+		expr = trimPortablePredicateUnionLegTail(expr)
 		for _, part := range splitBooleanConditions(expr) {
 			cond, ok := parsePortablePredicate(part, lists)
 			if !ok {
@@ -9166,6 +9180,35 @@ func extractPortablePredicatesWithLists(query string, lists map[string][]string)
 		}
 	}
 	return conditions
+}
+
+// Parenthesized union legs can leave the leg-closing `)` and following union
+// operands in the same pipe-delimited segment as a let-local where expression.
+// Trim only a close parenthesis that is unmatched within the predicate text;
+// balanced grouping and function-call parentheses remain part of the predicate.
+func trimPortablePredicateUnionLegTail(expression string) string {
+	depth := 0
+	for i := 0; i < len(expression); {
+		if isStringLiteralStart(expression, i) {
+			end := stringLiteralEnd(expression, i)
+			if end < 0 {
+				return expression
+			}
+			i = end
+			continue
+		}
+		switch expression[i] {
+		case '(':
+			depth++
+		case ')':
+			if depth == 0 {
+				return strings.TrimSpace(expression[:i])
+			}
+			depth--
+		}
+		i++
+	}
+	return strings.TrimSpace(expression)
 }
 
 func extractPortableRootPredicatesWithLists(query string, lists map[string][]string) []Condition {
@@ -9210,6 +9253,29 @@ func portableLetPredicates(bindings []LetStatement, fullQuery string, referenced
 		}
 	}
 	return conditions
+}
+
+func referencedLetContainsFilter(bindings []LetStatement, referenced map[string]bool, budget *parseBudget) bool {
+	for _, binding := range bindings {
+		budget.step()
+		if !referenced[binding.Name] {
+			continue
+		}
+		expression := scanPortableLetExpression(binding.Expression, budget)
+		lexerErrors := &errorListener{budget: budget}
+		stream := preflight(expression, budget, true, lexerErrors)
+		if len(lexerErrors.errors) > 0 {
+			return true
+		}
+		for _, token := range stream.GetAllTokens() {
+			budget.step()
+			if token.GetChannel() == antlr.TokenDefaultChannel &&
+				(token.GetTokenType() == KQLLexerWHERE || token.GetTokenType() == KQLLexerSEARCH) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func scanPortableLetExpression(expression string, budget *parseBudget) string {
