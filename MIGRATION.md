@@ -45,7 +45,11 @@ a fabricated `Bag._dyn` field. Boolean groups retain their other condition and
 scalar leaves. Adjacent literal-key access (`Bag["key"]` or `Bag.key`) and a
 real authored `Bag._dyn` field keep their existing condition semantics. This is
 not a claim that every accessor form is supported; syntax errors still require
-handling, including the existing whitespace/comment-separated literal-key gap.
+handling. Within `where`/`filter` stages, literal keys separated from their base
+by whitespace or comments now retain the adjacent accessor's identity and
+preserve authored operand source. Enclosing scalar predicates retain their full
+authored text. Separated literal keys in other contexts, including uncertain
+nested tabular expressions, remain outside this recognition subset.
 
 Consumers must walk `Expression`, handle `BooleanScalar`, and preserve its
 `Text`, `Negated`, `PipeStage`, and `Pipeline`. `Text` is an exact slice of the

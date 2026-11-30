@@ -377,6 +377,7 @@ func markNullEscapeStrings(query string, p *typedProtection, budget *parseBudget
 type letOrigin struct {
 	source, binding, listSource, normalized, referenceValue string
 	opaqueReference, bracketReference                       bool
+	selectorTrivia                                          bool
 }
 
 type typedProtection struct {

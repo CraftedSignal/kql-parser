@@ -685,6 +685,11 @@ func normalizeBudgetedMetadata(query string, strict bool, budget *parseBudget, m
 	budget.input(normalized)
 	budget.step()
 
+	if metadata != nil {
+		normalized = normalizeFilterSelectorTrivia(normalized, metadata.typed, budget, kqlRecorder(metadata, budget))
+		budget.input(normalized)
+	}
+
 	// Normalize dot-bracket pattern: obj.[0] -> obj[0], obj.["key"] -> obj["key"]
 	// This unusual KQL syntax isn't handled by our grammar
 	if metadata != nil {
@@ -7787,6 +7792,13 @@ func (e *conditionExtractor) EnterComparisonExpression(ctx *ComparisonExpression
 		e.budget.step()
 		e.budget.reserveOutput(1)
 		e.expressionLeaves[ctx] = &ConditionExpression{Operator: BooleanScalar, Scalar: &ScalarPredicate{Text: kqlSourceText(ctx, e.budget), PipeStage: e.currentStage, Pipeline: e.currentPipeline()}}
+		if e.typed.hasSelectorTrivia(ctx) && e.sourceOwners != nil {
+			authored, ok := e.sourceOwners.authoredContext(ctx, e.budget)
+			if !ok {
+				sourceAbort("selector predicate lacks authored occurrence")
+			}
+			e.expressionLeaves[ctx].Scalar.Text = authored
+		}
 	}
 	start := len(e.conditions)
 	defer func() {
