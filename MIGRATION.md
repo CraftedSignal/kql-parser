@@ -1,5 +1,11 @@
 # Scalar filter predicates
 
+Filters inside `fork` branches or a `facet ... with (...)` pipeline now cause
+`ExpressionIncomplete=true` and omit the root `Expression`. Earlier versions
+could publish an outer filter as though it described all result tables. Known
+outer conditions and expression fragments remain available; branch predicates
+are not combined into a single expression.
+
 ## Ordered field provenance
 
 `ParseResult.Dataflow` and `SemanticQuery.Dataflow` add ordered stages, immutable

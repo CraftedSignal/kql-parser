@@ -104,6 +104,13 @@ stages, or unknown tabular source functions also fail closed: they can execute f
 The guard recognizes known transformations without claiming result equivalence
 for limits, aggregation, expansion, or joins.
 
+`fork` branches and a `facet ... with (...)` pipeline can have their own
+filters and produce separate result tables. When those scoped filters are
+present, the parser retains known outer conditions and fragments, omits the
+complete `Expression`, and sets `ExpressionIncomplete`. It does not combine
+filters from separate result tables. Unfiltered branches do not trigger this
+guard.
+
 `ExpressionIncomplete` concerns the Boolean filter composition represented by
 `Expression` and `ExpressionFragments`: when filters are present,
 `ExpressionIncomplete == false` means the parser has not identified a missing
