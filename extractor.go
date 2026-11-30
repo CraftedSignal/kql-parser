@@ -686,7 +686,7 @@ func normalizeBudgetedMetadata(query string, strict bool, budget *parseBudget, m
 	budget.step()
 
 	if metadata != nil {
-		normalized = normalizeFilterSelectorTrivia(normalized, metadata.typed, budget, kqlRecorder(metadata, budget))
+		normalized = normalizeFilterSelectorTrivia(normalized, metadata.typed, budget, kqlRecorder(metadata, budget), metadata.selectorPreflight)
 		budget.input(normalized)
 	}
 
@@ -6319,7 +6319,8 @@ func extractConditionsInternal(query string, budget *parseBudget) (result *Parse
 func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (result *ParseResult) {
 	query := source.Authored
 	budget.input(query)
-	rawStream := preflight(query, budget, false, nil)
+	selectorInventory := &kqlSelectorPreflight{}
+	rawStream := preflight(query, budget, false, nil, selectorInventory)
 	unionHeaderScan := &kqlSourceRecorder{Budget: budget}
 	if hasMalformedUnionParameters(scanUnionParameterSpans(query, unionHeaderScan)) {
 		budget.reserveOutput(1)
@@ -6335,7 +6336,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	} else {
 		restoreChildMembershipMarkers(mappedSource, budget)
 	}
-	normalization := &kqlNormalizationMetadata{}
+	normalization := &kqlNormalizationMetadata{selectorPreflight: selectorInventory}
 	normalization.mapped = mappedSource
 	if len(source.Inherited) > 0 {
 		normalization.typed = &typedProtection{markers: source.Inherited}

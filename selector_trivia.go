@@ -7,11 +7,44 @@ import (
 	"github.com/antlr4-go/antlr/v4"
 )
 
+// The required raw preflight already distinguishes syntax from hidden trivia.
+// Keep a conservative candidate inventory while tokens are emitted, avoiding a
+// second source scan when no separated selector can reach normalization.
+type kqlSelectorPreflight struct {
+	previous antlr.Token
+	possible bool
+}
+
+func (inventory *kqlSelectorPreflight) observe(token antlr.Token, budget *parseBudget) {
+	if inventory.possible || token.GetChannel() != antlr.TokenDefaultChannel {
+		return
+	}
+	kind := token.GetTokenType()
+	if kind == KQLLexerERROR_CHAR {
+		inventory.possible = true
+		return
+	}
+	if kind == KQLLexerQUOTED_IDENTIFIER {
+		budget.step()
+		if previous := inventory.previous; previous != nil && token.GetStart() > previous.GetStop()+1 {
+			switch previous.GetTokenType() {
+			case KQLLexerIDENTIFIER, KQLLexerQUOTED_IDENTIFIER, KQLLexerRPAREN, KQLLexerRBRACKET, KQLLexerCLIENT_PARAMETER, KQLLexerPATTERN, KQLLexerNODES:
+				inventory.possible = true
+			}
+		}
+	}
+	inventory.previous = token
+}
+
 // normalizeFilterSelectorTrivia joins a separated quoted selector to a scalar
 // base only inside a where stage. Tokens establish context; literal/comment
 // spelling cannot turn an operator or a standalone quoted column into a base.
 // Nested tabular scopes start in source context and recognize their own filters.
-func normalizeFilterSelectorTrivia(query string, p *typedProtection, budget *parseBudget, recorder *kqlSourceRecorder) string {
+func normalizeFilterSelectorTrivia(query string, p *typedProtection, budget *parseBudget, recorder *kqlSourceRecorder, inventories ...*kqlSelectorPreflight) string {
+	if len(inventories) > 0 && inventories[0] != nil && !inventories[0].possible {
+		budget.step()
+		return query
+	}
 	// Most queries have no separated quoted selector. Avoid a second lexer
 	// pass (and its shared work cost) for ordinary IOC lists or long comments.
 	candidate := false

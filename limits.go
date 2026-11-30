@@ -173,16 +173,20 @@ type budgetLexer struct {
 	source                        string
 	complete, hasQuotedIdentifier bool
 	antlr.Lexer
-	budget     *parseBudget
-	charge     bool
-	tokens     int
-	delimiters []int
+	budget            *parseBudget
+	charge            bool
+	selectorInventory *kqlSelectorPreflight
+	tokens            int
+	delimiters        []int
 }
 
 func (l *budgetLexer) NextToken() antlr.Token {
 	l.budget.step()
 	token := l.Lexer.NextToken()
 	kind := token.GetTokenType()
+	if l.selectorInventory != nil {
+		l.selectorInventory.observe(token, l.budget)
+	}
 	if kind == antlr.TokenEOF {
 		l.complete = true
 		return token
@@ -243,7 +247,7 @@ func (s *budgetTokenStream) Get(i int) antlr.Token {
 	return s.CommonTokenStream.Get(i)
 }
 
-func preflight(query string, b *parseBudget, charge bool, listener *errorListener) *antlr.CommonTokenStream {
+func preflight(query string, b *parseBudget, charge bool, listener *errorListener, inventories ...*kqlSelectorPreflight) *antlr.CommonTokenStream {
 	b.input(query)
 	input := &budgetCharStream{CharStream: antlr.NewInputStream(query), budget: b}
 	lexer := NewKQLLexer(input)
@@ -252,6 +256,9 @@ func preflight(query string, b *parseBudget, charge bool, listener *errorListene
 		lexer.AddErrorListener(listener)
 	}
 	limited := &budgetLexer{Lexer: lexer, budget: b, charge: charge, source: query}
+	if len(inventories) > 0 {
+		limited.selectorInventory = inventories[0]
+	}
 	stream := antlr.NewCommonTokenStream(limited, antlr.TokenDefaultChannel)
 	stream.Fill()
 	stream.Seek(0)

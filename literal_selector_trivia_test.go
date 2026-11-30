@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -176,5 +177,65 @@ func TestLiteralSelectorTriviaNestedTabularFilters(t *testing.T) {
 			}
 		}
 
+	}
+}
+
+// A long input with two lets, 34 filter stages and 51 conditions already pays
+// for raw preflight. Its ordinary scalar syntax has no quoted selector tokens.
+// Keep the remaining work allowance narrow enough to catch re-scanning it for
+// an irrelevant selector candidate, without changing production budget policy.
+func TestLiteralSelectorTriviaReusesRequiredPreflight(t *testing.T) {
+	var query strings.Builder
+	query.WriteString(`let note = "` + strings.Repeat("x", 7000) + `"; let n=1; T`)
+	for i := 0; i < 34; i++ {
+		fmt.Fprintf(&query, ` | where F%d == "x"`, i)
+		if i < 17 {
+			fmt.Fprintf(&query, ` and G%d == n`, i)
+		}
+	}
+	limits := defaultParseLimits()
+	limits.maxWork = 211500
+	r := extractConditionsContext(context.Background(), query.String(), limits)
+	if len(r.Errors) > 0 || len(r.Conditions) != 51 {
+		t.Fatalf("irrelevant selector work exhausted allowance: conditions=%d errors=%v", len(r.Conditions), r.Errors)
+	}
+}
+
+func TestLiteralSelectorTriviaPreflightInventoryConservative(t *testing.T) {
+	for _, query := range []string{
+		`T | where Bag /* gap */ ["key"] == "x"`, `T | where Bag [ // inside
+'key'] == "x"`, `T | where Bag["key"] ["other"] == "x"`, `T | where tolower(Bag ["key"]) == "x"`, `T | join (R | where Bag ["key"] == "x") on Id`, `T | where pattern ["key"] == "x"`, `T | where {Bag} ["key"] == "x"`, `T | where \nBag ["key"] == "x"`,
+	} {
+		budget, done := newParseBudget(context.Background(), defaultParseLimits())
+		inventory := &kqlSelectorPreflight{}
+		preflight(query, budget, true, nil, inventory)
+		if !inventory.possible {
+			done()
+			t.Fatalf("raw preflight false negative: %s", query)
+		}
+		charged := budget.tokens
+		normalizeFilterSelectorTrivia(query, nil, budget, nil, inventory)
+		if budget.tokens != charged {
+			done()
+			t.Fatalf("selector pass charged tokens twice: %d -> %d", charged, budget.tokens)
+		}
+		done()
+	}
+	for _, query := range []string{`T | where Text == "Bag [\"key\"]"`, `T /* Bag ["key"] */ | where X == 1`, `T | where Bag["key"] == "x"`, `T | where User == ['Name']`} {
+		budget, done := newParseBudget(context.Background(), defaultParseLimits())
+		inventory := &kqlSelectorPreflight{}
+		preflight(query, budget, false, nil, inventory)
+		if inventory.possible {
+			done()
+			t.Fatalf("irrelevant raw candidate: %s", query)
+		}
+		// Required preflight owns the scan; the negative selector path does only
+		// its own cooperative check, rather than rescanning charged source bytes.
+		budget.limits.maxWork = budget.work + 1
+		if got := normalizeFilterSelectorTrivia(query, nil, budget, nil, inventory); got != query {
+			done()
+			t.Fatalf("negative candidate rewritten: %s", got)
+		}
+		done()
 	}
 }
