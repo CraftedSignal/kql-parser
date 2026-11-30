@@ -6465,8 +6465,12 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	}
 	partitionExpressionIncomplete := normalization.partitionExpressionIncomplete
 	letExpressionIncomplete := false
+	parseWhereExpressionIncomplete := hasParseWhereStage(rawStream.GetAllTokens(), utf8.RuneCountInString(query[:rootStart]), budget)
 	if len(letStatements) > 0 {
 		referencedLets, unresolvedLetReferences := rootReferencedLetBindings(tree, letStatements, budget)
+		if referencedLetHasParseWhere(letStatements, referencedLets, budget) {
+			parseWhereExpressionIncomplete = true
+		}
 		if referencedLetHasOpaquePartitionFilters(letStatements, referencedLets, budget) {
 			partitionExpressionIncomplete = true
 		}
@@ -6539,7 +6543,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 	}
 	unionExpressionIncomplete := len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && hasUnionBranchFilters(tree, budget)
-	expressionIncomplete := partitionExpressionIncomplete || len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && (unionExpressionIncomplete || letExpressionIncomplete)
+	expressionIncomplete := partitionExpressionIncomplete || parseWhereExpressionIncomplete || len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && (unionExpressionIncomplete || letExpressionIncomplete)
 	var expressionFragments []*ConditionExpression
 	if expressionIncomplete {
 		expression = nil
@@ -6575,15 +6579,25 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 			budget.reserveOutput(1)
 			expressionFragments = append(expressionFragments, &ConditionExpression{Operator: BooleanCondition, ConditionIndex: index})
 		}
-		warning := "boolean-expression: reachable let-scoped filters have unknown source ownership, so no complete expression can be published"
+		warning := ""
+		if letExpressionIncomplete {
+			warning = "boolean-expression: reachable let-scoped filters have unknown source ownership, so no complete expression can be published"
+		}
 		if unionExpressionIncomplete {
 			warning = "boolean-expression: union input filters cannot be represented by one complete expression"
 		}
 		if partitionExpressionIncomplete {
 			warning = partitionExpressionIncompleteNote
 		}
+		if warning == "" {
+			warning = parseWhereExpressionIncompleteNote
+		}
 		budget.reserveMetadataStrings(1, warning)
 		dataflowWarnings = append(dataflowWarnings, warning)
+		if parseWhereExpressionIncomplete && warning != parseWhereExpressionIncompleteNote {
+			budget.reserveMetadataStrings(1, parseWhereExpressionIncompleteNote)
+			dataflowWarnings = append(dataflowWarnings, parseWhereExpressionIncompleteNote)
+		}
 	}
 
 	dataSources, dataSourcePatterns, protectedSourceInventory := extractPortableSourceInventory(query, normalizedQuery, source.LexicalLets, budget, sourceInventoryContext{mapped: mappedSource, tokens: rawStream.GetAllTokens(), selectors: selectors})
@@ -9073,6 +9087,7 @@ func findMatchingParen(s string, open int) int {
 // extractPortableConditions extracts translatable conditions from KQL shapes
 // that parse successfully but do not produce portable predicates in the tree walker.
 const portableLetPredicateScopeNote = "portable predicate extraction skipped let-scoped filters because their source pipeline ownership is unavailable"
+const parseWhereExpressionIncompleteNote = "boolean-expression: parse-where can filter rows whose pattern does not match, so no complete expression can be published"
 
 func extractPortableConditionsWithBindings(originalQuery, normalizedQuery string, allowGenericKeyword bool, letBindings string) ([]Condition, string) {
 	originalQuery = stripKQLComments(originalQuery)
@@ -9414,6 +9429,40 @@ func referencedLetContainsFilter(bindings []LetStatement, referenced map[int]boo
 				return true
 			}
 		}
+	}
+	return false
+}
+
+func referencedLetHasParseWhere(bindings []LetStatement, referenced map[int]bool, budget *parseBudget) bool {
+	for index, binding := range bindings {
+		budget.step()
+		if !referenced[index] {
+			continue
+		}
+		lexerErrors := &errorListener{budget: budget}
+		stream := preflight(binding.Expression, budget, true, lexerErrors)
+		if hasParseWhereStage(stream.GetAllTokens(), 0, budget) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasParseWhereStage recognizes only a lexer-visible parse-where operator at
+// the start of a pipeline stage. Tokenization naturally excludes comments and
+// string contents; callers provide the source offset after leading let blocks
+// when checking the selected root query.
+func hasParseWhereStage(tokens []antlr.Token, sourceStart int, budget *parseBudget) bool {
+	previousDefault := -1
+	for _, token := range tokens {
+		budget.step()
+		if token.GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		if token.GetStart() >= sourceStart && token.GetTokenType() == KQLLexerPARSE_WHERE && previousDefault == KQLLexerPIPE {
+			return true
+		}
+		previousDefault = token.GetTokenType()
 	}
 	return false
 }

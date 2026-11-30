@@ -82,6 +82,14 @@ incomplete predicate details, not as a complete formula. The
 `boolean-expression:` warning explains this limitation. Filters only after an
 unfiltered `union` retain their complete expression.
 
+`parse-where` is also treated as a hidden row filter: rows that fail its parse
+pattern are removed even though the parser does not expose that predicate.
+When such an operator appears in the selected query or a referenced `let`,
+explicit `Conditions` and their fragments remain available, while the complete
+`Expression` is omitted and `ExpressionIncomplete` is true. Plain `parse`,
+unused lets, comments, and string contents do not make the expression
+incomplete.
+
 `ExtractConditions` and `AnalyzeQuery` expose an additive `Dataflow` graph.
 Named `Pipeline.Source` values and dataflow input-scope `Source` values retain
 the authenticated authored table/let reference, including qualification, quoting,
