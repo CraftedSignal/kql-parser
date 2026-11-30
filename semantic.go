@@ -19,7 +19,7 @@ type SemanticQuery struct {
 	// ExpressionIncomplete means no complete Boolean expression is published
 	// because its cross-pipeline logic cannot be represented by a single tree.
 	ExpressionIncomplete bool              `json:"expression_incomplete,omitempty"`
-	DataSources          []string          `json:"data_sources,omitempty"`
+	DataSources          []string          `json:"data_sources,omitempty"` // Bounded authored physical-source inventory; ordinary let RHSs are included even if unused or shadowed. Not runtime-resolved.
 	DataSourcePatterns   []string          `json:"data_source_patterns,omitempty"`
 	LetStatements        []LetStatement    `json:"let_statements,omitempty"`
 	ComputedFields       map[string]string `json:"computed_fields,omitempty"`

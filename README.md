@@ -94,10 +94,14 @@ selector, such as `K*`, rather than the wildcard-stripped parser token. Supporte
 template placeholders such as `{SourceTable}` and `{{SourceTable}}` likewise
 retain authored spelling instead of the temporary table used for parsing.
 This is textual provenance, not server-side entity resolution; datasource
-inventory is a separate representation. Search inventory keeps its effective
-native names independently, so a supported `{SourceTable}` replacement can
-remain `SecurityEvent` in `DataSources` while graph source retains the template.
-Generated operator-first inputs are excluded from both representations.
+inventory is a separate representation. `Dataflow` follows the selected query's
+authored pipeline, rather than collecting every source occurrence in all `let`
+RHSs. A source listed from an unused or shadowed ordinary `let` can therefore
+appear in `DataSources` without appearing in the graph. Search inventory keeps
+its effective native names independently, so a supported `{SourceTable}`
+replacement can remain `SecurityEvent` in `DataSources` while graph source
+retains the template. Generated operator-first inputs are excluded from both
+representations.
 
 The graph's ordered stages retain authored command/source text, immutable input and
 output scopes, and bindings for supported assignments, projections, renames,
@@ -250,6 +254,15 @@ introduce sources; function/property continuations are not treated as standalone
 quoted table identities. Authored stage source remains unchanged. Unquoted
 builtin/operator recognition and the existing table-name-only datasource
 representation are unchanged.
+
+`DataSources` is a bounded inventory of authored physical references, not a list
+of resolved runtime inputs. For ordinary `let` statements, it includes physical
+references in the authored RHS even when a binding is unused or shadowed by a
+later declaration. That does not mean those definitions are selected or
+executed. The inventory is not a complete lexical walk of every expression:
+unused tabular user-defined function bodies are intentionally excluded, and
+unsupported constructs may omit references. No source is resolved against a
+server schema.
 
 [Wildcard union source selectors](https://learn.microsoft.com/en-us/kusto/query/union-operator)
 are preserved separately in `DataSourcePatterns`

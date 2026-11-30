@@ -56,7 +56,7 @@ type ParseResult struct {
 	// expression without inventing relationships, such as filters scoped to
 	// separate union inputs.
 	ExpressionIncomplete bool              `json:"expression_incomplete,omitempty"`
-	DataSources          []string          `json:"data_sources,omitempty"`         // Table/source names referenced by the query
+	DataSources          []string          `json:"data_sources,omitempty"`         // Bounded authored physical-source inventory; ordinary let RHSs are included even if unused or shadowed. Not runtime-resolved.
 	DataSourcePatterns   []string          `json:"data_source_patterns,omitempty"` // Authored wildcard source selectors; not resolved physical tables
 	LetStatements        []LetStatement    `json:"let_statements,omitempty"`       // KQL let variable definitions
 	ComputedFields       map[string]string `json:"computed_fields,omitempty"`      // Map of computed field name -> source field (from extend)
