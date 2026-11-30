@@ -156,7 +156,7 @@ func replaceRegexOutsideProtected(query string, pattern *regexp.Regexp, replacem
 
 var typedTimespanSuffix = regexp.MustCompile(`(?i)\b[0-9]+(?:minutes|minute|min|seconds|second|sec|hours|hour|days|day)\b`)
 var typedTrailingDecimal = regexp.MustCompile(`[0-9]+\.`)
-var typedBracketReference = regexp.MustCompile(`\b[0-9]*[A-Za-z_][A-Za-z0-9_]*(?:\.)?\[(?:'[^'\r\n]*'|"[^"\r\n]*"|[0-9]+)\]`)
+var typedBracketReference = regexp.MustCompile(`\b[0-9]*[A-Za-z_][A-Za-z0-9_]*(?:\.)?\[(?:'[^'\r\n]*'|"[^"\r\n]*"|-?[0-9]+)\]`)
 var typedNumericReference = regexp.MustCompile(`\b[0-9]+[A-Za-z_][A-Za-z0-9_]*\b`)
 
 func completeBracketReferenceEnd(query string, end int, budget *parseBudget) int {
@@ -178,6 +178,19 @@ func completeBracketReferenceEnd(query string, end int, budget *parseBudget) int
 					i = next
 					continue
 				}
+			}
+			if strings.HasPrefix(query[i:], "/*") {
+				if close := strings.Index(query[i+2:], "*/"); close >= 0 {
+					i += close + 4
+					continue
+				}
+			}
+			if strings.HasPrefix(query[i:], "//") {
+				for i < len(query) && query[i] != '\n' && query[i] != '\r' {
+					budget.step()
+					i++
+				}
+				continue
 			}
 			switch query[i] {
 			case '[':
