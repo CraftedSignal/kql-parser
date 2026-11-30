@@ -336,6 +336,8 @@ func TestPartitionMembershipAllowsOnlyDocumentedScalarStringCalls(t *testing.T) 
 		`T | partition by K (where X in (ToLower("A")))`,
 		`T | partition by K (where X in (obj.tolower("A")))`,
 		`T | partition by K (where X in (tolower(Y)))`,
+		`T | partition by K (where X in (tolower(-1)))`,
+		`T | partition by K (where X in (tolower(1)))`,
 		`T | partition by K (where X in (tolower("A" + "B")))`,
 		`T | partition by K (where X in (tolower(U | project Y)))`,
 	}

@@ -326,7 +326,12 @@ func partitionMembershipSafeStringScalarTokens(tokens []antlr.Token, allowBuilti
 		budget.step()
 		return tokens[0].GetTokenType() == KQLLexerSTRING_LITERAL || tokens[0].GetTokenType() == KQLLexerVERBATIM_STRING || tokens[0].GetTokenType() == KQLLexerMULTILINE_STRING
 	}
-	return partitionMembershipSafeScalarTokens(tokens, allowBuiltinStringCalls, budget)
+	if !allowBuiltinStringCalls || len(tokens) < 4 || tokens[0].GetTokenType() != KQLLexerIDENTIFIER || tokens[1].GetTokenType() != KQLLexerLPAREN ||
+		tokens[len(tokens)-1].GetTokenType() != KQLLexerRPAREN || (tokens[0].GetText() != "tolower" && tokens[0].GetText() != "toupper") ||
+		!partitionMembershipOuterCallParens(tokens, budget) {
+		return false
+	}
+	return partitionMembershipSafeStringScalarTokens(tokens[2:len(tokens)-1], allowBuiltinStringCalls, budget)
 }
 
 func partitionMembershipOuterParens(tokens []antlr.Token, budget *parseBudget) bool {
