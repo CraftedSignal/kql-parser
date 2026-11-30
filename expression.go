@@ -24,14 +24,24 @@ type ConditionExpression struct {
 }
 
 func buildConditionExpression(tree antlr.Tree, conditions []Condition, budget *parseBudget, extraction ...*conditionExtractor) *ConditionExpression {
+	expression, _ := buildConditionExpressionWithFragments(tree, conditions, budget, extraction...)
+	return expression
+}
+
+// buildConditionExpressionWithFragments preserves each authored where/search
+// filter independently while also building the historical combined tree.
+// The combined tree is only suitable when the caller knows every filter has
+// one shared Boolean scope (for example, one input pipeline).
+func buildConditionExpressionWithFragments(tree antlr.Tree, conditions []Condition, budget *parseBudget, extraction ...*conditionExtractor) (*ConditionExpression, []*ConditionExpression) {
 	if tree == nil {
-		return nil
+		return nil, nil
 	}
 	builder := &kqlExpressionBuilder{conditions: conditions, budget: budget}
 	if len(extraction) > 0 {
 		builder.leaves = extraction[0].expressionLeaves
 	}
 	var expression *ConditionExpression
+	var fragments []*ConditionExpression
 	for _, filter := range collectKQLFilterOperators(tree, budget) {
 		budget.step()
 		var leaf *ConditionExpression
@@ -43,12 +53,15 @@ func buildConditionExpression(tree antlr.Tree, conditions []Condition, budget *p
 				leaf = extraction[0].searchLeaves[ctx]
 			}
 		}
+		if leaf != nil {
+			fragments = append(fragments, leaf)
+		}
 		expression = combineConditionExpressions(BooleanAnd, expression, leaf, budget)
 	}
 	if expression != nil && builder.next == len(conditions) {
-		return expression
+		return expression, fragments
 	}
-	return nil
+	return nil, nil
 }
 
 func collectKQLFilterOperators(tree antlr.Tree, budget *parseBudget) []antlr.Tree {
@@ -74,6 +87,74 @@ func collectKQLFilterOperators(tree antlr.Tree, budget *parseBudget) []antlr.Tre
 	}
 	visit(tree)
 	return filters
+}
+
+// hasUnionBranchFilters reports when a filter is scoped to an input of a
+// union. A flat condition list cannot represent that an output row may come
+// from any one of several independently filtered inputs. In pipe form, the
+// operators before union filter only its left input; parenthesized union legs
+// have their own tabular expression scopes.
+func hasUnionBranchFilters(tree antlr.Tree, budget *parseBudget) bool {
+	query, ok := tree.(*QueryContext)
+	if !ok || query.TabularExpression() == nil {
+		return false
+	}
+
+	var containsFilter func(antlr.Tree) bool
+	containsFilter = func(node antlr.Tree) bool {
+		budget.step()
+		switch node.(type) {
+		case IJoinOperatorContext, ILookupOperatorContext:
+			return false
+		case IWhereOperatorContext, ISearchOperatorContext:
+			return true
+		}
+		for i := 0; i < node.GetChildCount(); i++ {
+			if containsFilter(node.GetChild(i)) {
+				return true
+			}
+		}
+		return false
+	}
+
+	var visit func(antlr.Tree) bool
+	visit = func(node antlr.Tree) bool {
+		budget.step()
+		if expression, ok := node.(ITabularExpressionContext); ok {
+			operators := expression.AllTabularOperator()
+			for index, operator := range operators {
+				budget.step()
+				union := operator.UnionOperator()
+				if union == nil {
+					continue
+				}
+				if source := expression.TabularSource(); source != nil && containsFilter(source) {
+					return true
+				}
+				for _, prior := range operators[:index] {
+					budget.step()
+					if containsFilter(prior) {
+						return true
+					}
+				}
+				if tables := union.UnionTables(); tables != nil {
+					for _, table := range tables.AllUnionTable() {
+						budget.step()
+						if leg := table.TabularExpression(); leg != nil && containsFilter(leg) {
+							return true
+						}
+					}
+				}
+			}
+		}
+		for i := 0; i < node.GetChildCount(); i++ {
+			if visit(node.GetChild(i)) {
+				return true
+			}
+		}
+		return false
+	}
+	return visit(query.TabularExpression())
 }
 
 type kqlExpressionBuilder struct {

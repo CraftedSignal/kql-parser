@@ -81,75 +81,81 @@ func classifyComplexWhere(result *ParseResult) bool {
 			return true
 		}
 	}
-	if result.Expression == nil {
-		return false
+	expressions := []*ConditionExpression{result.Expression}
+	if result.ExpressionIncomplete {
+		expressions = append(expressions, result.ExpressionFragments...)
 	}
-	type frame struct {
-		node *ConditionExpression
-		exit bool
-	}
-	stack := []frame{{node: result.Expression}}
-	state := map[*ConditionExpression]uint8{}
-	for len(stack) > 0 {
-		if !budget.take() {
-			return true
-		}
-		next := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		node := next.node
-		if node == nil {
-			if hasWhere {
-				return true
-			}
+	for _, expression := range expressions {
+		if expression == nil {
 			continue
 		}
-		if next.exit {
-			state[node] = 2
-			continue
+		type frame struct {
+			node *ConditionExpression
+			exit bool
 		}
-		if state[node] == 1 {
-			if hasWhere {
-				return true
-			}
-			continue
-		}
-		if state[node] == 2 {
-			continue
-		}
-		state[node] = 1
-		switch node.Operator {
-		case BooleanScalar:
-			// ScalarPredicate is specifically a row filter. Unlike SearchPredicate,
-			// a metadata-poor scalar is evidence of a potentially complex WHERE.
-			if node.Scalar != nil && whereOrUnknown(node.Scalar.StageID, node.Scalar.PipeStage, node.Scalar.Pipeline) {
-				return true
-			}
-			if hasWhere && (node.Scalar == nil || node.Search != nil || len(node.Children) > 0) {
-				return true
-			}
-		case BooleanSearch:
-			if hasWhere && (node.Search == nil || node.Scalar != nil || len(node.Children) > 0 || whereOrUnknown(node.Search.StageID, node.Search.PipeStage, node.Search.Pipeline)) {
-				return true
-			}
-		case BooleanCondition:
-			if hasWhere && (node.Scalar != nil || node.Search != nil || len(node.Children) > 0 || node.ConditionIndex < 0 || node.ConditionIndex >= len(result.Conditions)) {
-				return true
-			}
-		case BooleanAnd, BooleanOr:
-			if hasWhere && (node.Scalar != nil || node.Search != nil || len(node.Children) == 0) {
-				return true
-			}
-		default:
-			if hasWhere {
-				return true
-			}
-		}
-		stack = append(stack, frame{node: node, exit: true})
-		for _, child := range node.Children {
+		stack := []frame{{node: expression}}
+		state := map[*ConditionExpression]uint8{}
+		for len(stack) > 0 {
 			if !budget.take() {
 				return true
 			}
-			stack = append(stack, frame{node: child})
+			next := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			node := next.node
+			if node == nil {
+				if hasWhere {
+					return true
+				}
+				continue
+			}
+			if next.exit {
+				state[node] = 2
+				continue
+			}
+			if state[node] == 1 {
+				if hasWhere {
+					return true
+				}
+				continue
+			}
+			if state[node] == 2 {
+				continue
+			}
+			state[node] = 1
+			switch node.Operator {
+			case BooleanScalar:
+				// ScalarPredicate is specifically a row filter. Unlike SearchPredicate,
+				// a metadata-poor scalar is evidence of a potentially complex WHERE.
+				if node.Scalar != nil && whereOrUnknown(node.Scalar.StageID, node.Scalar.PipeStage, node.Scalar.Pipeline) {
+					return true
+				}
+				if hasWhere && (node.Scalar == nil || node.Search != nil || len(node.Children) > 0) {
+					return true
+				}
+			case BooleanSearch:
+				if hasWhere && (node.Search == nil || node.Scalar != nil || len(node.Children) > 0 || whereOrUnknown(node.Search.StageID, node.Search.PipeStage, node.Search.Pipeline)) {
+					return true
+				}
+			case BooleanCondition:
+				if hasWhere && (node.Scalar != nil || node.Search != nil || len(node.Children) > 0 || node.ConditionIndex < 0 || node.ConditionIndex >= len(result.Conditions)) {
+					return true
+				}
+			case BooleanAnd, BooleanOr:
+				if hasWhere && (node.Scalar != nil || node.Search != nil || len(node.Children) == 0) {
+					return true
+				}
+			default:
+				if hasWhere {
+					return true
+				}
+			}
+			stack = append(stack, frame{node: node, exit: true})
+			for _, child := range node.Children {
+				if !budget.take() {
+					return true
+				}
+				stack = append(stack, frame{node: child})
+			}
 		}
 	}
 	return false

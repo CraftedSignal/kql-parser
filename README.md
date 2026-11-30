@@ -71,6 +71,16 @@ OR grouping and `DeduplicateConditions` now distinguish case-sensitive column
 names, right-hand field references, stages, and pipelines. Literal equality to
 `"*"` is retained. The dedup helper keeps only the latest stage for each exact
 field and pipeline in source order; use `Expression` for Boolean semantics.
+When filters occur in separate `union` inputs (including the left side before a
+pipe-form `union`), `Conditions` and their pipeline provenance remain available,
+but `Expression` is omitted and `ExpressionIncomplete` is true. A flat AND would
+misstate that union returns rows from any input, and an unfiltered leg cannot be
+represented by the current expression tree. `ExpressionFragments` retains the
+Boolean tree for each individual filter, including its internal AND/OR grouping,
+but does not imply any connective between fragments. Treat the fragments as
+incomplete predicate details, not as a complete formula. The
+`boolean-expression:` warning explains this limitation. Filters only after an
+unfiltered `union` retain their complete expression.
 
 `ExtractConditions` and `AnalyzeQuery` expose an additive `Dataflow` graph.
 Named `Pipeline.Source` values and dataflow input-scope `Source` values retain

@@ -211,7 +211,7 @@ func TestMembershipSubqueryScopeAndNonfilterControls(t *testing.T) {
 	}
 	query = `T | union (U | where Account in ((SigninLogs | project Account)))`
 	parsed, semantic = ExtractConditions(query), AnalyzeQuery(query)
-	if len(parsed.Errors) != 0 || len(semantic.Errors) != 0 || len(semantic.Conditions) != 0 || semanticMembershipShape(semantic.Expression) != `scalar(Account in ((SigninLogs | project Account)))` || semantic.Expression.Scalar.Pipeline == 0 {
+	if len(parsed.Errors) != 0 || len(semantic.Errors) != 0 || len(semantic.Conditions) != 0 || !semantic.ExpressionIncomplete || semantic.Expression != nil || len(semantic.ExpressionFragments) != 1 || semanticMembershipShape(semantic.ExpressionFragments[0]) != `scalar(Account in ((SigninLogs | project Account)))` || semantic.ExpressionFragments[0].Scalar.Pipeline == 0 {
 		t.Errorf("union child lost owned membership: %#v / %#v", parsed, semantic)
 	}
 	query = `T | search "Account in ((SigninLogs | project Account))"`
