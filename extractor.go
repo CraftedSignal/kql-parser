@@ -6554,9 +6554,9 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 	}
 	findInputExpressionIncomplete := hasFindInputFilters(rawStream.GetAllTokens(), utf8.RuneCountInString(query[:rootStart]), letStatements, len(letStatements), budget)
+	parseWhereExpressionIncomplete, forkFacetExpressionIncomplete := scanParseWhereAndForkFacetFilters(rawStream.GetAllTokens(), utf8.RuneCountInString(query[:rootStart]), budget)
 	partitionExpressionIncomplete := normalization.partitionExpressionIncomplete
 	letExpressionIncomplete := false
-	parseWhereExpressionIncomplete := hasParseWhereStage(rawStream.GetAllTokens(), utf8.RuneCountInString(query[:rootStart]), budget)
 	mvApplyExpressionIncomplete := hasMvApplySubqueryFilters(rawStream.GetAllTokens(), utf8.RuneCountInString(query[:rootStart]), budget)
 	if len(letStatements) > 0 {
 		referencedLets, unresolvedLetReferences := rootReferencedLetBindings(tree, letStatements, budget)
@@ -6567,10 +6567,14 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 				if hasFindInputFilters(stream.GetAllTokens(), 0, letStatements, index, budget) {
 					findInputExpressionIncomplete = true
 				}
+				hasParseWhere, hasBranchFilters := scanParseWhereAndForkFacetFilters(stream.GetAllTokens(), 0, budget)
+				if hasParseWhere {
+					parseWhereExpressionIncomplete = true
+				}
+				if hasBranchFilters {
+					forkFacetExpressionIncomplete = true
+				}
 			}
-		}
-		if referencedLetHasParseWhere(letStatements, referencedLets, budget) {
-			parseWhereExpressionIncomplete = true
 		}
 		if referencedLetHasMvApplySubqueryFilters(letStatements, referencedLets, budget) {
 			mvApplyExpressionIncomplete = true
@@ -6647,7 +6651,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 	}
 	unionExpressionIncomplete := len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && hasUnionBranchFilters(tree, budget)
-	expressionIncomplete := findInputExpressionIncomplete || partitionExpressionIncomplete || parseWhereExpressionIncomplete || mvApplyExpressionIncomplete || len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && (unionExpressionIncomplete || letExpressionIncomplete)
+	expressionIncomplete := findInputExpressionIncomplete || partitionExpressionIncomplete || parseWhereExpressionIncomplete || mvApplyExpressionIncomplete || forkFacetExpressionIncomplete || len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && (unionExpressionIncomplete || letExpressionIncomplete)
 	var expressionFragments []*ConditionExpression
 	if expressionIncomplete {
 		expression = nil
@@ -6692,6 +6696,9 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 		if partitionExpressionIncomplete {
 			warning = partitionExpressionIncompleteNote
+		}
+		if forkFacetExpressionIncomplete {
+			warning = forkFacetExpressionIncompleteNote
 		}
 		if warning == "" {
 			switch {
@@ -9569,24 +9576,6 @@ func referencedLetContainsFilter(bindings []LetStatement, referenced map[int]boo
 	return false
 }
 
-func referencedLetHasParseWhere(bindings []LetStatement, referenced map[int]bool, budget *parseBudget) bool {
-	for index, binding := range bindings {
-		budget.step()
-		if !referenced[index] {
-			continue
-		}
-		lexerErrors := &errorListener{budget: budget}
-		// Reachable binding tokens were already charged while resolving their
-		// let dependencies. This second lexical pass is still charged as work,
-		// but must not charge the same token stream to the cumulative token cap.
-		stream := preflight(binding.Expression, budget, false, lexerErrors)
-		if hasParseWhereStage(stream.GetAllTokens(), 0, budget) {
-			return true
-		}
-	}
-	return false
-}
-
 func referencedLetHasMvApplySubqueryFilters(bindings []LetStatement, referenced map[int]bool, budget *parseBudget) bool {
 	for index, binding := range bindings {
 		budget.step()
@@ -9601,25 +9590,6 @@ func referencedLetHasMvApplySubqueryFilters(bindings []LetStatement, referenced 
 		if hasMvApplySubqueryFilters(stream.GetAllTokens(), 0, budget) {
 			return true
 		}
-	}
-	return false
-}
-
-// hasParseWhereStage recognizes only a lexer-visible parse-where operator at
-// the start of a pipeline stage. Tokenization naturally excludes comments and
-// string contents; callers provide the source offset after leading let blocks
-// when checking the selected root query.
-func hasParseWhereStage(tokens []antlr.Token, sourceStart int, budget *parseBudget) bool {
-	previousDefault := -1
-	for _, token := range tokens {
-		budget.step()
-		if token.GetChannel() != antlr.TokenDefaultChannel {
-			continue
-		}
-		if token.GetStart() >= sourceStart && token.GetTokenType() == KQLLexerPARSE_WHERE && previousDefault == KQLLexerPIPE {
-			return true
-		}
-		previousDefault = token.GetTokenType()
 	}
 	return false
 }
@@ -9701,6 +9671,167 @@ func hasMvApplySubqueryFilters(tokens []antlr.Token, sourceStart int, budget *pa
 		}
 	}
 	return false
+}
+
+const forkFacetExpressionIncompleteNote = "boolean-expression: fork or facet branches have scoped filters, so no complete expression can be published"
+
+// scanParseWhereAndForkFacetFilters examines authored tokens before the grammar can
+// interpret a parenthesized branch's where(...) as a source function. Fork
+// branches and facet's with-clause return separate result tables, so their
+// filters cannot be combined with the surrounding pipeline's expression.
+func scanParseWhereAndForkFacetFilters(tokens []antlr.Token, sourceStart int, budget *parseBudget) (bool, bool) {
+	previous := -1
+	foundBranch := false
+	for i := 0; i < len(tokens); i++ {
+		budget.step()
+		token := tokens[i]
+		if token.GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		typ := token.GetTokenType()
+		if token.GetStart() >= sourceStart && previous == KQLLexerPIPE && typ == KQLLexerPARSE_WHERE {
+			return true, foundBranch
+		}
+		if !foundBranch && token.GetStart() >= sourceStart && previous == KQLLexerPIPE && (typ == KQLLexerFORK || typ == KQLLexerFACET) {
+			if typ == KQLLexerFORK {
+				j := nextDefaultTokenIndex(tokens, i+1, budget)
+				lastEnd := i
+				for j < len(tokens) {
+					// Named branches are allowed by Kusto, even if a particular
+					// parser version diagnoses the surrounding syntax.
+					if tokens[j].GetTokenType() != KQLLexerLPAREN {
+						eq := nextDefaultTokenIndex(tokens, j+1, budget)
+						if eq >= len(tokens) || tokens[eq].GetTokenType() != KQLLexerASSIGN {
+							break
+						}
+						j = nextDefaultTokenIndex(tokens, eq+1, budget)
+						if j >= len(tokens) || tokens[j].GetTokenType() != KQLLexerLPAREN {
+							break
+						}
+					}
+					end, filtered := forkFacetBranchHasFilter(tokens, j, budget)
+					if filtered {
+						foundBranch = true
+						break
+					}
+					if end >= len(tokens) {
+						return false, foundBranch
+					}
+					lastEnd = end
+					j = nextDefaultTokenIndex(tokens, end+1, budget)
+				}
+				if !foundBranch && lastEnd > i {
+					i, previous = lastEnd, KQLLexerRPAREN
+					continue
+				}
+			} else {
+				end := i
+				for j := i + 1; j < len(tokens); j++ {
+					budget.step()
+					if tokens[j].GetChannel() != antlr.TokenDefaultChannel {
+						continue
+					}
+					switch tokens[j].GetTokenType() {
+					case KQLLexerPIPE, KQLLexerSEMICOLON, antlr.TokenEOF:
+						j = len(tokens)
+					case KQLLexerWITH:
+						open := nextDefaultTokenIndex(tokens, j+1, budget)
+						if open < len(tokens) && tokens[open].GetTokenType() == KQLLexerLPAREN {
+							branchEnd, filtered := forkFacetBranchHasFilter(tokens, open, budget)
+							if filtered {
+								foundBranch = true
+								break
+							}
+							end = branchEnd
+							j = len(tokens)
+						}
+					}
+				}
+				if end >= len(tokens) {
+					return false, foundBranch
+				}
+				if !foundBranch && end > i {
+					i, previous = end, KQLLexerRPAREN
+					continue
+				}
+			}
+		}
+		previous = typ
+	}
+	return false, foundBranch
+}
+
+func nextDefaultTokenIndex(tokens []antlr.Token, start int, budget *parseBudget) int {
+	for start < len(tokens) {
+		budget.step()
+		if tokens[start].GetChannel() == antlr.TokenDefaultChannel {
+			break
+		}
+		start++
+	}
+	return start
+}
+
+// open is the branch's opening parenthesis. Check only operator positions:
+// start of the branch or immediately after a pipeline separator. Strings,
+// comments and field names inside scalar expressions cannot trigger it.
+func forkFacetBranchHasFilter(tokens []antlr.Token, open int, budget *parseBudget) (int, bool) {
+	depth := 1
+	operatorStart := true
+	// Parenthesized inputs to these tabular operators can themselves filter
+	// rows. Parentheses in ordinary stage arguments instead contain scalar
+	// expressions, including toscalar() and in-subqueries; filters inside
+	// those computations are not predicates on the branch's output rows.
+	scalarArguments := false
+	scalarDepth := 0
+	// The preflight nesting limit is lower than this fixed stack; keeping the
+	// enclosing stage restores union/join ownership after each nested input.
+	var enclosingScalarArguments [128]bool
+	for i := open + 1; i < len(tokens); i++ {
+		budget.step()
+		token := tokens[i]
+		if token.GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		typ := token.GetTokenType()
+		if operatorStart && scalarDepth == 0 {
+			if typ == KQLLexerWHERE || typ == KQLLexerPARSE_WHERE || typ == KQLLexerIDENTIFIER && token.GetText() == "filter" {
+				return i, true
+			}
+			if typ != KQLLexerLPAREN {
+				switch typ {
+				case KQLLexerUNION, KQLLexerJOIN, KQLLexerLOOKUP, KQLLexerFORK, KQLLexerFACET, KQLLexerPARTITION, KQLLexerMV_APPLY:
+					scalarArguments = false
+				default:
+					scalarArguments = true
+				}
+			}
+		}
+		switch typ {
+		case KQLLexerLPAREN:
+			if depth >= len(enclosingScalarArguments) {
+				return i, true
+			}
+			enclosingScalarArguments[depth] = scalarArguments
+			depth++
+			if scalarArguments && scalarDepth == 0 {
+				scalarDepth = depth
+			}
+		case KQLLexerRPAREN:
+			if scalarDepth == depth {
+				scalarDepth = 0
+			}
+			depth--
+			if depth == 0 {
+				return i, false
+			}
+			scalarArguments = enclosingScalarArguments[depth]
+		case antlr.TokenEOF:
+			return len(tokens), false
+		}
+		operatorStart = typ == KQLLexerPIPE || typ == KQLLexerLPAREN && scalarDepth == 0 && !scalarArguments
+	}
+	return len(tokens), false
 }
 
 func previousDefaultTokenType(tokens []antlr.Token, index int, budget *parseBudget) int {
