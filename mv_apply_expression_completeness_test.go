@@ -1,0 +1,118 @@
+package kql
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+)
+
+const expectedMvApplyExpressionIncompleteNote = "boolean-expression: mv-apply on-clause filters can remove rows but are not represented, so no complete expression can be published"
+
+func TestMvApplySubqueryFiltersMakeWholeQueryExpressionIncomplete(t *testing.T) {
+	tests := []struct {
+		name  string
+		query string
+		want  []string
+	}{
+		{"leading where", `T | mv-apply x=Arr on (where x > 1) | where Y == 2`, []string{"Y"}},
+		{"outer filters", `T | where A == 1 | mv-apply x=Arr on (where x > 1) | where Y == 2`, []string{"A", "Y"}},
+		{"leading search", `T | mv-apply x=Arr on (search "needle") | where Y == 2`, []string{"Y"}},
+		{"pipeline where", `T | mv-apply x=Arr on (T | project x | where x > 1) | where Y == 2`, []string{"Y"}},
+		{"nested parse-where", `T | mv-apply x=Arr on (T | parse-where x with "id=" Id) | where Y == 2`, []string{"Y"}},
+		{"union branch", `union (T | mv-apply x=Arr on (where x > 1)), U | where Y == 2`, []string{"Y"}},
+		{"reachable let", `let A = T | mv-apply x=Arr on (where x > 1); A | where Y == 2`, []string{"Y"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			for name, parsed := range map[string]*ParseResult{
+				"extract": ExtractConditions(test.query),
+				"context": ExtractConditionsContext(context.Background(), test.query),
+			} {
+				assertMvApplyIncomplete(t, name, parsed.Expression != nil, parsed.ExpressionIncomplete, len(parsed.ExpressionFragments), parsed.Conditions, parsed.Warnings, test.want)
+				if containsConditionField(parsed.Conditions, "x") || containsConditionField(parsed.Conditions, "Id") {
+					t.Fatalf("%s fabricated a condition from the removed subquery: %+v", name, parsed.Conditions)
+				}
+				encoded, err := json.Marshal(parsed)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var restored ParseResult
+				if err := json.Unmarshal(encoded, &restored); err != nil {
+					t.Fatal(err)
+				}
+				assertMvApplyIncomplete(t, name+" JSON", restored.Expression != nil, restored.ExpressionIncomplete, len(restored.ExpressionFragments), restored.Conditions, restored.Warnings, test.want)
+			}
+			for name, semantic := range map[string]*SemanticQuery{
+				"analyze": AnalyzeQuery(test.query),
+				"context": AnalyzeQueryContext(context.Background(), test.query),
+			} {
+				assertMvApplyIncomplete(t, name, semantic.Expression != nil, semantic.ExpressionIncomplete, len(semantic.ExpressionFragments), semantic.Conditions, semantic.Warnings, test.want)
+				encoded, err := json.Marshal(semantic)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var restored SemanticQuery
+				if err := json.Unmarshal(encoded, &restored); err != nil {
+					t.Fatal(err)
+				}
+				assertMvApplyIncomplete(t, name+" JSON", restored.Expression != nil, restored.ExpressionIncomplete, len(restored.ExpressionFragments), restored.Conditions, restored.Warnings, test.want)
+			}
+		})
+	}
+}
+
+func assertMvApplyIncomplete(t *testing.T, name string, hasExpression, incomplete bool, fragments int, conditions []Condition, warnings []string, want []string) {
+	t.Helper()
+	if hasExpression || !incomplete || fragments == 0 || !containsString(warnings, expectedMvApplyExpressionIncompleteNote) {
+		t.Fatalf("%s should withhold the complete expression and retain fragments: hasExpression=%t incomplete=%t fragments=%d warnings=%v", name, hasExpression, incomplete, fragments, warnings)
+	}
+	for _, field := range want {
+		if !containsConditionField(conditions, field) {
+			t.Fatalf("%s dropped explicit outer condition %q: %+v", name, field, conditions)
+		}
+	}
+}
+
+func TestMvApplyProjectionAndDecoysRemainExpressionComplete(t *testing.T) {
+	for _, query := range []string{
+		`T | mv-apply x=Arr on (project x) | where Y == 2`,
+		`T | mv-apply x=Arr on (project x | extend s="where x > 1") | where Y == 2`,
+		"T | mv-apply x=Arr on (project x // where x > 1\n) | where Y == 2",
+		`T | extend s="| mv-apply x=Arr on (where x > 1)" | where Y == 2`,
+		`let A = T | mv-apply x=Arr on (where x > 1); B | where Y == 2`,
+		`let A = T | mv-apply x=Arr on (where x > 1); let A = U; A | where Y == 2`,
+	} {
+		t.Run(query, func(t *testing.T) {
+			for name, result := range map[string]*ParseResult{"extract": ExtractConditions(query), "context": ExtractConditionsContext(context.Background(), query)} {
+				if result.Expression == nil || result.ExpressionIncomplete || containsString(result.Warnings, expectedMvApplyExpressionIncompleteNote) {
+					t.Fatalf("%s should remain expression-complete: %+v", name, result)
+				}
+			}
+			for name, result := range map[string]*SemanticQuery{"analyze": AnalyzeQuery(query), "context": AnalyzeQueryContext(context.Background(), query)} {
+				if result.Expression == nil || result.ExpressionIncomplete || containsString(result.Warnings, expectedMvApplyExpressionIncompleteNote) {
+					t.Fatalf("%s should remain expression-complete: %+v", name, result)
+				}
+			}
+		})
+	}
+}
+
+func TestMvApplyCompletenessHonorsCancellationAndWorkBudget(t *testing.T) {
+	query := `T | mv-apply x=Arr on (where x > 1) | where Y == 2`
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if result := ExtractConditionsContext(ctx, query); len(result.Errors) == 0 || result.ExpressionIncomplete || len(result.Conditions) != 0 {
+		t.Fatalf("canceled extraction returned partial output: %+v", result)
+	}
+	if result := AnalyzeQueryContext(ctx, query); len(result.Errors) == 0 || result.ExpressionIncomplete || len(result.Conditions) != 0 {
+		t.Fatalf("canceled analysis returned partial output: %+v", result)
+	}
+	limits := defaultParseLimits()
+	limits.maxWork = 200
+	if result := extractConditionsContext(context.Background(), query, limits); !containsString(result.Errors, "parser limit exceeded: work budget") || result.ExpressionIncomplete || len(result.Conditions) != 0 {
+		t.Fatalf("work-limited extraction returned partial output: %+v", result)
+	}
+	if result := analyzeQueryContext(context.Background(), query, limits); !containsString(result.Errors, "parser limit exceeded: work budget") || result.ExpressionIncomplete || len(result.Conditions) != 0 {
+		t.Fatalf("work-limited analysis returned partial output: %+v", result)
+	}
+}
