@@ -6233,18 +6233,27 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		typed:               normalization.typed,
 		subqueryMarkers:     normalization.subqueryOffsets,
 	}
+	letStatements := extractLetStatements(query, budget)
+	var usedTabularFunctions map[string]bool
+	if hasKQLFunctionDefinitionCandidate(letStatements, budget) {
+		// Normalization removes leading let statements. Reuse the original token
+		// stream only when a lambda-shaped let needs classification.
+		rawStream.Seek(0)
+		definitionParser := NewKQLParser(&budgetTokenStream{CommonTokenStream: rawStream, budget: budget})
+		definitionParser.RemoveErrorListeners()
+		usedTabularFunctions = usedTabularUDFs(definitionParser.Query(), tree, budget)
+	}
 	budget.reserveWork(len(source.LexicalLets))
 	for name := range source.LexicalLets {
 		budget.step()
 		budget.reserveMetadataStrings(1, name)
 		extractor.letNames[name] = true
 	}
-	letStatements := extractLetStatements(query, budget)
 	for _, binding := range letStatements {
 		budget.step()
 		extractor.letNames[binding.Name] = true
 	}
-	antlr.ParseTreeWalkerDefault.Walk(extractor, tree)
+	walkKQLQuery(extractor, tree)
 	budget.check()
 	extractor.checkOutput()
 	if extractor.unsupportedSubquery {
@@ -6257,6 +6266,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	// Combine errors
 	allErrors := append(lexerErrors.errors, parserErrors.errors...)
 	allErrors = append(allErrors, extractor.errors...)
+	allErrors = tabularUDFDiagnostic(allErrors, usedTabularFunctions, budget)
 	var dataflow *QueryDataflow
 	var dataflowWarnings []string
 	if len(allErrors) == 0 {
@@ -6423,6 +6433,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	}
 
 	dataSources, dataSourcePatterns, protectedSourceInventory := extractPortableSourceInventory(query, normalizedQuery, source.LexicalLets, budget, sourceInventoryContext{mapped: mappedSource, tokens: rawStream.GetAllTokens(), selectors: selectors})
+	dataSources = removeUsedUDFSourceNames(dataSources, usedTabularFunctions, budget)
 	if authenticatedRootSource != "" {
 		dataSources = appendUnique(dataSources, authenticatedRootSource)
 	}
