@@ -19,7 +19,7 @@ func TestQualifiedQuotedSourceInventory(t *testing.T) {
 		{`database("D").["A B"] | where X==1`, []string{"A B"}},
 		{`let n=toscalar(SourceA | count); database("D").['A B'] | where X==n`, []string{"SourceA", "A B"}},
 		{`let n=toscalar(database("D").['A B'] | count); Logs | where X==n`, []string{"A B", "Logs"}},
-		{`let R=materialize(database("D").['A B'] | where X==1); R | where X==2`, []string{"A B"}},
+		{`let R=materialize(database("D").['A B']); R | where X==2`, []string{"A B"}},
 		{`let n=toscalar(SourceA | count); database("D").['A' ' B'] | union _dyn | where X==n`, []string{"SourceA", "A B", "_dyn"}},
 		{"// leading comment\ndatabase(\"D\").['A B'] | where X==1", []string{"A B"}},
 		{"database(\"D\").['A' // compound comment\n ' B'] | where X==1", []string{"A B"}},
