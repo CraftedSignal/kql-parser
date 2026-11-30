@@ -199,9 +199,12 @@ func TestLetColumnIntroductionsStayScalar(t *testing.T) {
 
 func TestScalarPredicatesBelongToNestedPipelines(t *testing.T) {
 	r := ExtractConditions(`T | where false | union (U | where true) | where 1 > 2`)
-	leaves := scalarLeaves(r.Expression)
+	var leaves []*ScalarPredicate
+	for _, fragment := range r.ExpressionFragments {
+		leaves = append(leaves, scalarLeaves(fragment)...)
+	}
 	if len(r.Conditions) != 0 || len(leaves) != 3 || leaves[0].Pipeline != 0 || leaves[1].Pipeline != 1 || leaves[2].Pipeline != 0 || leaves[0].PipeStage != 0 || leaves[1].PipeStage != 1 || leaves[2].PipeStage != 3 {
-		t.Fatalf("scalar pipeline metadata lost: %#v %#v", r, leaves)
+		t.Fatalf("scalar pipeline metadata lost from expression fragments: %#v %#v", r, leaves)
 	}
 }
 

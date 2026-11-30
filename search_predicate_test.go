@@ -163,7 +163,11 @@ func TestSearchScopeKindStagesAndOwnership(t *testing.T) {
 		t.Errorf("Unicode source offsets corrupted join search: %#v", r)
 	}
 	r = ExtractConditions(`T | union (U | search "needle")`)
-	if leaves := searchLeaves(r.Expression); len(r.Errors) > 0 || len(leaves) != 1 || leaves[0].Pipeline != 1 || r.Pipelines[1].Operator != "union" {
+	var leaves []*SearchPredicate
+	for _, fragment := range r.ExpressionFragments {
+		leaves = append(leaves, searchLeaves(fragment)...)
+	}
+	if len(r.Errors) > 0 || len(leaves) != 1 || leaves[0].Pipeline != 1 || r.Pipelines[1].Operator != "union" || !r.ExpressionIncomplete || r.Expression != nil {
 		t.Errorf("union search lost ownership: %#v / %#v", r, leaves)
 	}
 	for _, query := range []string{`T | extend msg="| search not 'needle'"`, "T // | search not 'needle'\n| where x == 1"} {

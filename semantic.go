@@ -6,23 +6,29 @@ import "context"
 // It resolves ANTLR/listener output into stable condition-bearing nodes so
 // callers do not need to understand parse-tree details or condition indexes.
 type SemanticQuery struct {
-	Dataflow            *QueryDataflow      `json:"dataflow,omitempty"`
-	Warnings            []string            `json:"warnings,omitempty"`
-	Aggregations        []Aggregation       `json:"aggregations,omitempty"`
-	Pipelines           []Pipeline          `json:"pipelines,omitempty"`
-	GroupByExpressions  []string            `json:"group_by_expressions,omitempty"`
-	Conditions          []Condition         `json:"conditions,omitempty"`
-	Expression          *SemanticExpression `json:"expression,omitempty"`
-	DataSources         []string            `json:"data_sources,omitempty"`
-	DataSourcePatterns  []string            `json:"data_source_patterns,omitempty"`
-	LetStatements       []LetStatement      `json:"let_statements,omitempty"`
-	ComputedFields      map[string]string   `json:"computed_fields,omitempty"`
-	ComputedExpressions map[string]string   `json:"computed_expressions,omitempty"`
-	GroupByFields       []string            `json:"group_by_fields,omitempty"`
-	Commands            []string            `json:"commands,omitempty"`
-	ProjectedFields     []string            `json:"projected_fields,omitempty"`
-	Joins               []SemanticJoin      `json:"joins,omitempty"`
-	Errors              []string            `json:"errors,omitempty"`
+	Dataflow           *QueryDataflow      `json:"dataflow,omitempty"`
+	Warnings           []string            `json:"warnings,omitempty"`
+	Aggregations       []Aggregation       `json:"aggregations,omitempty"`
+	Pipelines          []Pipeline          `json:"pipelines,omitempty"`
+	GroupByExpressions []string            `json:"group_by_expressions,omitempty"`
+	Conditions         []Condition         `json:"conditions,omitempty"`
+	Expression         *SemanticExpression `json:"expression,omitempty"`
+	// ExpressionFragments retains filter-local Boolean trees when one complete
+	// Expression cannot be represented. No connective is implied between them.
+	ExpressionFragments []*SemanticExpression `json:"expression_fragments,omitempty"`
+	// ExpressionIncomplete means no complete Boolean expression is published
+	// because its cross-pipeline logic cannot be represented by a single tree.
+	ExpressionIncomplete bool              `json:"expression_incomplete,omitempty"`
+	DataSources          []string          `json:"data_sources,omitempty"`
+	DataSourcePatterns   []string          `json:"data_source_patterns,omitempty"`
+	LetStatements        []LetStatement    `json:"let_statements,omitempty"`
+	ComputedFields       map[string]string `json:"computed_fields,omitempty"`
+	ComputedExpressions  map[string]string `json:"computed_expressions,omitempty"`
+	GroupByFields        []string          `json:"group_by_fields,omitempty"`
+	Commands             []string          `json:"commands,omitempty"`
+	ProjectedFields      []string          `json:"projected_fields,omitempty"`
+	Joins                []SemanticJoin    `json:"joins,omitempty"`
+	Errors               []string          `json:"errors,omitempty"`
 }
 
 // SemanticExpression preserves boolean grouping while pointing directly at
@@ -81,19 +87,20 @@ func semanticFromExtraction(result *ParseResult, budget *parseBudget) *SemanticQ
 
 	budget.reserveOutput(1 + len(result.LetStatements))
 	semantic := &SemanticQuery{
-		Dataflow:            cloneQueryDataflow(result.Dataflow, budget),
-		Warnings:            cloneDataflowStrings(result.Warnings, budget),
-		GroupByExpressions:  cloneDataflowStrings(result.GroupByExpressions, budget),
-		Conditions:          cloneSemanticConditions(result.Conditions, budget),
-		DataSources:         cloneSemanticStrings(result.DataSources, budget),
-		DataSourcePatterns:  cloneSemanticStrings(result.DataSourcePatterns, budget),
-		LetStatements:       append([]LetStatement(nil), result.LetStatements...),
-		ComputedFields:      cloneSemanticStringMap(result.ComputedFields, budget),
-		ComputedExpressions: cloneSemanticStringMap(result.ComputedExpressions, budget),
-		GroupByFields:       cloneSemanticStrings(result.GroupByFields, budget),
-		Commands:            cloneSemanticStrings(result.Commands, budget),
-		ProjectedFields:     cloneSemanticStrings(result.ProjectedFields, budget),
-		Errors:              cloneSemanticStrings(result.Errors, budget),
+		Dataflow:             cloneQueryDataflow(result.Dataflow, budget),
+		Warnings:             cloneDataflowStrings(result.Warnings, budget),
+		GroupByExpressions:   cloneDataflowStrings(result.GroupByExpressions, budget),
+		Conditions:           cloneSemanticConditions(result.Conditions, budget),
+		ExpressionIncomplete: result.ExpressionIncomplete,
+		DataSources:          cloneSemanticStrings(result.DataSources, budget),
+		DataSourcePatterns:   cloneSemanticStrings(result.DataSourcePatterns, budget),
+		LetStatements:        append([]LetStatement(nil), result.LetStatements...),
+		ComputedFields:       cloneSemanticStringMap(result.ComputedFields, budget),
+		ComputedExpressions:  cloneSemanticStringMap(result.ComputedExpressions, budget),
+		GroupByFields:        cloneSemanticStrings(result.GroupByFields, budget),
+		Commands:             cloneSemanticStrings(result.Commands, budget),
+		ProjectedFields:      cloneSemanticStrings(result.ProjectedFields, budget),
+		Errors:               cloneSemanticStrings(result.Errors, budget),
 	}
 	if len(result.Aggregations) != 0 {
 		budget.reserveMetadata(len(result.Aggregations), 0)
@@ -115,7 +122,16 @@ func semanticFromExtraction(result *ParseResult, budget *parseBudget) *SemanticQ
 		semantic.Pipelines = append([]Pipeline(nil), result.Pipelines...)
 	}
 	semantic.Expression = semanticExpressionFromParseExpression(result.Expression, semantic.Conditions, budget)
-	if semantic.Expression == nil {
+	if len(result.ExpressionFragments) != 0 {
+		budget.reserveOutput(len(result.ExpressionFragments))
+		for _, fragment := range result.ExpressionFragments {
+			budget.step()
+			if converted := semanticExpressionFromParseExpression(fragment, semantic.Conditions, budget); converted != nil {
+				semantic.ExpressionFragments = append(semantic.ExpressionFragments, converted)
+			}
+		}
+	}
+	if semantic.Expression == nil && !result.ExpressionIncomplete {
 		semantic.Expression = semanticExpressionFromConditions(semantic.Conditions, budget)
 	}
 	semantic.Joins = semanticJoinsFromParseJoins(result.Joins, budget)

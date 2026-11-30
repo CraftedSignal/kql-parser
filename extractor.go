@@ -44,23 +44,31 @@ type Condition struct {
 
 // ParseResult contains all conditions extracted from the query
 type ParseResult struct {
-	Dataflow            *QueryDataflow       `json:"dataflow,omitempty"`
-	Warnings            []string             `json:"warnings,omitempty"`
-	Conditions          []Condition          `json:"conditions"`
-	Expression          *ConditionExpression `json:"expression,omitempty"`
-	DataSources         []string             `json:"data_sources,omitempty"`         // Table/source names referenced by the query
-	DataSourcePatterns  []string             `json:"data_source_patterns,omitempty"` // Authored wildcard source selectors; not resolved physical tables
-	LetStatements       []LetStatement       `json:"let_statements,omitempty"`       // KQL let variable definitions
-	ComputedFields      map[string]string    `json:"computed_fields,omitempty"`      // Map of computed field name -> source field (from extend)
-	ComputedExpressions map[string]string    `json:"computed_expressions,omitempty"` // Map of computed field name -> source expression
-	GroupByFields       []string             `json:"group_by_fields,omitempty"`      // Fields from summarize BY clauses
-	GroupByExpressions  []string             `json:"group_by_expressions,omitempty"` // Unaliased summarize BY expressions that are not plain columns, e.g. bin(TimeGenerated,1h)
-	Aggregations        []Aggregation        `json:"aggregations,omitempty"`         // Aggregations computed by summarize, in query order
-	Pipelines           []Pipeline           `json:"pipelines,omitempty"`            // Tabular pipelines of the query, in query order
-	Commands            []string             `json:"commands,omitempty"`             // List of commands used in the query (summarize, extend, etc.)
-	ProjectedFields     []string             `json:"projected_fields,omitempty"`     // Fields selected by project operators
-	Joins               []JoinInfo           `json:"joins,omitempty"`
-	Errors              []string             `json:"errors,omitempty"`
+	Dataflow   *QueryDataflow       `json:"dataflow,omitempty"`
+	Warnings   []string             `json:"warnings,omitempty"`
+	Conditions []Condition          `json:"conditions"`
+	Expression *ConditionExpression `json:"expression,omitempty"`
+	// ExpressionFragments retains filter-local Boolean trees when the parser
+	// cannot publish one complete Expression. No connective is implied between
+	// fragments; use ExpressionIncomplete to detect this state.
+	ExpressionFragments []*ConditionExpression `json:"expression_fragments,omitempty"`
+	// ExpressionIncomplete is true when the parser cannot publish one Boolean
+	// expression without inventing relationships, such as filters scoped to
+	// separate union inputs.
+	ExpressionIncomplete bool              `json:"expression_incomplete,omitempty"`
+	DataSources          []string          `json:"data_sources,omitempty"`         // Table/source names referenced by the query
+	DataSourcePatterns   []string          `json:"data_source_patterns,omitempty"` // Authored wildcard source selectors; not resolved physical tables
+	LetStatements        []LetStatement    `json:"let_statements,omitempty"`       // KQL let variable definitions
+	ComputedFields       map[string]string `json:"computed_fields,omitempty"`      // Map of computed field name -> source field (from extend)
+	ComputedExpressions  map[string]string `json:"computed_expressions,omitempty"` // Map of computed field name -> source expression
+	GroupByFields        []string          `json:"group_by_fields,omitempty"`      // Fields from summarize BY clauses
+	GroupByExpressions   []string          `json:"group_by_expressions,omitempty"` // Unaliased summarize BY expressions that are not plain columns, e.g. bin(TimeGenerated,1h)
+	Aggregations         []Aggregation     `json:"aggregations,omitempty"`         // Aggregations computed by summarize, in query order
+	Pipelines            []Pipeline        `json:"pipelines,omitempty"`            // Tabular pipelines of the query, in query order
+	Commands             []string          `json:"commands,omitempty"`             // List of commands used in the query (summarize, extend, etc.)
+	ProjectedFields      []string          `json:"projected_fields,omitempty"`     // Fields selected by project operators
+	Joins                []JoinInfo        `json:"joins,omitempty"`
+	Errors               []string          `json:"errors,omitempty"`
 }
 
 // Aggregation is one summarize aggregation and the column it outputs.
@@ -6265,7 +6273,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	// knows the grouping; the flat operator sequence cannot tell
 	// "x and (a or b)" from "(x and a) or b", so it is only a fallback.
 	rawConditions := append([]Condition(nil), extractor.conditions...)
-	rawExpression := buildConditionExpression(tree, rawConditions, budget, extractor)
+	rawExpression, rawExpressionFragments := buildConditionExpressionWithFragments(tree, rawConditions, budget, extractor)
 	conditions, conditionIndexMap, grouped := groupORConditionsByExpression(rawConditions, rawExpression, budget)
 	if !grouped {
 		conditions, conditionIndexMap = groupORConditionsWithIndexMap(extractor.conditions)
@@ -6373,6 +6381,46 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 			allErrors = append(allErrors, portableKeywordExtractionNote)
 		}
 	}
+	expressionIncomplete := len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && hasUnionBranchFilters(tree, budget)
+	var expressionFragments []*ConditionExpression
+	if expressionIncomplete {
+		expression = nil
+		for _, fragment := range rawExpressionFragments {
+			budget.step()
+			if remapped := remapConditionExpression(fragment, conditionIndexMap, budget); remapped != nil {
+				budget.reserveOutput(1)
+				expressionFragments = append(expressionFragments, remapped)
+			}
+		}
+		seen := make(map[int]struct{})
+		var visitConditions func(*ConditionExpression)
+		visitConditions = func(fragment *ConditionExpression) {
+			budget.step()
+			if fragment == nil {
+				return
+			}
+			if fragment.Operator == BooleanCondition {
+				seen[fragment.ConditionIndex] = struct{}{}
+			}
+			for _, child := range fragment.Children {
+				visitConditions(child)
+			}
+		}
+		for _, fragment := range expressionFragments {
+			visitConditions(fragment)
+		}
+		for index := range conditions {
+			budget.step()
+			if _, ok := seen[index]; ok {
+				continue
+			}
+			budget.reserveOutput(1)
+			expressionFragments = append(expressionFragments, &ConditionExpression{Operator: BooleanCondition, ConditionIndex: index})
+		}
+		const warning = "boolean-expression: union input filters cannot be represented by one complete expression"
+		budget.reserveMetadataStrings(1, warning)
+		dataflowWarnings = append(dataflowWarnings, warning)
+	}
 
 	dataSources, dataSourcePatterns, protectedSourceInventory := extractPortableSourceInventory(query, normalizedQuery, source.LexicalLets, budget, sourceInventoryContext{mapped: mappedSource, tokens: rawStream.GetAllTokens(), selectors: selectors})
 	if authenticatedRootSource != "" {
@@ -6388,23 +6436,25 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	budget.check()
 
 	result = &ParseResult{
-		Dataflow:            dataflow,
-		Warnings:            dataflowWarnings,
-		Conditions:          conditions,
-		Expression:          expression,
-		DataSources:         dataSources,
-		DataSourcePatterns:  dataSourcePatterns,
-		LetStatements:       letStatements,
-		ComputedFields:      extractor.computedFields,
-		ComputedExpressions: extractor.computedExpressions,
-		GroupByFields:       extractor.groupByFields,
-		GroupByExpressions:  extractor.groupByExpressions,
-		Aggregations:        extractor.aggregations,
-		Pipelines:           extractor.pipelines,
-		Commands:            extractor.commands,
-		ProjectedFields:     extractor.projectedFields,
-		Joins:               extractor.joins,
-		Errors:              allErrors,
+		Dataflow:             dataflow,
+		Warnings:             dataflowWarnings,
+		Conditions:           conditions,
+		Expression:           expression,
+		ExpressionFragments:  expressionFragments,
+		ExpressionIncomplete: expressionIncomplete,
+		DataSources:          dataSources,
+		DataSourcePatterns:   dataSourcePatterns,
+		LetStatements:        letStatements,
+		ComputedFields:       extractor.computedFields,
+		ComputedExpressions:  extractor.computedExpressions,
+		GroupByFields:        extractor.groupByFields,
+		GroupByExpressions:   extractor.groupByExpressions,
+		Aggregations:         extractor.aggregations,
+		Pipelines:            extractor.pipelines,
+		Commands:             extractor.commands,
+		ProjectedFields:      extractor.projectedFields,
+		Joins:                extractor.joins,
+		Errors:               allErrors,
 	}
 	finalizeDataflow(result, budget)
 	return result
