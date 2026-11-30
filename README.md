@@ -119,6 +119,18 @@ tabular function, including when it is reached through a let alias. Unused
 function bodies and scalar functions do not trigger this diagnostic. See the
 [Kusto user-defined function documentation](https://learn.microsoft.com/en-us/kusto/query/functions/user-defined-functions?view=microsoft-fabric).
 
+Partition-local predicate scopes conservatively retain scalar membership items
+only for the exact built-in calls `tolower()` and `toupper()` when their
+arguments are string literals or nested calls to those same functions. This is
+a bounded recognition subset, not general scalar-function evaluation. A
+same-name `let` binding, differently cased or qualified call, unknown function,
+field-dependent argument, or tabular membership expression prevents a local
+scope from being published; the partition remains incomplete. Kusto's `in`
+operator accepts scalar or tabular expressions, while these built-ins convert
+string inputs to lower or upper case ([`in`](https://learn.microsoft.com/en-us/kusto/query/in-operator?view=microsoft-fabric),
+[`tolower()`](https://learn.microsoft.com/en-us/kusto/query/tolower-function?view=microsoft-fabric),
+[`toupper()`](https://learn.microsoft.com/en-us/kusto/query/toupper-function?view=microsoft-fabric)).
+
 Search output is deliberately opaque: Microsoft documents that `search` adds
 `$table` and selects a schema using `project-smart`, which can pack fields and
 split differently typed columns. A search stage therefore has `Effect: "opaque"`,

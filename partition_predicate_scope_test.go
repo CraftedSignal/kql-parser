@@ -275,6 +275,108 @@ func TestPartitionScopesWhitespaceDoNotExhaustSharedWork(t *testing.T) {
 	}
 }
 
+func TestPartitionMembershipAllowsOnlyDocumentedScalarStringCalls(t *testing.T) {
+	valid := []string{
+		`T | partition by K (where X in (tolower("A")))`,
+		`T | partition by K (where X in~ (toupper("A"), tolower(toupper("B"))))`,
+		`T | partition by K (where X in ("A", tolower("B")))`,
+	}
+	for _, query := range valid {
+		t.Run(query, func(t *testing.T) {
+			parsed := ExtractConditions(query)
+			if len(parsed.Errors) != 0 || len(parsed.PartitionPredicateScopes) != 1 {
+				t.Fatalf("parse errors=%v scopes=%+v", parsed.Errors, parsed.PartitionPredicateScopes)
+			}
+			if !parsed.ExpressionIncomplete || parsed.Expression != nil || parsed.Dataflow == nil || parsed.Dataflow.Complete {
+				t.Fatalf("partition root must remain incomplete and opaque: %+v", parsed)
+			}
+			scope := parsed.PartitionPredicateScopes[0]
+			parseScalars := scalarLeaves(scope.Expression)
+			if scope.ExpressionIncomplete || len(parseScalars) == 0 {
+				t.Fatalf("scalar membership should be retained as a complete local opaque scalar: %+v", scope)
+			}
+			for _, scalar := range parseScalars {
+				if !strings.Contains(scalar.Text, "tolower") && !strings.Contains(scalar.Text, "toupper") {
+					t.Errorf("scalar source text was lost: %+v", scalar)
+				}
+				if scalar.StageID != "" || scalar.InputScopeID != "" {
+					t.Errorf("scalar leaked child stage/scope: %+v", scalar)
+				}
+			}
+			semantic := AnalyzeQuery(query)
+			if len(semantic.Errors) != 0 || len(semantic.PartitionPredicateScopes) != 1 || semantic.PartitionPredicateScopes[0].ExpressionIncomplete {
+				t.Fatalf("semantic errors=%v scopes=%+v", semantic.Errors, semantic.PartitionPredicateScopes)
+			}
+			semanticScalars := semanticScalarLeaves(semantic.PartitionPredicateScopes[0].Expression)
+			if len(scalarLeaves(scope.Expression)) != len(semanticScalars) {
+				t.Fatalf("semantic scalar predicates differ: parse=%+v semantic=%+v", scope.Expression, semantic.PartitionPredicateScopes[0].Expression)
+			}
+			for _, scalar := range semanticScalars {
+				if !strings.Contains(scalar.Text, "tolower") && !strings.Contains(scalar.Text, "toupper") {
+					t.Errorf("semantic scalar source text was lost: %+v", scalar)
+				}
+				if scalar.StageID != "" || scalar.InputScopeID != "" {
+					t.Errorf("semantic scalar leaked child stage/scope: %+v", scalar)
+				}
+			}
+			for name, model := range map[string]any{"parse": parsed, "semantic": semantic} {
+				data, err := json.Marshal(model)
+				if err != nil || strings.Contains(string(data), `__kql_partition_scope_source__`) {
+					t.Fatalf("%s JSON=%s err=%v", name, data, err)
+				}
+				if !strings.Contains(string(data), "tolower") && !strings.Contains(string(data), "toupper") {
+					t.Fatalf("%s JSON lost scalar function text: %s", name, data)
+				}
+			}
+		})
+	}
+
+	unsupported := []string{
+		`T | partition by K (where X in (mystery("A")))`,
+		`T | partition by K (where X in (ToLower("A")))`,
+		`T | partition by K (where X in (obj.tolower("A")))`,
+		`T | partition by K (where X in (tolower(Y)))`,
+		`T | partition by K (where X in (tolower("A" + "B")))`,
+		`T | partition by K (where X in (tolower(U | project Y)))`,
+	}
+	for _, query := range unsupported {
+		t.Run("unsupported/"+query, func(t *testing.T) {
+			parsed := ExtractConditions(query)
+			if len(parsed.Errors) != 0 || len(parsed.PartitionPredicateScopes) != 0 || !parsed.ExpressionIncomplete || parsed.Expression != nil {
+				t.Fatalf("unsupported scalar shape must fail closed: %+v", parsed)
+			}
+			semantic := AnalyzeQuery(query)
+			if len(semantic.Errors) != 0 || len(semantic.PartitionPredicateScopes) != 0 || !semantic.ExpressionIncomplete || semantic.Expression != nil {
+				t.Fatalf("semantic unsupported scalar shape must fail closed: %+v", semantic)
+			}
+		})
+	}
+
+	shadowed := `let tolower = (s:string) { s }; T | partition by K (where X in (tolower("A")))`
+	parsed := ExtractConditions(shadowed)
+	if len(parsed.PartitionPredicateScopes) != 0 || !parsed.ExpressionIncomplete || parsed.Expression != nil {
+		t.Fatalf("same-name let binding must conservatively disable builtin recognition: %+v", parsed)
+	}
+	semantic := AnalyzeQuery(shadowed)
+	if len(semantic.PartitionPredicateScopes) != 0 || !semantic.ExpressionIncomplete || semantic.Expression != nil {
+		t.Fatalf("semantic same-name binding must remain incomplete: %+v", semantic)
+	}
+}
+
+func semanticScalarLeaves(expression *SemanticExpression) []*ScalarPredicate {
+	if expression == nil {
+		return nil
+	}
+	if expression.Operator == BooleanScalar {
+		return []*ScalarPredicate{expression.Scalar}
+	}
+	var result []*ScalarPredicate
+	for _, child := range expression.Children {
+		result = append(result, semanticScalarLeaves(child)...)
+	}
+	return result
+}
+
 func semanticSearchLeaves(expression *SemanticExpression) []*SearchPredicate {
 	if expression == nil {
 		return nil
@@ -307,7 +409,7 @@ func TestPartitionPredicateScopeSkipsUnsupportedAndUnusedBodies(t *testing.T) {
 }
 
 func TestPartitionPredicateScopeHonorsSharedBudgetAndCancellation(t *testing.T) {
-	query := "T | partition by K (where X == 1)"
+	query := `T | partition by K (where X in (tolower("A")))`
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if got := ExtractConditionsContext(ctx, query); len(got.Errors) == 0 || len(got.PartitionPredicateScopes) != 0 {
