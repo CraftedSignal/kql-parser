@@ -9,11 +9,30 @@ import (
 
 func TestUsedTabularUDFHasExplicitIncompleteDataflowDiagnostic(t *testing.T) {
 	queries := map[string]string{
-		"bare root":      `let F = () { T | where X == 1 }; F`,
-		"empty call":     `let F = () { T | where X == 1 }; F()`,
-		"union bare":     `let F = () { T | where X == 1 }; union F, Events`,
-		"union call":     `let F = () { T | where X == 1 }; union (F()), Events`,
-		"parameter call": `let F = (threshold:long) { T | where X >= threshold }; F(1)`,
+		"bare root":                      `let F = () { T | where X == 1 }; F`,
+		"empty call":                     `let F = () { T | where X == 1 }; F()`,
+		"union bare":                     `let F = () { T | where X == 1 }; union F, Events`,
+		"union call":                     `let F = () { T | where X == 1 }; union (F()), Events`,
+		"parameter call":                 `let F = (threshold:long) { T | where X >= threshold }; F(1)`,
+		"alias bare":                     `let F = () { Hidden | where X == 1 }; let A = F; A`,
+		"alias parenthesized":            `let F = () { Hidden | where X == 1 }; let A = (F); A`,
+		"alias pipeline":                 `let F = () { Hidden | where X == 1 }; let A = (F | where Y == 2); A`,
+		"alias call":                     `let F = () { Hidden | where X == 1 }; let A = F(); A`,
+		"alias union":                    `let F = () { Hidden | where X == 1 }; let A = union F, Events; A`,
+		"alias union parenthesized":      `let F = () { Hidden | where X == 1 }; let A = union (F), Events; A`,
+		"alias union nested parentheses": `let F = () { Hidden | where X == 1 }; let A = union (((F))), Events; A`,
+		"alias join source":              `let F = () { Hidden | where X == 1 }; let A = Events | join (F) on K; A`,
+		"alias join with options":        `let F = () { Hidden | where X == 1 }; let A = Events | join kind=inner (F) on K; A`,
+		"alias lookup source":            `let F = () { Hidden | where X == 1 }; let A = Events | lookup F on K; A`,
+		"alias lookup with options":      `let F = () { Hidden | where X == 1 }; let A = Events | lookup kind=leftouter F on K; A`,
+		"direct in source":               `let F = () { Hidden | project Id }; Events | where Id in (F)`,
+		"direct in nested source":        `let F = () { Hidden | project Id }; Events | where Id in ((F))`,
+		"direct in casefold source":      `let F = () { Hidden | project Id }; Events | where Id in~ (F)`,
+		"alias in source":                `let F = () { Hidden | project Id }; let A = Events | where Id in (F); A`,
+		"quoted name":                    `let ['My-F'] = () { Hidden | where X == 1 }; ['My-F']`,
+		"view function":                  `let F = view () { Hidden | where X == 1 }; F`,
+		"view print body":                `let F = view () { print X=1 }; F`,
+		"comment before parameters":      `let F = /* pre */ () { Hidden | where X == 1 }; F`,
 	}
 	for name, query := range queries {
 		t.Run(name, func(t *testing.T) {
@@ -40,6 +59,12 @@ func TestUsedTabularUDFHasExplicitIncompleteDataflowDiagnostic(t *testing.T) {
 				if containsKQLTestString(got.sources, "F") {
 					t.Errorf("%s treated the function name as a physical source: %q", api, got.sources)
 				}
+				if strings.HasPrefix(name, "alias") && containsKQLTestString(got.sources, "A") {
+					t.Errorf("%s treated the reachable alias as a physical source: %q", api, got.sources)
+				}
+				if name == "quoted name" && containsKQLTestString(got.sources, "['My-F']") {
+					t.Errorf("%s treated the quoted function name as a physical source: %q", api, got.sources)
+				}
 			}
 		})
 	}
@@ -64,33 +89,39 @@ func TestTabularUDFResolutionHonorsCaseAndShadowing(t *testing.T) {
 }
 
 func TestUnusedTabularUDFBodyDoesNotLeakIntoQueryResults(t *testing.T) {
-	query := `let F = () { HiddenTable | where Hidden == 1 }; Events | where Visible == 2`
-	parsed, semantic := ExtractConditions(query), AnalyzeQuery(query)
-	if len(parsed.Errors) != 0 || parsed.Dataflow == nil || !parsed.Dataflow.Complete {
-		t.Fatalf("extract result should describe only the selected query: %+v", parsed)
-	}
-	if len(semantic.Errors) != 0 || semantic.Dataflow == nil || !semantic.Dataflow.Complete {
-		t.Fatalf("semantic result should describe only the selected query: %+v", semantic)
-	}
-	for api, got := range map[string]struct {
-		conditions []Condition
-		sources    []string
-		pipelines  []Pipeline
-	}{
-		"extract": {parsed.Conditions, parsed.DataSources, parsed.Pipelines},
-		"analyze": {semantic.Conditions, semantic.DataSources, semantic.Pipelines},
+	for label, query := range map[string]string{
+		"lambda": `let F = () { HiddenTable | where Hidden == 1 }; Events | where Visible == 2`,
+		"view":   `let F = view () { HiddenTable | where Hidden == 1 }; Events | where Visible == 2`,
 	} {
-		for _, condition := range got.conditions {
-			if condition.Field == "Hidden" {
-				t.Errorf("%s leaked unused function predicate: %+v", api, condition)
+		t.Run(label, func(t *testing.T) {
+			parsed, semantic := ExtractConditions(query), AnalyzeQuery(query)
+			if len(parsed.Errors) != 0 || parsed.Dataflow == nil || !parsed.Dataflow.Complete {
+				t.Fatalf("extract result should describe only the selected query: %+v", parsed)
 			}
-		}
-		if !reflect.DeepEqual(got.sources, []string{"Events"}) {
-			t.Errorf("%s data sources = %q, want only Events", api, got.sources)
-		}
-		if len(got.pipelines) != 1 || got.pipelines[0].Source != "Events" {
-			t.Errorf("%s pipelines = %+v, want only Events", api, got.pipelines)
-		}
+			if len(semantic.Errors) != 0 || semantic.Dataflow == nil || !semantic.Dataflow.Complete {
+				t.Fatalf("semantic result should describe only the selected query: %+v", semantic)
+			}
+			for api, got := range map[string]struct {
+				conditions []Condition
+				sources    []string
+				pipelines  []Pipeline
+			}{
+				"extract": {parsed.Conditions, parsed.DataSources, parsed.Pipelines},
+				"analyze": {semantic.Conditions, semantic.DataSources, semantic.Pipelines},
+			} {
+				for _, condition := range got.conditions {
+					if condition.Field == "Hidden" {
+						t.Errorf("%s leaked unused function predicate: %+v", api, condition)
+					}
+				}
+				if !reflect.DeepEqual(got.sources, []string{"Events"}) {
+					t.Errorf("%s data sources = %q, want only Events", api, got.sources)
+				}
+				if len(got.pipelines) != 1 || got.pipelines[0].Source != "Events" {
+					t.Errorf("%s pipelines = %+v, want only Events", api, got.pipelines)
+				}
+			}
+		})
 	}
 }
 

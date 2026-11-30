@@ -6234,14 +6234,16 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		subqueryMarkers:     normalization.subqueryOffsets,
 	}
 	letStatements := extractLetStatements(query, budget)
-	var usedTabularFunctions map[string]bool
-	if hasKQLFunctionDefinitionCandidate(letStatements, budget) {
+	var usedTabularFunctions *tabularUDFUsage
+	rawTokens, hasFunctionCandidate := tabularUDFDefinitionTokens(rawStream.GetAllTokens(), budget)
+	if hasFunctionCandidate {
 		// Normalization removes leading let statements. Reuse the original token
-		// stream only when a lambda-shaped let needs classification.
+		// stream only when a lambda-shaped let needs classification. The lexer
+		// also recognizes quoted declaration names and ignores comments.
 		rawStream.Seek(0)
 		definitionParser := NewKQLParser(&budgetTokenStream{CommonTokenStream: rawStream, budget: budget})
 		definitionParser.RemoveErrorListeners()
-		usedTabularFunctions = usedTabularUDFs(definitionParser.Query(), tree, budget)
+		usedTabularFunctions = usedTabularUDFs(definitionParser.Query(), tree, rawTokens, budget)
 	}
 	budget.reserveWork(len(source.LexicalLets))
 	for name := range source.LexicalLets {
