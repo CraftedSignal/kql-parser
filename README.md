@@ -90,6 +90,17 @@ explicit `Conditions` and their fragments remain available, while the complete
 unused lets, comments, and string contents do not make the expression
 incomplete.
 
+`ExpressionIncomplete` concerns the Boolean filter composition represented by
+`Expression` and `ExpressionFragments`: when filters are present,
+`ExpressionIncomplete == false` means the parser has not identified a missing
+or unrepresentable part of that composition. It is not a claim that a filter
+expression is equivalent to the whole query's result. For example,
+`T | where X == 1 | take 10` can have a complete filter expression while
+`take` limits the returned rows, and `mv-expand` can change row multiplicity
+and grain. `Dataflow.Complete` describes represented pipeline stage and field
+lineage under this graph model; it is not a general query-equivalence signal
+or a guarantee that rows, multiplicity, order, or grain are preserved.
+
 `ExtractConditions` and `AnalyzeQuery` expose an additive `Dataflow` graph.
 Named `Pipeline.Source` values and dataflow input-scope `Source` values retain
 the authenticated authored table/let reference, including qualification, quoting,
