@@ -262,10 +262,7 @@ func partitionMembershipHasLiteralList(tokens []antlr.Token, operatorIndex int, 
 		case KQLLexerRPAREN:
 			depth--
 			if depth == 0 {
-				if !partitionMembershipSafeScalarItem(tokens[itemStart:i], allowBuiltinStringCalls, budget) {
-					return false
-				}
-				return true
+				return partitionMembershipSafeScalarItem(tokens[itemStart:i], allowBuiltinStringCalls, budget)
 			}
 		case KQLLexerCOMMA:
 			if depth == 1 {
