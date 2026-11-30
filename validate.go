@@ -9,8 +9,9 @@ import (
 // Validate reports the syntax errors Kusto would raise for a query. Unlike
 // ExtractConditions, which reads what it can from messy text, it rejects text
 // that is not a single query: a write-up around the query, a second query after
-// the first, a query that starts with an operator, or another language. The
-// bodies of let statements are not validated.
+// the first, a query that starts with an operator, or another language. Kusto
+// queries must include at least one tabular expression statement. The bodies
+// of let statements are not semantically validated.
 func Validate(query string) []string {
 	return ValidateContext(context.Background(), query)
 }
@@ -41,6 +42,11 @@ func validateContext(ctx context.Context, query string, limits parseLimits) (err
 	parser.RemoveErrorListeners()
 	parser.AddErrorListener(listener)
 	tree := parser.Query()
+	if tree != nil && tree.TabularExpression() == nil && len(listener.errors) == 0 {
+		budget.check()
+		budget.reserveOutput(1)
+		return []string{"query must contain at least one tabular expression statement"}
+	}
 	if normalization.membership != nil {
 		normalization.membership.bind(tree, normalized, budget)
 	}
