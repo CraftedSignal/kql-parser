@@ -58,7 +58,7 @@ func hasFindInputFilters(tokens []antlr.Token, sourceStart int, bindings []LetSt
 		depth := 0
 		prev := -1
 		openSource := false
-		unionLevels := make(map[int]bool)
+		unionLevels := make(map[int]int)
 		for j := i + 1; j < len(tokens); j++ {
 			budget.step()
 			t := tokens[j]
@@ -84,11 +84,14 @@ func hasFindInputFilters(tokens []antlr.Token, sourceStart int, bindings []LetSt
 			if depth == 0 && typ != KQLLexerLPAREN {
 				break
 			}
-			if (prev == KQLLexerPIPE || prev == KQLLexerLPAREN) && (typ == KQLLexerWHERE || typ == KQLLexerSEARCH || typ == KQLLexerPARSE_WHERE || typ == KQLLexerFIND) {
+			if prev == KQLLexerPIPE && findStageMayHidePredicates(typ) || prev == KQLLexerLPAREN && (typ == KQLLexerWHERE || typ == KQLLexerSEARCH || typ == KQLLexerPARSE_WHERE || typ == KQLLexerFIND) {
 				return true
 			}
 			// A source at the beginning of an input or union branch may be a let.
-			if prev == KQLLexerUNION || prev == KQLLexerLPAREN && openSource || prev == KQLLexerCOMMA && (depth == 1 || unionLevels[depth]) {
+			if j+1 == unionLevels[depth] || prev == KQLLexerLPAREN && openSource || prev == KQLLexerCOMMA && (depth == 1 || unionLevels[depth] > 0) {
+				if findOpaqueSourceCall(tokens, j, budget) {
+					return true
+				}
 				name := findInputSourceName(tokens, j, budget)
 				for k := limit - 1; k >= 0; k-- {
 					budget.step()
@@ -104,15 +107,15 @@ func hasFindInputFilters(tokens []antlr.Token, sourceStart int, bindings []LetSt
 			}
 			if typ == KQLLexerUNION && (prev == KQLLexerLPAREN || prev == KQLLexerPIPE) {
 				budget.reserveWork(1)
-				unionLevels[depth] = true
+				unionLevels[depth] = findUnionFirstSource(tokens, j, budget) + 1
 			}
 			if typ == KQLLexerPIPE {
-				unionLevels[depth] = false
+				unionLevels[depth] = 0
 			}
 			if typ == KQLLexerLPAREN {
-				openSource = depth == 0 || prev == KQLLexerLPAREN || prev == KQLLexerCOMMA || prev == KQLLexerUNION || prev == KQLLexerMATERIALIZE || findJoinSourceOpen(tokens, j, budget)
+				openSource = j+1 == unionLevels[depth] || depth == 0 || prev == KQLLexerLPAREN || prev == KQLLexerCOMMA || prev == KQLLexerUNION || prev == KQLLexerMATERIALIZE || findJoinSourceOpen(tokens, j, budget)
 				depth++
-				unionLevels[depth] = false
+				unionLevels[depth] = 0
 			}
 			if typ == KQLLexerRPAREN {
 				depth--
@@ -130,7 +133,7 @@ func findSourceHasFilters(tokens []antlr.Token, bindings []LetStatement, limit i
 	prev := -1
 	depth := 0
 	openSource := false
-	unionLevels := make(map[int]bool)
+	unionLevels := make(map[int]int)
 	for i := 0; i < len(tokens); i++ {
 		token := tokens[i]
 		budget.step()
@@ -143,10 +146,13 @@ func findSourceHasFilters(tokens []antlr.Token, bindings []LetStatement, limit i
 			prev = KQLLexerRPAREN
 			continue
 		}
-		if (prev == -1 || prev == KQLLexerPIPE || prev == KQLLexerLPAREN) && (typ == KQLLexerWHERE || typ == KQLLexerSEARCH || typ == KQLLexerPARSE_WHERE) {
+		if prev == KQLLexerPIPE && findStageMayHidePredicates(typ) || (prev == -1 || prev == KQLLexerLPAREN) && (typ == KQLLexerWHERE || typ == KQLLexerSEARCH || typ == KQLLexerPARSE_WHERE) {
 			return true
 		}
-		if prev == -1 || prev == KQLLexerUNION || prev == KQLLexerLPAREN && openSource || prev == KQLLexerCOMMA && unionLevels[depth] {
+		if prev == -1 || i+1 == unionLevels[depth] || prev == KQLLexerLPAREN && openSource || prev == KQLLexerCOMMA && unionLevels[depth] > 0 {
+			if findOpaqueSourceCall(tokens, i, budget) {
+				return true
+			}
 			name := findInputSourceName(tokens, i, budget)
 			for k := limit - 1; k >= 0; k-- {
 				budget.step()
@@ -162,15 +168,15 @@ func findSourceHasFilters(tokens []antlr.Token, bindings []LetStatement, limit i
 		}
 		if typ == KQLLexerUNION && (prev == -1 || prev == KQLLexerLPAREN || prev == KQLLexerPIPE) {
 			budget.reserveWork(1)
-			unionLevels[depth] = true
+			unionLevels[depth] = findUnionFirstSource(tokens, i, budget) + 1
 		}
 		if typ == KQLLexerPIPE {
-			unionLevels[depth] = false
+			unionLevels[depth] = 0
 		}
 		if typ == KQLLexerLPAREN {
-			openSource = prev == -1 || prev == KQLLexerLPAREN || prev == KQLLexerCOMMA || prev == KQLLexerUNION || prev == KQLLexerMATERIALIZE || findJoinSourceOpen(tokens, i, budget)
+			openSource = i+1 == unionLevels[depth] || prev == -1 || prev == KQLLexerLPAREN || prev == KQLLexerCOMMA || prev == KQLLexerUNION || prev == KQLLexerMATERIALIZE || findJoinSourceOpen(tokens, i, budget)
 			depth++
-			unionLevels[depth] = false
+			unionLevels[depth] = 0
 		}
 		if typ == KQLLexerRPAREN {
 			depth--
@@ -249,6 +255,124 @@ func findJoinSourceOpen(tokens []antlr.Token, index int, budget *parseBudget) bo
 			return previousDefaultTokenType(tokens, i, budget) == KQLLexerPIPE
 		case KQLLexerPIPE, KQLLexerLPAREN, KQLLexerRPAREN, KQLLexerON, KQLLexerSEMICOLON:
 			return false
+		}
+	}
+	return false
+}
+
+// Union options belong to the operator header, not to its source list. Keep
+// the exact first source position so option values never resolve as let names.
+func findUnionFirstSource(tokens []antlr.Token, index int, budget *parseBudget) int {
+	next := func(at int) int {
+		for at++; at < len(tokens); at++ {
+			budget.step()
+			if tokens[at].GetChannel() == antlr.TokenDefaultChannel {
+				return at
+			}
+		}
+		return len(tokens)
+	}
+	at := next(index)
+	for at < len(tokens) {
+		key := strings.ToLower(tokens[at].GetText())
+		keyEnd := at
+		if key == "hint." {
+			keyEnd = next(at)
+			if keyEnd >= len(tokens) {
+				return at
+			}
+			key += strings.ToLower(tokens[keyEnd].GetText())
+		}
+		if key != "kind" && key != "withsource" && key != "isfuzzy" && key != "hint.concurrency" && key != "hint.spread" {
+			return at
+		}
+		equals := next(keyEnd)
+		if equals >= len(tokens) || tokens[equals].GetText() != "=" {
+			return at
+		}
+		value := next(equals)
+		if value >= len(tokens) {
+			return value
+		}
+		end := value
+		if tokens[value].GetTokenType() == KQLLexerLBRACKET {
+			for end < len(tokens) && tokens[end].GetTokenType() != KQLLexerRBRACKET {
+				end = next(end)
+			}
+		}
+		at = next(end)
+	}
+	return at
+}
+
+// Boolean completeness is narrower than result equivalence: limits, sorting,
+// aggregation and expansion do not add a missing Boolean predicate. Operators
+// that can execute opaque code (invoke/evaluate), and unknown stages, do not
+// receive that exemption. Nested source predicates are inspected separately.
+func findStageMayHidePredicates(typ int) bool {
+	switch typ {
+	case KQLLexerPROJECT, KQLLexerPROJECT_AWAY, KQLLexerPROJECT_KEEP, KQLLexerPROJECT_RENAME, KQLLexerPROJECT_REORDER,
+		KQLLexerEXTEND, KQLLexerPARSE, KQLLexerPARSE_KV, KQLLexerSORT, KQLLexerORDER, KQLLexerTOP, KQLLexerTOP_NESTED, KQLLexerTOP_HITTERS,
+		KQLLexerSUMMARIZE, KQLLexerMAKE_SERIES, KQLLexerCOUNT, KQLLexerTAKE, KQLLexerLIMIT, KQLLexerSAMPLE, KQLLexerSAMPLE_DISTINCT,
+		KQLLexerDISTINCT, KQLLexerGETSCHEMA, KQLLexerJOIN, KQLLexerLOOKUP, KQLLexerUNION, KQLLexerAS, KQLLexerMV_EXPAND, KQLLexerMV_APPLY,
+		KQLLexerSERIALIZE, KQLLexerRENDER, KQLLexerCONSUME:
+		return false
+	default:
+		return true
+	}
+}
+
+func findOpaqueSourceCall(tokens []antlr.Token, index int, budget *parseBudget) bool {
+	nextDefault := func(at int) int {
+		for at++; at < len(tokens); at++ {
+			budget.step()
+			if tokens[at].GetChannel() == antlr.TokenDefaultChannel {
+				return at
+			}
+		}
+		return len(tokens)
+	}
+	for index < len(tokens) {
+		budget.step()
+		typ := tokens[index].GetTokenType()
+		if typ != KQLLexerIDENTIFIER && typ != KQLLexerQUOTED_IDENTIFIER && typ != KQLLexerLBRACKET {
+			return false
+		}
+		next := nextDefault(index)
+		if typ == KQLLexerLBRACKET {
+			for next < len(tokens) && tokens[next].GetTokenType() != KQLLexerRBRACKET {
+				next = nextDefault(next)
+			}
+			next = nextDefault(next)
+		}
+		if next >= len(tokens) || tokens[next].GetTokenType() != KQLLexerLPAREN {
+			return false
+		}
+		name := strings.ToLower(findInputSourceName(tokens, index, budget))
+		switch name {
+		case "database", "cluster":
+			// Namespace calls may lead to either an ordinary table or an opaque UDF.
+			depth := 1
+			for next = nextDefault(next); next < len(tokens); next = nextDefault(next) {
+				switch tokens[next].GetTokenType() {
+				case KQLLexerLPAREN:
+					depth++
+				case KQLLexerRPAREN:
+					depth--
+				}
+				if depth == 0 {
+					break
+				}
+			}
+			dot := nextDefault(next)
+			if dot >= len(tokens) || tokens[dot].GetTokenType() != KQLLexerDOT {
+				return false
+			}
+			index = nextDefault(dot)
+		case "materialize", "table", "external_table", "datatable", "externaldata", "range", "print":
+			return false
+		default:
+			return true
 		}
 	}
 	return false

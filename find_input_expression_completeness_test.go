@@ -9,6 +9,16 @@ import (
 func TestFindInputFiltersWithholdCompleteExpression(t *testing.T) {
 	for _, query := range []string{
 		`find in ((T | where A == 1)) where B == 2`,
+		`let FilterA=(T:(A:long)){ T | where A==1 }; find in ((U | invoke FilterA())) where B==2`,
+		`let X=U | invoke FilterA(); find in (X) where B==2`,
+		`find in ((U | unknown_filter A)) where B==2`,
+		`find in ((U | evaluate custom_plugin())) where B==2`,
+		`find in ((FilterA())) where B==2`,
+		`find in ((database("db").FilterA())) where B==2`,
+		`find in ((cluster("c").database("db").FilterA())) where B==2`,
+		`let X=database("db").FilterA(); find in (X) where B==2`,
+		`find in ((['Filter A']())) where B==2`,
+		`let X=FilterA(); find in (X) where B==2`,
 		`find in ((T | where A==1), U) where B==2`,
 		`find in ((T | where A==1 or C==3), U) where B==2`,
 		`find in ((union (T | where A==1), U)) where B==2`,
@@ -22,6 +32,13 @@ func TestFindInputFiltersWithholdCompleteExpression(t *testing.T) {
 		`let ['X Y'] = T | where A==1; find in (['X Y']) where B==2`,
 		`let X = T | where A==1; let Y = X; find in (Y) where B==2`,
 		`let X = T | where A==1; find in ((union X, U)) where B==2`,
+		`let X=U|where A==1; find in ((union kind=inner (X), T)) where B==2`,
+		`let X=U|where A==1; find in ((union hint.concurrency=2 hint.spread=1 kind=inner withsource=Src isfuzzy=true X, T)) where B==2`,
+		`let X=U|where A==1; find in ((union withsource=['Source Name'] (X), T)) where B==2`,
+		`let X=U|where A==1; find in ((union withsource=Src (X), T)) where B==2`,
+		`let X=U|where A==1; find in ((union isfuzzy=true X, T)) where B==2`,
+		`let X=U|where A==1; find in ((union kind=inner T, (X))) where B==2`,
+		`let X=U|where A==1; let Y=union kind=inner X, T; find in (Y) where B==2`,
 		`let X = T | where A==1; find in ((union (U | project B), X)) where B==2`,
 		`let X = T | where A==1; find in ((materialize(X))) where B==2`,
 		`let X = T | where A==1; let Y = union X, U; find in (Y) where B==2`,
@@ -58,6 +75,18 @@ func TestFindInputFiltersWithholdCompleteExpression(t *testing.T) {
 func TestFindInputSafeSourcesRemainComplete(t *testing.T) {
 	for _, query := range []string{
 		`find in (T, U) where B==2`,
+		`find in ((((T | project B)))) where B==2`,
+		`find in ((union (T | project B), U)) where B==2`,
+		`find in ((table("U") | project B)) where B==2`,
+		`find in ((database("db").T | project B)) where B==2`,
+		`find in ((cluster("c").database("db").T | project B)) where B==2`,
+		`find in ((U | project B | extend C=abs(B))) where B==2`,
+		`find in ((U | extend C=toscalar(V | invoke FilterA()))) where B==2`,
+		`let X=U|invoke FilterA(); find in (T) where B==2`,
+		`find in ((U | extend C="| invoke FilterA()")) where B==2`,
+		`let X=U|project B; find in ((union kind=inner (X), T)) where B==2`,
+		`let X=U|where A==1; find in ((union withsource=Src T, U)) where B==2`,
+		`let Src=U|where A==1; find in ((union withsource=Src T, U)) where B==2`,
 		`let X = U | project Key; find in ((T | lookup (X) on Key)) where B==2`,
 		`let X = U | project Key; find in ((T | lookup kind=inner (X) on Key)) where B==2`,
 		`let X = U | where A==1; let X = V | project Key; find in ((T | lookup (X) on Key)) where B==2`,
@@ -147,20 +176,23 @@ func TestFindNormalizerSelectsOuterWhere(t *testing.T) {
 	}
 }
 
-func TestFindLookupGuardDoesNotRechargeTokens(t *testing.T) {
-	budget, cancel := newParseBudget(context.Background(), defaultParseLimits())
-	defer cancel()
-	bindings := []LetStatement{{Name: "X", Expression: `U | where A==1`}}
-	query := `find in ((T | lookup kind=inner (X) on Key)) where B==2`
-	stream := preflight(query, budget, true, &errorListener{budget: budget})
-	// Resolving the let has already inventoried its authored tokens.
-	preflight(bindings[0].Expression, budget, true, &errorListener{budget: budget})
-	tokensBefore, workBefore := budget.tokens, budget.work
-	budget.limits.maxTokens = tokensBefore
-	if !hasFindInputFilters(stream.GetAllTokens(), 0, bindings, len(bindings), budget) {
-		t.Fatal("lookup RHS alias filter was missed")
-	}
-	if budget.tokens != tokensBefore || budget.work <= workBefore {
-		t.Fatalf("guard must charge work, not duplicate tokens: before=%d/%d after=%d/%d", tokensBefore, workBefore, budget.tokens, budget.work)
+func TestFindSourceGuardsDoNotRechargeTokens(t *testing.T) {
+	for _, query := range []string{`find in ((T | lookup kind=inner (X) on Key)) where B==2`, `find in ((union kind=inner withsource=Src isfuzzy=true (X), T)) where B==2`} {
+		t.Run(query, func(t *testing.T) {
+			budget, cancel := newParseBudget(context.Background(), defaultParseLimits())
+			defer cancel()
+			bindings := []LetStatement{{Name: "X", Expression: `U | where A==1`}}
+			stream := preflight(query, budget, true, &errorListener{budget: budget})
+			// Resolving the let has already inventoried its authored tokens.
+			preflight(bindings[0].Expression, budget, true, &errorListener{budget: budget})
+			tokensBefore, workBefore := budget.tokens, budget.work
+			budget.limits.maxTokens = tokensBefore
+			if !hasFindInputFilters(stream.GetAllTokens(), 0, bindings, len(bindings), budget) {
+				t.Fatal("input alias filter was missed")
+			}
+			if budget.tokens != tokensBefore || budget.work <= workBefore {
+				t.Fatalf("guard must charge work, not duplicate tokens: before=%d/%d after=%d/%d", tokensBefore, workBefore, budget.tokens, budget.work)
+			}
+		})
 	}
 }

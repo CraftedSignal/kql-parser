@@ -99,6 +99,10 @@ complete `Expression`, sets `ExpressionIncomplete`, and emits a
 available; omitted input predicates are not flattened into an AND or OR.
 Plain table lists, projection-only inputs, unused lets, comments, strings, and
 filters confined to `toscalar` computations do not trigger this guard.
+Discarded find inputs containing opaque `invoke`/`evaluate`, unknown pipeline
+stages, or unknown tabular source functions also fail closed: they can execute filters the parser cannot inspect.
+The guard recognizes known transformations without claiming result equivalence
+for limits, aggregation, expansion, or joins.
 
 `ExpressionIncomplete` concerns the Boolean filter composition represented by
 `Expression` and `ExpressionFragments`: when filters are present,
