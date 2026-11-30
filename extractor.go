@@ -6347,7 +6347,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	}
 	letExpressionIncomplete := false
 	if len(letStatements) > 0 {
-		referencedLets := rootReferencedLetBindings(tree, letStatements, budget)
+		referencedLets, unresolvedLetReferences := rootReferencedLetBindings(tree, letStatements, budget)
 		letPortablePredicates := portableLetPredicates(letStatements, query, referencedLets, budget)
 		appendedLetPredicate := false
 		for _, condition := range letPortablePredicates {
@@ -6366,7 +6366,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 			allErrors = append(allErrors, portablePredicateExtractionNote, portableLetPredicateScopeNote)
 			letExpressionIncomplete = true
 		} else if rootReferencesAnyLetBinding(referencedLets) &&
-			portableLetPredicatesHaveUnscopedEntries(portableLetPredicates(letStatements, query, nil, budget), rawConditions) {
+			portableLetPredicatesHaveUnscopedEntries(letPortablePredicates, rawConditions) {
 			// A let chain may make predicates reachable even when the root only
 			// names an intermediate binding. Report the incomplete ownership
 			// rather than guessing which nested binding contributes it.
@@ -6377,6 +6377,20 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 			// filter, its reachable presence prevents publishing a complete root
 			// expression based only on downstream filters.
 			allErrors = append(allErrors, portableLetPredicateScopeNote)
+			letExpressionIncomplete = true
+		}
+		if unresolvedLetReferences {
+			hasScopeNote := false
+			for _, message := range allErrors {
+				budget.step()
+				if message == portableLetPredicateScopeNote {
+					hasScopeNote = true
+					break
+				}
+			}
+			if !hasScopeNote {
+				allErrors = append(allErrors, portableLetPredicateScopeNote)
+			}
 			letExpressionIncomplete = true
 		}
 	}
@@ -9229,7 +9243,7 @@ func extractPortableRootPredicatesWithLists(query string, lists map[string][]str
 	return conditions
 }
 
-func portableLetPredicates(bindings []LetStatement, fullQuery string, referenced map[string]bool, budget *parseBudget) []Condition {
+func portableLetPredicates(bindings []LetStatement, fullQuery string, referenced map[int]bool, budget *parseBudget) []Condition {
 	if len(bindings) == 0 {
 		return nil
 	}
@@ -9239,9 +9253,8 @@ func portableLetPredicates(bindings []LetStatement, fullQuery string, referenced
 	budget.reserveWork(len(fullQuery))
 	lists := extractLetLists(fullQuery)
 	var conditions []Condition
-	for _, binding := range bindings {
-		key := binding.Name
-		if referenced != nil && !referenced[key] {
+	for index, binding := range bindings {
+		if referenced != nil && !referenced[index] {
 			continue
 		}
 		budget.reserveWork(len(binding.Expression))
@@ -9255,10 +9268,10 @@ func portableLetPredicates(bindings []LetStatement, fullQuery string, referenced
 	return conditions
 }
 
-func referencedLetContainsFilter(bindings []LetStatement, referenced map[string]bool, budget *parseBudget) bool {
-	for _, binding := range bindings {
+func referencedLetContainsFilter(bindings []LetStatement, referenced map[int]bool, budget *parseBudget) bool {
+	for index, binding := range bindings {
 		budget.step()
-		if !referenced[binding.Name] {
+		if !referenced[index] {
 			continue
 		}
 		expression := scanPortableLetExpression(binding.Expression, budget)
@@ -9451,23 +9464,43 @@ func portableLetPredicatesHaveUnscopedEntries(letPredicates, rootPredicates []Co
 	return false
 }
 
-func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, budget *parseBudget) map[string]bool {
-	referenced := make(map[string]bool)
+func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, budget *parseBudget) (map[int]bool, bool) {
+	referenced := make(map[int]bool)
 	if query == nil || len(bindings) == 0 {
-		return referenced
+		return referenced, false
 	}
-	byName := make(map[string]LetStatement, len(bindings))
-	for _, binding := range bindings {
+	byName := make(map[string][]int, len(bindings))
+	for index, binding := range bindings {
 		budget.step()
-		byName[binding.Name] = binding
+		byName[binding.Name] = appendTemporary(byName[binding.Name], budget, index)
 	}
-	queue := make([]string, 0, len(bindings))
-	match := func(name string) {
+	queue := make([]int, 0, len(bindings))
+	currentLimit := len(bindings)
+	uncertain := false
+	resolve := func(name string, limit int) (int, bool) {
 		budget.step()
 		name = decodeKQLIdentifier(name, budget)
-		if _, exists := byName[name]; exists && !referenced[name] {
-			referenced[name] = true
-			queue = appendTemporary(queue, budget, name)
+		indexes := byName[name]
+		for i := len(indexes) - 1; i >= 0; i-- {
+			budget.step()
+			if indexes[i] < limit {
+				return indexes[i], false
+			}
+		}
+		// A definition can only see declarations already in scope. If a matching
+		// declaration appears later, its intended binding cannot be inferred
+		// safely from the source alone; report uncertainty without attributing the
+		// future declaration's predicates to this reference.
+		return -1, len(indexes) > 0
+	}
+	match := func(name string) {
+		index, unresolved := resolve(name, currentLimit)
+		if unresolved {
+			uncertain = true
+		}
+		if index >= 0 && !referenced[index] {
+			referenced[index] = true
+			queue = appendTemporary(queue, budget, index)
 		}
 	}
 	var visitTabular func(ITabularExpressionContext)
@@ -9525,21 +9558,40 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, bud
 	// identifiers and string literals never create edges in this graph.
 	for len(queue) > 0 {
 		budget.step()
-		name := queue[0]
+		index := queue[0]
 		queue = queue[1:]
-		binding, ok := byName[name]
-		if !ok {
-			continue
-		}
+		binding := bindings[index]
+		currentLimit = index
 		expressionQuery := parseLetTabularExpression(binding.Expression, budget)
 		if expressionQuery != nil {
 			visitTabular(expressionQuery.TabularExpression())
+		} else if referencedLetContainsFilter([]LetStatement{binding}, map[int]bool{0: true}, budget) {
+			// This used binding has a filter but its body is outside the native
+			// parser's supported grammar. Do not infer source edges or ownership.
+			uncertain = true
 		}
 	}
-	return referenced
+	return referenced, uncertain
 }
 
 func parseLetTabularExpression(expression string, budget *parseBudget) IQueryContext {
+	expression = scanPortableLetExpression(expression, budget)
+	if query := parseKQLQuery(expression, budget); query != nil {
+		return query
+	}
+	// The grammar accepts UNION as a tabular operator but not as a standalone
+	// source, although Kusto permits a union expression in a let binding. Add a
+	// synthetic source solely to expose the union's real table references to the
+	// existing AST walker; its source cannot create a let dependency.
+	if startsWithUnionOperator(expression, budget) {
+		const syntheticSource = "print __kql_scope_probe=1 | "
+		budget.reserveWork(len(syntheticSource))
+		return parseKQLQuery(syntheticSource+expression, budget)
+	}
+	return nil
+}
+
+func parseKQLQuery(expression string, budget *parseBudget) IQueryContext {
 	budget.reserveWork(len(expression))
 	lexerErrors := &errorListener{budget: budget}
 	stream := preflight(expression, budget, true, lexerErrors)
@@ -9554,7 +9606,23 @@ func parseLetTabularExpression(expression string, budget *parseBudget) IQueryCon
 	return query
 }
 
-func rootReferencesAnyLetBinding(referenced map[string]bool) bool {
+func startsWithUnionOperator(expression string, budget *parseBudget) bool {
+	lexerErrors := &errorListener{budget: budget}
+	stream := preflight(expression, budget, true, lexerErrors)
+	if len(lexerErrors.errors) > 0 {
+		return false
+	}
+	for _, token := range stream.GetAllTokens() {
+		budget.step()
+		if token.GetChannel() != antlr.TokenDefaultChannel || token.GetTokenType() == antlr.TokenEOF {
+			continue
+		}
+		return token.GetTokenType() == KQLLexerUNION
+	}
+	return false
+}
+
+func rootReferencesAnyLetBinding(referenced map[int]bool) bool {
 	return len(referenced) > 0
 }
 

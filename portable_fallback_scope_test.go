@@ -385,7 +385,7 @@ func TestPortableLetPredicateScanUsesSharedWorkBudget(t *testing.T) {
 			t.Fatalf("let predicate scan did not honor shared work budget: %v", value)
 		}
 	}()
-	portableLetPredicates([]LetStatement{binding}, `let A = T | where X == 1; A`, map[string]bool{"a": true}, budget)
+	portableLetPredicates([]LetStatement{binding}, `let A = T | where X == 1; A`, map[int]bool{0: true}, budget)
 }
 
 func semanticExpressionFields(expression *SemanticExpression) map[string]bool {
