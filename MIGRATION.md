@@ -37,10 +37,20 @@ longer emitted as field names; numeric column names must be quoted, e.g.
 sanitization collisions. Literal-left comparisons with a reference on the
 right now emit the reference as `Field` and reverse relational operators.
 
+Dynamic expression selectors such as `Bag[Key] == "value"` now produce zero
+`Conditions` and a scalar leaf in both extraction and semantic APIs. Its `Text`
+preserves the complete authored predicate, including selectors nested in
+functions or appearing on either comparison side. Earlier versions could expose
+a fabricated `Bag._dyn` field. Boolean groups retain their other condition and
+scalar leaves. Adjacent literal-key access (`Bag["key"]` or `Bag.key`) and a
+real authored `Bag._dyn` field keep their existing condition semantics. This is
+not a claim that every accessor form is supported; syntax errors still require
+handling, including the existing whitespace/comment-separated literal-key gap.
+
 Consumers must walk `Expression`, handle `BooleanScalar`, and preserve its
 `Text`, `Negated`, `PipeStage`, and `Pipeline`. `Text` is an exact slice of the
-normalized parser input for ordinary scalars. An inline tabular membership
-instead retains the complete original authored atom, including its left
+normalized parser input for ordinary scalars. Dynamic expression selectors and
+inline tabular membership instead retain the complete original authored atom, including its left
 operand, operator spelling, subquery, comments and internal whitespace. The
 parser does not evaluate or fold scalar predicates. Applying `Negated` means negating
 the complete predicate. The semantic API clones scalar payloads.
