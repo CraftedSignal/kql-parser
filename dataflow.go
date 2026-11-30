@@ -8,8 +8,10 @@ import (
 	"github.com/antlr4-go/antlr/v4"
 )
 
-// QueryDataflow records rowset stages and the field environment visible at
-// each stage. IDs are local to the containing parse result.
+// QueryDataflow records selected authored rowset stages and the field
+// environment visible at each stage. It does not collect every source
+// occurrence from unused or shadowed let RHSs or resolve runtime inputs. IDs
+// are local to the containing parse result.
 type QueryDataflow struct {
 	Complete      bool                 `json:"complete"`
 	OutputScopeID string               `json:"output_scope_id,omitempty"`
