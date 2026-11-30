@@ -581,14 +581,14 @@ func TestExtractConditions_PortablePredicateExtractionHasAny(t *testing.T) {
 | where ProcessCommandLine has_any ("/hibernate off", "-h off");`
 
 	result := ExtractConditions(query)
-	assertConditionValue(t, result.Conditions, "FileName", "==", "powercfg.exe")
-	assertConditionValue(t, result.Conditions, "InitiatingProcessFileName", "!=", "tsmanager.exe")
-	assertConditionAlternatives(t, result.Conditions, "ProcessCommandLine", "has_any", []string{"/hibernate off", "-h off"})
+	if len(result.Conditions) != 0 {
+		t.Fatalf("unused let filters must not be promoted to root conditions: %+v", result.Conditions)
+	}
 	if !containsString(result.DataSources, "DeviceProcessEvents") {
 		t.Fatalf("expected DeviceProcessEvents datasource, got %v", result.DataSources)
 	}
-	if !containsString(result.Errors, portablePredicateExtractionNote) {
-		t.Fatalf("expected parser-native portable predicate extraction note, got %v", result.Errors)
+	if containsString(result.Errors, portablePredicateExtractionNote) {
+		t.Fatalf("unused let filters must not trigger portable root fallback, got %v", result.Errors)
 	}
 }
 

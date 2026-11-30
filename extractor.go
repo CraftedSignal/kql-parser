@@ -6287,7 +6287,9 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 		allowGenericKeyword := source.Mapped == nil && (len(lexerErrors.errors) != 0 || len(parserErrors.errors) != 0 ||
 			(!hasStructuredKQLQuery(tree, budget) && len(letStatements) == 0 && !hasGeneratedRootSource(tree, extractor, budget) && !rootBareTable))
-		extracted, note = extractPortableConditions(query, normalizedQuery, allowGenericKeyword)
+		rootQuery := query[skipLetStatements(query):]
+		normalizedRootQuery := normalizedQuery[skipLetStatements(normalizedQuery):]
+		extracted, note = extractPortableConditionsWithBindings(rootQuery, normalizedRootQuery, allowGenericKeyword, query)
 		portableStart := len(conditions)
 		for _, condition := range extracted {
 			// The tree walker already captured conditions on computed
@@ -6321,6 +6323,32 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 		if note != "" && len(conditions) > portableStart {
 			allErrors = append(allErrors, note)
+		}
+	}
+	if len(letStatements) > 0 {
+		referencedLets := rootReferencedLetBindings(tree, letStatements, budget)
+		letPortablePredicates := portableLetPredicates(letStatements, query, referencedLets, budget)
+		appendedLetPredicate := false
+		for _, condition := range letPortablePredicates {
+			if containsCondition(conditions, condition) {
+				continue
+			}
+			// A referenced let may contribute a real filter, but without an
+			// authored pipeline mapping it must not become a leaf of the root
+			// boolean expression. Keep the candidate explicitly unowned.
+			condition.Pipeline = -1
+			budget.reserveOutput(1 + len(condition.Alternatives) + operandOutputCost(condition.RHS, budget))
+			conditions = append(conditions, condition)
+			appendedLetPredicate = true
+		}
+		if appendedLetPredicate {
+			allErrors = append(allErrors, portablePredicateExtractionNote, portableLetPredicateScopeNote)
+		} else if rootReferencesAnyLetBinding(referencedLets) &&
+			portableLetPredicatesHaveUnscopedEntries(portableLetPredicates(letStatements, query, nil, budget), rawConditions) {
+			// A let chain may make predicates reachable even when the root only
+			// names an intermediate binding. Report the incomplete ownership
+			// rather than guessing which nested binding contributes it.
+			allErrors = append(allErrors, portableLetPredicateScopeNote)
 		}
 	}
 	keyword := ""
@@ -8789,16 +8817,18 @@ func findMatchingParen(s string, open int) int {
 
 // extractPortableConditions extracts translatable conditions from KQL shapes
 // that parse successfully but do not produce portable predicates in the tree walker.
-func extractPortableConditions(originalQuery, normalizedQuery string, allowGenericKeyword bool) ([]Condition, string) {
+const portableLetPredicateScopeNote = "portable predicate extraction skipped let-scoped filters because their source pipeline ownership is unavailable"
+
+func extractPortableConditionsWithBindings(originalQuery, normalizedQuery string, allowGenericKeyword bool, letBindings string) ([]Condition, string) {
 	originalQuery = stripKQLComments(originalQuery)
 	normalizedQuery = stripKQLComments(normalizedQuery)
-	if conditions := extractPortablePredicates(originalQuery); len(conditions) > 0 {
+	if conditions := extractPortableRootPredicatesWithBindings(originalQuery, letBindings); len(conditions) > 0 {
 		return conditions, portablePredicateExtractionNote
 	}
-	if conditions := extractPortablePredicates(normalizedQuery); len(conditions) > 0 {
+	if conditions := extractPortableRootPredicatesWithBindings(normalizedQuery, letBindings); len(conditions) > 0 {
 		return conditions, portablePredicateExtractionNote
 	}
-	if containsExternalDataLet(originalQuery) || !allowGenericKeyword {
+	if containsExternalDataLet(letBindings) || !allowGenericKeyword {
 		return nil, ""
 	}
 	keyword := extractPortableKeyword(originalQuery)
@@ -9017,8 +9047,11 @@ func portableKeywordCondition(keyword string) Condition {
 	}
 }
 
-func extractPortablePredicates(query string) []Condition {
-	lists := extractLetLists(query)
+func extractPortableRootPredicatesWithBindings(query, letBindings string) []Condition {
+	return extractPortableRootPredicatesWithLists(query, extractLetLists(letBindings))
+}
+
+func extractPortablePredicatesWithLists(query string, lists map[string][]string) []Condition {
 	var conditions []Condition
 	for _, expr := range extractWhereExpressions(query) {
 		for _, part := range splitBooleanConditions(expr) {
@@ -9032,6 +9065,242 @@ func extractPortablePredicates(query string) []Condition {
 		}
 	}
 	return conditions
+}
+
+func extractPortableRootPredicatesWithLists(query string, lists map[string][]string) []Condition {
+	var conditions []Condition
+	for _, segment := range splitTopLevelPipeSegments(query) {
+		segment = strings.TrimSpace(segment)
+		if len(segment) < len("where ") || !strings.HasPrefix(strings.ToLower(segment), "where ") {
+			continue
+		}
+		expr := strings.TrimSpace(strings.TrimSuffix(segment[len("where "):], ";"))
+		for _, part := range splitBooleanConditions(expr) {
+			condition, ok := parsePortablePredicate(part, lists)
+			if ok && !containsCondition(conditions, condition) {
+				conditions = append(conditions, condition)
+			}
+		}
+	}
+	return conditions
+}
+
+func portableLetPredicates(bindings []LetStatement, fullQuery string, referenced map[string]bool, budget *parseBudget) []Condition {
+	if len(bindings) == 0 {
+		return nil
+	}
+	if referenced != nil && len(referenced) == 0 {
+		return nil
+	}
+	budget.reserveWork(len(fullQuery))
+	lists := extractLetLists(fullQuery)
+	var conditions []Condition
+	for _, binding := range bindings {
+		key := binding.Name
+		if referenced != nil && !referenced[key] {
+			continue
+		}
+		budget.reserveWork(len(binding.Expression))
+		expression := stripFullyWrappedTabularExpression(binding.Expression, budget)
+		expression = stripKQLComments(expression, budget)
+		for _, condition := range extractPortablePredicatesWithLists(expression, lists) {
+			if !containsCondition(conditions, condition) {
+				conditions = append(conditions, condition)
+			}
+		}
+	}
+	return conditions
+}
+
+// Remove only parentheses proven by lexer tokens to wrap the complete let RHS.
+// This keeps the predicate scanner from including the wrapper's trailing ')'
+// in its final comparison while preserving comments, literals, and the exact
+// authored bytes inside the wrapper.
+func stripFullyWrappedTabularExpression(expression string, budget *parseBudget) string {
+	trimmed := strings.TrimSpace(expression)
+	if len(trimmed) < 2 || trimmed[0] != '(' || trimmed[len(trimmed)-1] != ')' {
+		return expression
+	}
+	lexerErrors := &errorListener{budget: budget}
+	stream := preflight(expression, budget, true, lexerErrors)
+	if len(lexerErrors.errors) > 0 {
+		return expression
+	}
+	tokens := stream.GetAllTokens()
+	first, last := -1, -1
+	for i, token := range tokens {
+		budget.step()
+		if token.GetChannel() != antlr.TokenDefaultChannel || token.GetTokenType() == antlr.TokenEOF {
+			continue
+		}
+		if first < 0 {
+			first = i
+		}
+		last = i
+	}
+	if first < 0 || tokens[first].GetTokenType() != KQLLexerLPAREN || tokens[last].GetTokenType() != KQLLexerRPAREN {
+		return expression
+	}
+	startToken, endToken := first, last
+	lastOpen, lastClose := -1, -1
+	for startToken < endToken {
+		depth := 0
+		matchingLast := false
+		for i := startToken; i <= endToken; i++ {
+			budget.step()
+			token := tokens[i]
+			if token.GetChannel() != antlr.TokenDefaultChannel {
+				continue
+			}
+			switch token.GetTokenType() {
+			case KQLLexerLPAREN:
+				depth++
+			case KQLLexerRPAREN:
+				depth--
+				if depth == 0 {
+					matchingLast = i == endToken
+					i = endToken + 1
+				}
+			}
+		}
+		if !matchingLast {
+			break
+		}
+		lastOpen, lastClose = startToken, endToken
+		startToken++
+		for startToken < endToken && tokens[startToken].GetChannel() != antlr.TokenDefaultChannel {
+			startToken++
+		}
+		endToken--
+		for endToken > startToken && tokens[endToken].GetChannel() != antlr.TokenDefaultChannel {
+			endToken--
+		}
+	}
+	if lastOpen < 0 {
+		return expression
+	}
+	// ANTLR token offsets count Unicode code points, so translate them before
+	// slicing the UTF-8 source and keep all interior trivia byte-for-byte.
+	byteOffsets := newKQLRuneByteIndex(expression, budget)
+	start := tokens[lastOpen].GetStop() + 1
+	end := tokens[lastClose].GetStart()
+	if start < 0 || end < start || end >= len(byteOffsets) {
+		sourceAbort("wrapped let expression source span unavailable")
+	}
+	return expression[byteOffsets[start]:byteOffsets[end]]
+}
+
+func portableLetPredicatesHaveUnscopedEntries(letPredicates, rootPredicates []Condition) bool {
+	for _, condition := range letPredicates {
+		if !containsCondition(rootPredicates, condition) {
+			return true
+		}
+	}
+	return false
+}
+
+func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, budget *parseBudget) map[string]bool {
+	referenced := make(map[string]bool)
+	if query == nil || len(bindings) == 0 {
+		return referenced
+	}
+	byName := make(map[string]LetStatement, len(bindings))
+	for _, binding := range bindings {
+		budget.step()
+		byName[binding.Name] = binding
+	}
+	queue := make([]string, 0, len(bindings))
+	match := func(name string) {
+		budget.step()
+		name = decodeKQLIdentifier(name, budget)
+		if _, exists := byName[name]; exists && !referenced[name] {
+			referenced[name] = true
+			queue = appendTemporary(queue, budget, name)
+		}
+	}
+	var visitTabular func(ITabularExpressionContext)
+	visitTabular = func(tabular ITabularExpressionContext) {
+		budget.step()
+		if tabular == nil {
+			return
+		}
+		if source := tabular.TabularSource(); source != nil {
+			if source.TableName() != nil {
+				match(source.TableName().GetText())
+			}
+			if source.TabularExpression() != nil {
+				visitTabular(source.TabularExpression())
+			}
+		}
+		for _, operator := range tabular.AllTabularOperator() {
+			budget.step()
+			union := operator.UnionOperator()
+			if union != nil && union.UnionTables() != nil {
+				for _, table := range union.UnionTables().AllUnionTable() {
+					budget.step()
+					if table.TableName() != nil {
+						match(table.TableName().GetText())
+					}
+					if table.TabularExpression() != nil {
+						visitTabular(table.TabularExpression())
+					}
+				}
+			}
+			for _, child := range []antlr.ParserRuleContext{operator.JoinOperator(), operator.LookupOperator()} {
+				if child == nil {
+					continue
+				}
+				if source, ok := child.(interface {
+					TableName() ITableNameContext
+					TabularExpression() ITabularExpressionContext
+				}); ok {
+					if source.TableName() != nil {
+						match(source.TableName().GetText())
+					}
+					if source.TabularExpression() != nil {
+						visitTabular(source.TabularExpression())
+					}
+				}
+			}
+		}
+	}
+	visitTabular(query.TabularExpression())
+	// A referenced let can be an alias for another tabular let. Follow only
+	// source references from each reachable binding's parsed tabular AST; scalar
+	// identifiers and string literals never create edges in this graph.
+	for len(queue) > 0 {
+		budget.step()
+		name := queue[0]
+		queue = queue[1:]
+		binding, ok := byName[name]
+		if !ok {
+			continue
+		}
+		expressionQuery := parseLetTabularExpression(binding.Expression, budget)
+		if expressionQuery != nil {
+			visitTabular(expressionQuery.TabularExpression())
+		}
+	}
+	return referenced
+}
+
+func parseLetTabularExpression(expression string, budget *parseBudget) IQueryContext {
+	budget.reserveWork(len(expression))
+	lexerErrors := &errorListener{budget: budget}
+	stream := preflight(expression, budget, true, lexerErrors)
+	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: stream, budget: budget})
+	parser.RemoveErrorListeners()
+	parserErrors := &errorListener{budget: budget}
+	parser.AddErrorListener(parserErrors)
+	query := parser.Query()
+	if len(lexerErrors.errors) > 0 || len(parserErrors.errors) > 0 || query == nil {
+		return nil
+	}
+	return query
+}
+
+func rootReferencesAnyLetBinding(referenced map[string]bool) bool {
+	return len(referenced) > 0
 }
 
 func extractLetLists(query string) map[string][]string {
