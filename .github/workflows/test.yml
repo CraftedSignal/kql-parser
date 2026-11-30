@@ -37,6 +37,9 @@ jobs:
       - name: Download Go modules
         run: go mod download
 
+      - name: Build packages without test files
+        run: go build ./...
+
       # Keep every corpus case in the full coverage run. Race instrumentation
       # and atomic coverage make that dense workload unnecessarily costly.
       - name: Run full tests with coverage
