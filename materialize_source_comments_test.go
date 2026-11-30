@@ -24,8 +24,28 @@ func TestMaterializeCommentTriviaSourceInventory(t *testing.T) {
 			sources: []string{"SourceA"},
 		},
 		{
+			name:    "let call with repeated line comments",
+			query:   "let rows = materialize // first union Phantom\n // second | union Ghost\n (SourceA); rows | where X == 1",
+			sources: []string{"SourceA"},
+		},
+		{
+			name:    "let call with blank and comment-only lines",
+			query:   "let rows = materialize // first\n\n // second\n\n (SourceA); rows | where X == 1",
+			sources: []string{"SourceA"},
+		},
+		{
 			name:    "let block comment trivia extension",
 			query:   `let rows = materialize /* explanation */ (SourceA); rows | where X == 1`,
+			sources: []string{"SourceA"},
+		},
+		{
+			name:    "let call with repeated block comments and blank lines",
+			query:   "let rows = materialize /* first | union Phantom */\n\n /* second TGhost */\n (SourceA); rows | where X == 1",
+			sources: []string{"SourceA"},
+		},
+		{
+			name:    "let call with mixed line and block comments",
+			query:   "let rows = materialize /* first */\n // second union Phantom\n\n /* third | union Ghost */\n (SourceA); rows | where X == 1",
 			sources: []string{"SourceA"},
 		},
 		{

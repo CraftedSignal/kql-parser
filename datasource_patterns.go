@@ -92,6 +92,7 @@ func splitSourceLogicalLines(text string, budget *parseBudget) []string {
 	budget.step()
 	var lines []string
 	start, depth := 0, 0
+	materializeContinuation := false
 	for i := 0; i < len(text); {
 		budget.step()
 		if token, ok := compoundStringAt(text, i, budget); ok {
@@ -116,13 +117,20 @@ func splitSourceLogicalLines(text string, budget *parseBudget) []string {
 		switch text[i] {
 		case '(', '[', '{':
 			depth++
+			if text[i] == '(' {
+				materializeContinuation = false
+			}
 		case ')', ']', '}':
 			if depth > 0 {
 				depth--
 			}
 		case '\n':
 			if depth == 0 {
+				if materializeContinuation {
+					break
+				}
 				if materializeCallContinuesLine(text, start, i, budget) {
+					materializeContinuation = true
 					break
 				}
 				budget.reserveOutput(1)
