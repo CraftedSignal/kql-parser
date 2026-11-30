@@ -5921,14 +5921,13 @@ func normalizeFindOperator(query string, recorders ...*kqlSourceRecorder) string
 		return query
 	}
 
-	// Find the position of "where" keyword
-	whereIdx := strings.Index(lowerQuery, " where ")
-	if whereIdx == -1 {
-		whereIdx = strings.Index(lowerQuery, "\twhere ")
-		if whereIdx == -1 {
-			whereIdx = strings.Index(lowerQuery, "\nwhere ")
-		}
+	// The input list can itself contain where clauses. Only the authored
+	// top-level where belongs to find's result predicate.
+	var findBudget *parseBudget
+	if recorder != nil {
+		findBudget = recorder.Budget
 	}
+	whereIdx := findOuterWhere(query, findBudget)
 
 	if whereIdx == -1 {
 		// No where clause, the find statement is just table searching
@@ -5940,7 +5939,7 @@ func normalizeFindOperator(query string, recorders ...*kqlSourceRecorder) string
 	}
 
 	// Extract everything from "where" onwards
-	afterWhere := query[whereIdx+1:]
+	afterWhere := query[whereIdx:]
 
 	// Handle "project" clause in find operator (no pipe needed in original)
 	// find ... where condition project columns -> ... where condition | project columns
@@ -5968,13 +5967,13 @@ func normalizeFindOperator(query string, recorders ...*kqlSourceRecorder) string
 		}
 		if !hasPipe {
 			// Insert a pipe before project
-			recordKQLInsertion(recorder, whereIdx+1+projectIdx, " |", "normalizeFindOperator")
+			recordKQLInsertion(recorder, whereIdx+projectIdx, " |", "normalizeFindOperator")
 			afterWhere = afterWhere[:projectIdx] + " |" + afterWhere[projectIdx:]
 		}
 	}
 
 	if recorder != nil {
-		recorder.Replace(0, whereIdx+1, "DummyTable | ", "normalizeFindOperator")
+		recorder.Replace(0, whereIdx, "DummyTable | ", "normalizeFindOperator")
 	}
 	return finishKQLRecorded(query, "DummyTable | "+afterWhere, recorder)
 }
@@ -6530,12 +6529,22 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 			allErrors = append(allErrors, note)
 		}
 	}
+	findInputExpressionIncomplete := hasFindInputFilters(rawStream.GetAllTokens(), utf8.RuneCountInString(query[:rootStart]), letStatements, len(letStatements), budget)
 	partitionExpressionIncomplete := normalization.partitionExpressionIncomplete
 	letExpressionIncomplete := false
 	parseWhereExpressionIncomplete := hasParseWhereStage(rawStream.GetAllTokens(), utf8.RuneCountInString(query[:rootStart]), budget)
 	mvApplyExpressionIncomplete := hasMvApplySubqueryFilters(rawStream.GetAllTokens(), utf8.RuneCountInString(query[:rootStart]), budget)
 	if len(letStatements) > 0 {
 		referencedLets, unresolvedLetReferences := rootReferencedLetBindings(tree, letStatements, budget)
+		for index, binding := range letStatements {
+			budget.step()
+			if referencedLets[index] {
+				stream := preflight(binding.Expression, budget, false, &errorListener{budget: budget})
+				if hasFindInputFilters(stream.GetAllTokens(), 0, letStatements, index, budget) {
+					findInputExpressionIncomplete = true
+				}
+			}
+		}
 		if referencedLetHasParseWhere(letStatements, referencedLets, budget) {
 			parseWhereExpressionIncomplete = true
 		}
@@ -6614,7 +6623,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 	}
 	unionExpressionIncomplete := len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && hasUnionBranchFilters(tree, budget)
-	expressionIncomplete := partitionExpressionIncomplete || parseWhereExpressionIncomplete || mvApplyExpressionIncomplete || len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && (unionExpressionIncomplete || letExpressionIncomplete)
+	expressionIncomplete := findInputExpressionIncomplete || partitionExpressionIncomplete || parseWhereExpressionIncomplete || mvApplyExpressionIncomplete || len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && (unionExpressionIncomplete || letExpressionIncomplete)
 	var expressionFragments []*ConditionExpression
 	if expressionIncomplete {
 		expression = nil
@@ -6668,8 +6677,15 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 				warning = mvApplyExpressionIncompleteNote
 			}
 		}
+		if warning == "" && findInputExpressionIncomplete {
+			warning = findInputExpressionIncompleteNote
+		}
 		budget.reserveMetadataStrings(1, warning)
 		dataflowWarnings = append(dataflowWarnings, warning)
+		if findInputExpressionIncomplete && warning != findInputExpressionIncompleteNote {
+			budget.reserveMetadataStrings(1, findInputExpressionIncompleteNote)
+			dataflowWarnings = append(dataflowWarnings, findInputExpressionIncompleteNote)
+		}
 		if parseWhereExpressionIncomplete && warning != parseWhereExpressionIncompleteNote {
 			budget.reserveMetadataStrings(1, parseWhereExpressionIncompleteNote)
 			dataflowWarnings = append(dataflowWarnings, parseWhereExpressionIncompleteNote)
