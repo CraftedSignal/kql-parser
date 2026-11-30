@@ -6466,10 +6466,14 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	partitionExpressionIncomplete := normalization.partitionExpressionIncomplete
 	letExpressionIncomplete := false
 	parseWhereExpressionIncomplete := hasParseWhereStage(rawStream.GetAllTokens(), utf8.RuneCountInString(query[:rootStart]), budget)
+	mvApplyExpressionIncomplete := hasMvApplySubqueryFilters(rawStream.GetAllTokens(), utf8.RuneCountInString(query[:rootStart]), budget)
 	if len(letStatements) > 0 {
 		referencedLets, unresolvedLetReferences := rootReferencedLetBindings(tree, letStatements, budget)
 		if referencedLetHasParseWhere(letStatements, referencedLets, budget) {
 			parseWhereExpressionIncomplete = true
+		}
+		if referencedLetHasMvApplySubqueryFilters(letStatements, referencedLets, budget) {
+			mvApplyExpressionIncomplete = true
 		}
 		if referencedLetHasOpaquePartitionFilters(letStatements, referencedLets, budget) {
 			partitionExpressionIncomplete = true
@@ -6543,7 +6547,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 	}
 	unionExpressionIncomplete := len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && hasUnionBranchFilters(tree, budget)
-	expressionIncomplete := partitionExpressionIncomplete || parseWhereExpressionIncomplete || len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && (unionExpressionIncomplete || letExpressionIncomplete)
+	expressionIncomplete := partitionExpressionIncomplete || parseWhereExpressionIncomplete || mvApplyExpressionIncomplete || len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && (unionExpressionIncomplete || letExpressionIncomplete)
 	var expressionFragments []*ConditionExpression
 	if expressionIncomplete {
 		expression = nil
@@ -6590,13 +6594,22 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 			warning = partitionExpressionIncompleteNote
 		}
 		if warning == "" {
-			warning = parseWhereExpressionIncompleteNote
+			switch {
+			case parseWhereExpressionIncomplete:
+				warning = parseWhereExpressionIncompleteNote
+			case mvApplyExpressionIncomplete:
+				warning = mvApplyExpressionIncompleteNote
+			}
 		}
 		budget.reserveMetadataStrings(1, warning)
 		dataflowWarnings = append(dataflowWarnings, warning)
 		if parseWhereExpressionIncomplete && warning != parseWhereExpressionIncompleteNote {
 			budget.reserveMetadataStrings(1, parseWhereExpressionIncompleteNote)
 			dataflowWarnings = append(dataflowWarnings, parseWhereExpressionIncompleteNote)
+		}
+		if mvApplyExpressionIncomplete && warning != mvApplyExpressionIncompleteNote {
+			budget.reserveMetadataStrings(1, mvApplyExpressionIncompleteNote)
+			dataflowWarnings = append(dataflowWarnings, mvApplyExpressionIncompleteNote)
 		}
 	}
 
@@ -9088,6 +9101,7 @@ func findMatchingParen(s string, open int) int {
 // that parse successfully but do not produce portable predicates in the tree walker.
 const portableLetPredicateScopeNote = "portable predicate extraction skipped let-scoped filters because their source pipeline ownership is unavailable"
 const parseWhereExpressionIncompleteNote = "boolean-expression: parse-where can filter rows whose pattern does not match, so no complete expression can be published"
+const mvApplyExpressionIncompleteNote = "boolean-expression: mv-apply on-clause filters can remove rows but are not represented, so no complete expression can be published"
 
 func extractPortableConditionsWithBindings(originalQuery, normalizedQuery string, allowGenericKeyword bool, letBindings string) ([]Condition, string) {
 	originalQuery = stripKQLComments(originalQuery)
@@ -9448,6 +9462,21 @@ func referencedLetHasParseWhere(bindings []LetStatement, referenced map[int]bool
 	return false
 }
 
+func referencedLetHasMvApplySubqueryFilters(bindings []LetStatement, referenced map[int]bool, budget *parseBudget) bool {
+	for index, binding := range bindings {
+		budget.step()
+		if !referenced[index] {
+			continue
+		}
+		lexerErrors := &errorListener{budget: budget}
+		stream := preflight(binding.Expression, budget, true, lexerErrors)
+		if hasMvApplySubqueryFilters(stream.GetAllTokens(), 0, budget) {
+			return true
+		}
+	}
+	return false
+}
+
 // hasParseWhereStage recognizes only a lexer-visible parse-where operator at
 // the start of a pipeline stage. Tokenization naturally excludes comments and
 // string contents; callers provide the source offset after leading let blocks
@@ -9465,6 +9494,95 @@ func hasParseWhereStage(tokens []antlr.Token, sourceStart int, budget *parseBudg
 		previousDefault = token.GetTokenType()
 	}
 	return false
+}
+
+// hasMvApplySubqueryFilters detects row-filter stages only inside the matched
+// on-clause subquery of a pipeline mv-apply operator. A leading where/search
+// applies directly to the implicit subquery input; later filters are recognized
+// at pipeline boundaries. Lexer tokens exclude comments and string contents.
+func hasMvApplySubqueryFilters(tokens []antlr.Token, sourceStart int, budget *parseBudget) bool {
+	for i := 0; i < len(tokens); i++ {
+		budget.step()
+		token := tokens[i]
+		if token.GetChannel() != antlr.TokenDefaultChannel || token.GetStart() < sourceStart || token.GetTokenType() != KQLLexerMV_APPLY {
+			continue
+		}
+		previous := previousDefaultTokenType(tokens, i, budget)
+		if previous != KQLLexerPIPE {
+			continue
+		}
+		on := -1
+		for j := i + 1; j < len(tokens); j++ {
+			budget.step()
+			if tokens[j].GetChannel() != antlr.TokenDefaultChannel {
+				continue
+			}
+			typ := tokens[j].GetTokenType()
+			if typ == KQLLexerPIPE || typ == KQLLexerSEMICOLON || typ == antlr.TokenEOF {
+				break
+			}
+			if typ == KQLLexerON {
+				on = j
+				break
+			}
+		}
+		if on < 0 {
+			continue
+		}
+		open := -1
+		for j := on + 1; j < len(tokens); j++ {
+			budget.step()
+			if tokens[j].GetChannel() != antlr.TokenDefaultChannel {
+				continue
+			}
+			typ := tokens[j].GetTokenType()
+			if typ == KQLLexerLPAREN {
+				open = j
+				break
+			}
+			if typ == KQLLexerPIPE || typ == KQLLexerSEMICOLON || typ == antlr.TokenEOF {
+				break
+			}
+		}
+		if open < 0 {
+			continue
+		}
+		depth := 1
+		previous = KQLLexerLPAREN
+		for j := open + 1; j < len(tokens); j++ {
+			budget.step()
+			if tokens[j].GetChannel() != antlr.TokenDefaultChannel {
+				continue
+			}
+			typ := tokens[j].GetTokenType()
+			if (typ == KQLLexerWHERE || typ == KQLLexerSEARCH || typ == KQLLexerPARSE_WHERE) &&
+				(previous == KQLLexerLPAREN || previous == KQLLexerPIPE) {
+				return true
+			}
+			switch typ {
+			case KQLLexerLPAREN:
+				depth++
+			case KQLLexerRPAREN:
+				depth--
+				if depth == 0 {
+					j = len(tokens)
+					continue
+				}
+			}
+			previous = typ
+		}
+	}
+	return false
+}
+
+func previousDefaultTokenType(tokens []antlr.Token, index int, budget *parseBudget) int {
+	for index--; index >= 0; index-- {
+		budget.step()
+		if tokens[index].GetChannel() == antlr.TokenDefaultChannel {
+			return tokens[index].GetTokenType()
+		}
+	}
+	return -1
 }
 
 func referencedLetHasOpaquePartitionFilters(bindings []LetStatement, referenced map[int]bool, budget *parseBudget) bool {
