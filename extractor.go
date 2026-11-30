@@ -19,8 +19,9 @@ import (
 var MaxParseTime = 5 * time.Second
 
 const (
-	portablePredicateExtractionNote = "parser-native portable predicate extraction emitted conditions"
-	portableKeywordExtractionNote   = "parser-native keyword extraction emitted _keyword_ condition"
+	portablePredicateExtractionNote   = "parser-native portable predicate extraction emitted conditions"
+	portableKeywordExtractionNote     = "parser-native keyword extraction emitted _keyword_ condition"
+	partitionExpressionIncompleteNote = "boolean-expression: partition body has scoped filters or could not be classified, so no complete expression can be published"
 )
 
 // Condition represents a field condition extracted from a KQL query
@@ -685,10 +686,12 @@ func normalizeBudgetedMetadata(query string, strict bool, budget *parseBudget, m
 		membership := metadata.membership
 		typed := metadata.typed
 		mapped := metadata.mapped
+		partitionExpressionIncomplete := metadata.partitionExpressionIncomplete
 		*metadata = *newKQLNormalizationMetadata(normalized+"\n"+query, budget)
 		metadata.membership = membership
 		metadata.typed = typed
 		metadata.mapped = mapped
+		metadata.partitionExpressionIncomplete = partitionExpressionIncomplete
 		placeholder = metadata.subqueryMarker
 	}
 	normalized = normalizeInSubqueriesWithPlaceholderTracked(normalized, placeholder, budget, kqlRecorder(metadata, budget))
@@ -6086,6 +6089,89 @@ func normalizePartitionOperator(query string, recorders ...*kqlSourceRecorder) s
 	return finishKQLRecorded(query, b.String(), recorder)
 }
 
+// partitionBodyHasOpaqueFilters detects row-filter operators in authored
+// partition bodies before normalizePartitionOperator replaces those bodies
+// with a summarize placeholder. Partition filters are scoped to each key and
+// cannot be flattened into the surrounding query's Boolean expression.
+func partitionBodyHasOpaqueFilters(tokens []antlr.Token, rootStart int, budget *parseBudget) bool {
+	for i := 0; i < len(tokens); i++ {
+		budget.step()
+		if tokens[i].GetStart() < rootStart {
+			continue
+		}
+		if tokens[i].GetTokenType() != KQLLexerPARTITION {
+			continue
+		}
+
+		by := -1
+		for j := i + 1; j < len(tokens); j++ {
+			budget.step()
+			tokenType := tokens[j].GetTokenType()
+			switch tokenType {
+			case antlr.TokenEOF, KQLLexerPIPE, KQLLexerSEMICOLON, KQLLexerLBRACE:
+				// Braced partition forms have distinct explicit-source semantics;
+				// do not mistake them for the parenthesized body handled here.
+				by = -2
+				j = len(tokens)
+			case KQLLexerBY:
+				by = j
+				j = len(tokens)
+			}
+		}
+		if by == -2 {
+			continue
+		}
+		if by < 0 {
+			// A partition operator without a delimited parenthesized body cannot
+			// be classified safely after normalization.
+			return true
+		}
+		open := -1
+		for j := by + 1; j < len(tokens); j++ {
+			budget.step()
+			tokenType := tokens[j].GetTokenType()
+			switch tokenType {
+			case antlr.TokenEOF, KQLLexerPIPE, KQLLexerSEMICOLON, KQLLexerLBRACE:
+				// Do not classify the distinct explicit-source brace form here.
+				open = -2
+				j = len(tokens)
+			case KQLLexerLPAREN:
+				open = j
+				j = len(tokens)
+			}
+		}
+		if open == -2 {
+			continue
+		}
+		if open < 0 {
+			return true
+		}
+
+		depth := 1
+		for j := open + 1; j < len(tokens); j++ {
+			budget.step()
+			tokenType := tokens[j].GetTokenType()
+			switch tokenType {
+			case KQLLexerWHERE, KQLLexerSEARCH:
+				return true
+			case KQLLexerLPAREN:
+				depth++
+			case KQLLexerRPAREN:
+				depth--
+				if depth == 0 {
+					j = len(tokens)
+				}
+			case antlr.TokenEOF:
+				return true
+			}
+		}
+		if depth != 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // normalizeSearchOperator converts search statements to standard where clauses
 // search in (T1, T2) "pattern" -> DummyTable | where * contains "pattern"
 // search kind=case_sensitive in (T) "pattern" -> DummyTable | where * contains "pattern"
@@ -6162,6 +6248,8 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	if len(source.Inherited) > 0 {
 		normalization.typed = &typedProtection{markers: source.Inherited}
 	}
+	rootStart := skipLetStatements(query)
+	normalization.partitionExpressionIncomplete = partitionBodyHasOpaqueFilters(rawStream.GetAllTokens(), utf8.RuneCountInString(query[:rootStart]), budget)
 	normalizedQuery := normalizeBudgetedMetadata(mappedSource.Text, false, budget, normalization)
 	if mappedSource.Text != normalizedQuery {
 		sourceAbort("normalization source edits incomplete")
@@ -6345,9 +6433,13 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 			allErrors = append(allErrors, note)
 		}
 	}
+	partitionExpressionIncomplete := normalization.partitionExpressionIncomplete
 	letExpressionIncomplete := false
 	if len(letStatements) > 0 {
 		referencedLets, unresolvedLetReferences := rootReferencedLetBindings(tree, letStatements, budget)
+		if referencedLetHasOpaquePartitionFilters(letStatements, referencedLets, budget) {
+			partitionExpressionIncomplete = true
+		}
 		letPortablePredicates := portableLetPredicates(letStatements, query, referencedLets, budget)
 		appendedLetPredicate := false
 		for _, condition := range letPortablePredicates {
@@ -6417,7 +6509,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 	}
 	unionExpressionIncomplete := len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && hasUnionBranchFilters(tree, budget)
-	expressionIncomplete := len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && (unionExpressionIncomplete || letExpressionIncomplete)
+	expressionIncomplete := partitionExpressionIncomplete || len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && (unionExpressionIncomplete || letExpressionIncomplete)
 	var expressionFragments []*ConditionExpression
 	if expressionIncomplete {
 		expression = nil
@@ -6456,6 +6548,9 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		warning := "boolean-expression: reachable let-scoped filters have unknown source ownership, so no complete expression can be published"
 		if unionExpressionIncomplete {
 			warning = "boolean-expression: union input filters cannot be represented by one complete expression"
+		}
+		if partitionExpressionIncomplete {
+			warning = partitionExpressionIncompleteNote
 		}
 		budget.reserveMetadataStrings(1, warning)
 		dataflowWarnings = append(dataflowWarnings, warning)
@@ -9286,6 +9381,21 @@ func referencedLetContainsFilter(bindings []LetStatement, referenced map[int]boo
 				(token.GetTokenType() == KQLLexerWHERE || token.GetTokenType() == KQLLexerSEARCH) {
 				return true
 			}
+		}
+	}
+	return false
+}
+
+func referencedLetHasOpaquePartitionFilters(bindings []LetStatement, referenced map[int]bool, budget *parseBudget) bool {
+	for index, binding := range bindings {
+		budget.step()
+		if !referenced[index] {
+			continue
+		}
+		lexerErrors := &errorListener{budget: budget}
+		stream := preflight(binding.Expression, budget, true, lexerErrors)
+		if partitionBodyHasOpaqueFilters(stream.GetAllTokens(), 0, budget) {
+			return true
 		}
 	}
 	return false
