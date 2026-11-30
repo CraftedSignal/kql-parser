@@ -1391,10 +1391,16 @@ func convertBracketAccessProtected(query string, protection *typedProtection, bu
 				// Keep a typed opaque origin for every generated accessor. Never
 				// infer semantics from the public spelling of a placeholder.
 				replacement := "_dyn"
-				if precededByIdent || i > 0 && (query[i-1] == ']' || query[i-1] == ')') {
+				previous := i - 1
+				for previous >= 0 && strings.ContainsRune(" \t\r\n", rune(query[previous])) {
+					budget.step()
+					previous--
+				}
+				accessor := previous >= 0 && (isIdentChar(query[previous]) || query[previous] == ']' || query[previous] == ')')
+				if accessor {
 					replacement = "." + replacement
 				}
-				if protection != nil && (precededByIdent || i > 0 && (query[i-1] == ']' || query[i-1] == ')')) {
+				if protection != nil && accessor {
 					replacement = protection.mark(letOrigin{source: query[i:end], normalized: replacement, opaqueReference: true, bracketReference: true}, budget) + replacement
 				}
 				result.WriteString(replacement)

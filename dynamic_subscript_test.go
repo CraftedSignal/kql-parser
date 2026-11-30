@@ -7,7 +7,7 @@ import (
 )
 
 func TestDynamicSubscriptsRemainAuthoredScalar(t *testing.T) {
-	for _, predicate := range []string{`Bag[Key] == "value"`, `"value" == Bag[Key]`, `Bag[Keys[0]] == "value"`, `Bag[Key][Other] == "value"`, `tolower(Bag[Key]) == "value"`, `isnotempty(Bag[Key])`, `Bag[1 + Offset] == 2`, `parse_json(Value)[Key] == "value"`, `Bag[Key /* ] */] == "value"`} {
+	for _, predicate := range []string{`Bag[Key] == "value"`, `Bag [Key] == "value"`, `Bag["literal"][Key /* ] */] == "value"`, `"value" == Bag[Key]`, `Bag[Keys[0]] == "value"`, `Bag[Key][Other] == "value"`, `tolower(Bag[Key]) == "value"`, `isnotempty(Bag[Key])`, `Bag[1 + Offset] == 2`, `parse_json(Value)[Key] == "value"`, `Bag[Key /* ] */] == "value"`} {
 		t.Run(predicate, func(t *testing.T) {
 			r := ExtractConditions(`T | where ` + predicate)
 			if len(r.Errors) > 0 || len(r.Conditions) != 0 || r.Expression == nil || r.Expression.Scalar == nil || r.Expression.Scalar.Text != predicate {

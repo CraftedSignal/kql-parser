@@ -179,6 +179,19 @@ func completeBracketReferenceEnd(query string, end int, budget *parseBudget) int
 					continue
 				}
 			}
+			if strings.HasPrefix(query[i:], "/*") {
+				if close := strings.Index(query[i+2:], "*/"); close >= 0 {
+					i += close + 4
+					continue
+				}
+			}
+			if strings.HasPrefix(query[i:], "//") {
+				for i < len(query) && query[i] != '\n' && query[i] != '\r' {
+					budget.step()
+					i++
+				}
+				continue
+			}
 			switch query[i] {
 			case '[':
 				depth++
