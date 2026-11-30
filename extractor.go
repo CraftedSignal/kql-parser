@@ -8256,7 +8256,31 @@ func extractDataSourcesFromQuery(query string, letNames map[string]bool, budgets
 	budget := suppliedBudget(budgets)
 	query = stripKQLComments(normalizeNewlines(query), budget)
 	var sources []string
-	for _, line := range strings.Split(query, "\n") {
+	lines := strings.Split(query, "\n")
+	for lineIndex := 0; lineIndex < len(lines); lineIndex++ {
+		line := lines[lineIndex]
+		if lineEndsWithMaterializeKeyword(line) {
+			for next := lineIndex + 1; next < len(lines); next++ {
+				budget.step()
+				candidate := strings.TrimSpace(lines[next])
+				if candidate == "" {
+					continue
+				}
+				if !strings.HasPrefix(candidate, "(") {
+					break
+				}
+				var continued strings.Builder
+				for joined := lineIndex; joined <= next; joined++ {
+					if joined != lineIndex {
+						continued.WriteByte('\n')
+					}
+					continued.WriteString(lines[joined])
+				}
+				line = continued.String()
+				lineIndex = next
+				break
+			}
+		}
 		_, rhs, ok := parseLetAssignment(strings.TrimSpace(line), budget)
 		if !ok {
 			continue
@@ -8281,6 +8305,20 @@ func extractDataSourcesFromQuery(query string, letNames map[string]bool, budgets
 		}
 	}
 	return sources
+}
+
+func lineEndsWithMaterializeKeyword(line string) bool {
+	const keyword = "materialize"
+	line = strings.TrimRight(line, " \t\r\f")
+	if !strings.HasSuffix(line, keyword) {
+		return false
+	}
+	start := len(line) - len(keyword)
+	if start == 0 {
+		return true
+	}
+	previous, _ := utf8.DecodeLastRuneInString(line[:start])
+	return !isKQLIdentifierRune(previous) && previous != '.' && previous != '?'
 }
 
 func splitStatements(query string) []string {
