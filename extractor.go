@@ -56,20 +56,46 @@ type ParseResult struct {
 	// ExpressionIncomplete is true when the parser cannot publish one Boolean
 	// expression without inventing relationships, such as filters scoped to
 	// separate union inputs.
-	ExpressionIncomplete bool              `json:"expression_incomplete,omitempty"`
-	DataSources          []string          `json:"data_sources,omitempty"`         // Bounded authored physical-source inventory; ordinary let RHSs are included even if unused or shadowed. Not runtime-resolved.
-	DataSourcePatterns   []string          `json:"data_source_patterns,omitempty"` // Authored wildcard source selectors; not resolved physical tables
-	LetStatements        []LetStatement    `json:"let_statements,omitempty"`       // KQL let variable definitions
-	ComputedFields       map[string]string `json:"computed_fields,omitempty"`      // Map of computed field name -> source field (from extend)
-	ComputedExpressions  map[string]string `json:"computed_expressions,omitempty"` // Map of computed field name -> source expression
-	GroupByFields        []string          `json:"group_by_fields,omitempty"`      // Fields from summarize BY clauses
-	GroupByExpressions   []string          `json:"group_by_expressions,omitempty"` // Unaliased summarize BY expressions that are not plain columns, e.g. bin(TimeGenerated,1h)
-	Aggregations         []Aggregation     `json:"aggregations,omitempty"`         // Aggregations computed by summarize, in query order
-	Pipelines            []Pipeline        `json:"pipelines,omitempty"`            // Tabular pipelines of the query, in query order
-	Commands             []string          `json:"commands,omitempty"`             // List of commands used in the query (summarize, extend, etc.)
-	ProjectedFields      []string          `json:"projected_fields,omitempty"`     // Fields selected by project operators
-	Joins                []JoinInfo        `json:"joins,omitempty"`
-	Errors               []string          `json:"errors,omitempty"`
+	ExpressionIncomplete bool `json:"expression_incomplete,omitempty"`
+	// PartitionPredicateScopes retains predicates extracted from directly
+	// parenthesized implicit-source partition bodies. These predicates are
+	// local to their parent partition stage and never join the root expression.
+	PartitionPredicateScopes []PartitionPredicateScope `json:"partition_predicate_scopes,omitempty"`
+	DataSources              []string                  `json:"data_sources,omitempty"`         // Bounded authored physical-source inventory; ordinary let RHSs are included even if unused or shadowed. Not runtime-resolved.
+	DataSourcePatterns       []string                  `json:"data_source_patterns,omitempty"` // Authored wildcard source selectors; not resolved physical tables
+	LetStatements            []LetStatement            `json:"let_statements,omitempty"`       // KQL let variable definitions
+	ComputedFields           map[string]string         `json:"computed_fields,omitempty"`      // Map of computed field name -> source field (from extend)
+	ComputedExpressions      map[string]string         `json:"computed_expressions,omitempty"` // Map of computed field name -> source expression
+	GroupByFields            []string                  `json:"group_by_fields,omitempty"`      // Fields from summarize BY clauses
+	GroupByExpressions       []string                  `json:"group_by_expressions,omitempty"` // Unaliased summarize BY expressions that are not plain columns, e.g. bin(TimeGenerated,1h)
+	Aggregations             []Aggregation             `json:"aggregations,omitempty"`         // Aggregations computed by summarize, in query order
+	Pipelines                []Pipeline                `json:"pipelines,omitempty"`            // Tabular pipelines of the query, in query order
+	Commands                 []string                  `json:"commands,omitempty"`             // List of commands used in the query (summarize, extend, etc.)
+	ProjectedFields          []string                  `json:"projected_fields,omitempty"`     // Fields selected by project operators
+	Joins                    []JoinInfo                `json:"joins,omitempty"`
+	Errors                   []string                  `json:"errors,omitempty"`
+}
+
+// AuthoredSourceSpan is a half-open UTF-8 byte range in the original query.
+type AuthoredSourceSpan struct {
+	StartByte int `json:"start_byte"`
+	EndByte   int `json:"end_byte"`
+}
+
+// PartitionPredicateScope retains local filters for one supported direct-root
+// parenthesized implicit-source partition body. Conditions and pipelines use
+// local numbering and contain no parent dataflow IDs or parser-only sources.
+type PartitionPredicateScope struct {
+	StageID              string                 `json:"stage_id"`
+	SourceSpan           AuthoredSourceSpan     `json:"source_span"`
+	BodySpan             AuthoredSourceSpan     `json:"body_span"`
+	Conditions           []Condition            `json:"conditions,omitempty"`
+	Expression           *ConditionExpression   `json:"expression,omitempty"`
+	ExpressionFragments  []*ConditionExpression `json:"expression_fragments,omitempty"`
+	ExpressionIncomplete bool                   `json:"expression_incomplete,omitempty"`
+	Pipelines            []Pipeline             `json:"pipelines,omitempty"`
+	Warnings             []string               `json:"warnings,omitempty"`
+	Errors               []string               `json:"errors,omitempty"`
 }
 
 // Aggregation is one summarize aggregation and the column it outputs.
@@ -6322,6 +6348,10 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		subqueryMarkers:     normalization.subqueryOffsets,
 	}
 	letStatements := extractLetStatements(query, budget)
+	var partitionPredicateCandidates []kqlPartitionPredicateCandidate
+	if source.Mapped == nil && len(letStatements) == 0 {
+		partitionPredicateCandidates = authoredPartitionPredicateCandidates(query, rawStream.GetAllTokens(), budget)
+	}
 	var usedTabularFunctions *tabularUDFUsage
 	rawTokens, hasFunctionCandidate := tabularUDFDefinitionTokens(rawStream.GetAllTokens(), budget)
 	if hasFunctionCandidate {
@@ -6569,27 +6599,29 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	// instead of replacing it with those fabricated exact table names.
 	budget.outputSize(len(conditions))
 	budget.check()
+	partitionPredicateScopes := extractPartitionPredicateScopes(partitionPredicateCandidates, dataflow, budget)
 
 	result = &ParseResult{
-		Dataflow:             dataflow,
-		Warnings:             dataflowWarnings,
-		Conditions:           conditions,
-		Expression:           expression,
-		ExpressionFragments:  expressionFragments,
-		ExpressionIncomplete: expressionIncomplete,
-		DataSources:          dataSources,
-		DataSourcePatterns:   dataSourcePatterns,
-		LetStatements:        letStatements,
-		ComputedFields:       extractor.computedFields,
-		ComputedExpressions:  extractor.computedExpressions,
-		GroupByFields:        extractor.groupByFields,
-		GroupByExpressions:   extractor.groupByExpressions,
-		Aggregations:         extractor.aggregations,
-		Pipelines:            extractor.pipelines,
-		Commands:             extractor.commands,
-		ProjectedFields:      extractor.projectedFields,
-		Joins:                extractor.joins,
-		Errors:               allErrors,
+		Dataflow:                 dataflow,
+		Warnings:                 dataflowWarnings,
+		Conditions:               conditions,
+		Expression:               expression,
+		ExpressionFragments:      expressionFragments,
+		ExpressionIncomplete:     expressionIncomplete,
+		PartitionPredicateScopes: partitionPredicateScopes,
+		DataSources:              dataSources,
+		DataSourcePatterns:       dataSourcePatterns,
+		LetStatements:            letStatements,
+		ComputedFields:           extractor.computedFields,
+		ComputedExpressions:      extractor.computedExpressions,
+		GroupByFields:            extractor.groupByFields,
+		GroupByExpressions:       extractor.groupByExpressions,
+		Aggregations:             extractor.aggregations,
+		Pipelines:                extractor.pipelines,
+		Commands:                 extractor.commands,
+		ProjectedFields:          extractor.projectedFields,
+		Joins:                    extractor.joins,
+		Errors:                   allErrors,
 	}
 	finalizeDataflow(result, budget)
 	return result

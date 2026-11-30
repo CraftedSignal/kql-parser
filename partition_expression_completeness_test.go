@@ -50,11 +50,11 @@ func TestPartitionScopedFiltersMakeBooleanExpressionIncomplete(t *testing.T) {
 				t.Fatalf("AnalyzeQuery expression=%+v incomplete=%t warnings=%v errors=%v", semantic.Expression, semantic.ExpressionIncomplete, semantic.Warnings, semantic.Errors)
 			}
 			data, err := json.Marshal(semantic)
-			if err != nil || !strings.Contains(string(data), "\"expression_incomplete\":true") || strings.Contains(string(data), "\"expression\":{") {
+			if err != nil || !strings.Contains(string(data), "\"expression_incomplete\":true") {
 				t.Fatalf("semantic JSON = %s, err=%v", data, err)
 			}
 			data, err = json.Marshal(parsed)
-			if err != nil || !strings.Contains(string(data), "\"expression_incomplete\":true") || strings.Contains(string(data), "\"expression\":{") {
+			if err != nil || !strings.Contains(string(data), "\"expression_incomplete\":true") {
 				t.Fatalf("parse JSON = %s, err=%v", data, err)
 			}
 		})

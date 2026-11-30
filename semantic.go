@@ -18,17 +18,35 @@ type SemanticQuery struct {
 	ExpressionFragments []*SemanticExpression `json:"expression_fragments,omitempty"`
 	// ExpressionIncomplete means no complete Boolean expression is published
 	// because its cross-pipeline logic cannot be represented by a single tree.
-	ExpressionIncomplete bool              `json:"expression_incomplete,omitempty"`
-	DataSources          []string          `json:"data_sources,omitempty"` // Bounded authored physical-source inventory; ordinary let RHSs are included even if unused or shadowed. Not runtime-resolved.
-	DataSourcePatterns   []string          `json:"data_source_patterns,omitempty"`
-	LetStatements        []LetStatement    `json:"let_statements,omitempty"`
-	ComputedFields       map[string]string `json:"computed_fields,omitempty"`
-	ComputedExpressions  map[string]string `json:"computed_expressions,omitempty"`
-	GroupByFields        []string          `json:"group_by_fields,omitempty"`
-	Commands             []string          `json:"commands,omitempty"`
-	ProjectedFields      []string          `json:"projected_fields,omitempty"`
-	Joins                []SemanticJoin    `json:"joins,omitempty"`
-	Errors               []string          `json:"errors,omitempty"`
+	ExpressionIncomplete bool `json:"expression_incomplete,omitempty"`
+	// PartitionPredicateScopes retains direct-root partition-body predicates
+	// under their parent stage, separate from the root expression.
+	PartitionPredicateScopes []SemanticPartitionPredicateScope `json:"partition_predicate_scopes,omitempty"`
+	DataSources              []string                          `json:"data_sources,omitempty"` // Bounded authored physical-source inventory; ordinary let RHSs are included even if unused or shadowed. Not runtime-resolved.
+	DataSourcePatterns       []string                          `json:"data_source_patterns,omitempty"`
+	LetStatements            []LetStatement                    `json:"let_statements,omitempty"`
+	ComputedFields           map[string]string                 `json:"computed_fields,omitempty"`
+	ComputedExpressions      map[string]string                 `json:"computed_expressions,omitempty"`
+	GroupByFields            []string                          `json:"group_by_fields,omitempty"`
+	Commands                 []string                          `json:"commands,omitempty"`
+	ProjectedFields          []string                          `json:"projected_fields,omitempty"`
+	Joins                    []SemanticJoin                    `json:"joins,omitempty"`
+	Errors                   []string                          `json:"errors,omitempty"`
+}
+
+// SemanticPartitionPredicateScope holds the semantic Boolean view of one
+// supported parenthesized implicit-source partition body.
+type SemanticPartitionPredicateScope struct {
+	StageID              string                `json:"stage_id"`
+	SourceSpan           AuthoredSourceSpan    `json:"source_span"`
+	BodySpan             AuthoredSourceSpan    `json:"body_span"`
+	Conditions           []Condition           `json:"conditions,omitempty"`
+	Expression           *SemanticExpression   `json:"expression,omitempty"`
+	ExpressionFragments  []*SemanticExpression `json:"expression_fragments,omitempty"`
+	ExpressionIncomplete bool                  `json:"expression_incomplete,omitempty"`
+	Pipelines            []Pipeline            `json:"pipelines,omitempty"`
+	Warnings             []string              `json:"warnings,omitempty"`
+	Errors               []string              `json:"errors,omitempty"`
 }
 
 // SemanticExpression preserves boolean grouping while pointing directly at
@@ -135,7 +153,55 @@ func semanticFromExtraction(result *ParseResult, budget *parseBudget) *SemanticQ
 		semantic.Expression = semanticExpressionFromConditions(semantic.Conditions, budget)
 	}
 	semantic.Joins = semanticJoinsFromParseJoins(result.Joins, budget)
+	semantic.PartitionPredicateScopes = semanticPartitionPredicateScopesFromExtraction(result.PartitionPredicateScopes, budget)
 	return semantic
+}
+
+func semanticPartitionPredicateScopesFromExtraction(scopes []PartitionPredicateScope, budget *parseBudget) []SemanticPartitionPredicateScope {
+	if len(scopes) == 0 {
+		return nil
+	}
+	budget.reserveOutput(len(scopes))
+	result := make([]SemanticPartitionPredicateScope, 0, len(scopes))
+	for _, scope := range scopes {
+		budget.step()
+		budget.reserveMetadataStrings(0, scope.StageID)
+		conditions := cloneSemanticConditions(scope.Conditions, budget)
+		semantic := SemanticPartitionPredicateScope{
+			StageID:              scope.StageID,
+			SourceSpan:           scope.SourceSpan,
+			BodySpan:             scope.BodySpan,
+			Conditions:           conditions,
+			ExpressionIncomplete: scope.ExpressionIncomplete,
+			Pipelines:            clonePartitionPipelines(scope.Pipelines, budget),
+			Warnings:             cloneDataflowStrings(scope.Warnings, budget),
+			Errors:               cloneDataflowStrings(scope.Errors, budget),
+		}
+		semantic.Expression = semanticExpressionFromParseExpression(scope.Expression, conditions, budget)
+		for _, fragment := range scope.ExpressionFragments {
+			budget.step()
+			if converted := semanticExpressionFromParseExpression(fragment, conditions, budget); converted != nil {
+				budget.reserveOutput(1)
+				semantic.ExpressionFragments = append(semantic.ExpressionFragments, converted)
+			}
+		}
+		result = append(result, semantic)
+	}
+	return result
+}
+
+func clonePartitionPipelines(pipelines []Pipeline, budget *parseBudget) []Pipeline {
+	if len(pipelines) == 0 {
+		return nil
+	}
+	budget.reserveMetadata(len(pipelines), 0)
+	result := append([]Pipeline(nil), pipelines...)
+	for i := range result {
+		budget.step()
+		budget.reserveMetadataStrings(0, result[i].Operator)
+		result[i].Source = ""
+	}
+	return result
 }
 
 func semanticExpressionFromParseExpression(expression *ConditionExpression, conditions []Condition, budget *parseBudget) *SemanticExpression {

@@ -18,6 +18,7 @@ type searchProtection struct {
 	restored int
 }
 type searchSpan struct{ first, end int }
+type tokenRange struct{ first, end int }
 
 func searchTokens(query string, budget *parseBudget) []antlr.Token {
 	budget.step()
@@ -126,6 +127,7 @@ func protectSearchClausesWithSource(query string, budget *parseBudget, recorder 
 	if len(spans) == 0 {
 		return query, protection
 	}
+	partitionBodies := partitionBodyTokenRanges(tokens, budget)
 	positions := searchRuneBytes(query, budget)
 	var out strings.Builder
 	last := 0
@@ -153,7 +155,13 @@ func protectSearchClausesWithSource(query string, budget *parseBudget, recorder 
 		}
 		reserveSearchBytes(out.Len()+start-last+len(replacement)+len(query)-end, budget)
 		budget.reserveOutput(1)
-		protection.clauses = append(protection.clauses, protectedSearchClause{marker: marker, source: query[start:end], selected: start >= selectedStart})
+		selected := start >= selectedStart
+		if selected && partitionBodyIsSupportedSearchScope(span.first, tokens, partitionBodies, budget) {
+			selected = false
+		}
+		protection.clauses = append(protection.clauses, protectedSearchClause{
+			marker: marker, source: query[start:end], selected: selected,
+		})
 		out.WriteString(query[last:start])
 		out.WriteString(replacement)
 		last = end
@@ -167,6 +175,109 @@ func protectSearchClausesWithSource(query string, budget *parseBudget, recorder 
 		}
 	}
 	return result, protection
+}
+
+// partitionBodyTokenRanges marks parenthesized partition bodies whose text is
+// intentionally replaced by normalizePartitionOperator. Search clauses in
+// those bodies are parsed again from their authored body when a scoped
+// partition result is built, so the parent normalization must not require the
+// temporary search marker to survive that replacement.
+func partitionBodyTokenRanges(tokens []antlr.Token, budget *parseBudget) []tokenRange {
+	var ranges []tokenRange
+	for i := 0; i < len(tokens); i++ {
+		budget.step()
+		if tokens[i].GetChannel() != antlr.TokenDefaultChannel || tokens[i].GetTokenType() != KQLLexerPARTITION {
+			continue
+		}
+		by := -1
+		for j := i + 1; j < len(tokens); j++ {
+			budget.step()
+			token := tokens[j]
+			if token.GetChannel() != antlr.TokenDefaultChannel {
+				continue
+			}
+			switch token.GetTokenType() {
+			case KQLLexerBY:
+				by = j
+			case KQLLexerPIPE, KQLLexerSEMICOLON, KQLLexerLBRACE, antlr.TokenEOF:
+				j = len(tokens)
+			}
+			if by >= 0 {
+				break
+			}
+		}
+		if by < 0 {
+			continue
+		}
+		open := -1
+		for j := by + 1; j < len(tokens); j++ {
+			budget.step()
+			token := tokens[j]
+			if token.GetChannel() != antlr.TokenDefaultChannel {
+				continue
+			}
+			switch token.GetTokenType() {
+			case KQLLexerLPAREN:
+				open = j
+			case KQLLexerPIPE, KQLLexerSEMICOLON, KQLLexerLBRACE, antlr.TokenEOF:
+				j = len(tokens)
+			}
+			if open >= 0 {
+				break
+			}
+		}
+		if open < 0 {
+			continue
+		}
+		depth, close := 1, -1
+		for j := open + 1; j < len(tokens); j++ {
+			budget.step()
+			token := tokens[j]
+			if token.GetChannel() != antlr.TokenDefaultChannel {
+				continue
+			}
+			switch token.GetTokenType() {
+			case KQLLexerLPAREN:
+				depth++
+			case KQLLexerRPAREN:
+				depth--
+				if depth == 0 {
+					close = j
+				}
+			case antlr.TokenEOF:
+				j = len(tokens)
+			}
+			if close >= 0 {
+				break
+			}
+		}
+		if close >= 0 {
+			budget.reserveOutput(1)
+			ranges = append(ranges, tokenRange{first: open + 1, end: close})
+			i = close
+		}
+	}
+	return ranges
+}
+
+func tokenIndexInRanges(index int, ranges []tokenRange, budget *parseBudget) bool {
+	for _, interval := range ranges {
+		budget.step()
+		if index >= interval.first && index < interval.end {
+			return true
+		}
+	}
+	return false
+}
+
+func partitionBodyIsSupportedSearchScope(index int, tokens []antlr.Token, ranges []tokenRange, budget *parseBudget) bool {
+	for _, interval := range ranges {
+		budget.step()
+		if index >= interval.first && index < interval.end {
+			return partitionBodyHasSupportedLocalShape(tokens[interval.first:interval.end], budget)
+		}
+	}
+	return false
 }
 
 func reserveSearchBytes(size int, budget *parseBudget) {

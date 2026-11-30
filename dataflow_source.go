@@ -1132,14 +1132,9 @@ func kqlPiecesInRange(src *kqlMappedSource, lo, hi int, budget *parseBudget) []k
 }
 
 func newKQLRuneByteIndex(text string, budget *parseBudget) []int {
-	runes := 0
-	for range text {
-		budget.step()
-		runes++
-	}
 	// One offset per rune: the input limit bounds the index, as in searchRuneBytes.
 	budget.input(text)
-	index := make([]int, 0, runes+1)
+	index := make([]int, 0, len(text)+1)
 	for at := range text {
 		budget.step()
 		index = append(index, at)

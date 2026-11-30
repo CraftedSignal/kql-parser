@@ -266,6 +266,7 @@ func protectMembershipSourcesWithSource(query string, budget *parseBudget, recor
 	}
 	tokens := membershipTokens(query, budget)
 	depths := membershipDepths(tokens, budget)
+	partitionBodies := partitionBodyTokenRanges(tokens, budget)
 	positions := searchRuneBytes(query, budget)
 	selectedStart := skipLetStatements(query)
 	var out strings.Builder
@@ -274,6 +275,13 @@ func protectMembershipSourcesWithSource(query string, budget *parseBudget, recor
 	for i := 0; i+1 < len(tokens); i++ {
 		budget.step()
 		if !membershipToken(tokens[i].GetTokenType()) || tokens[i+1].GetTokenType() != KQLLexerLPAREN || !membershipWhere(tokens, depths, i, budget) {
+			continue
+		}
+		// Partition bodies are normalized away from the root query and parsed
+		// separately for their local predicate scope. Protecting a tabular RHS
+		// here would insert a synthetic atom into the body and make the child
+		// parse fail before the scope extractor can conservatively reject it.
+		if tokenIndexInRanges(i, partitionBodies, budget) {
 			continue
 		}
 		close, pipe := membershipParenEnd(tokens, i+1, budget)
@@ -295,7 +303,8 @@ func protectMembershipSourcesWithSource(query string, budget *parseBudget, recor
 		if start < last || start >= end {
 			membershipFailure("overlapping predicate atoms")
 		}
-		if start >= selectedStart {
+		selected := start >= selectedStart
+		if selected {
 			if membershipUnsupportedScalarSubquery(tokens, depths, i, budget) {
 				membershipFailure("unsupported membership inside scalar subquery")
 			}
@@ -307,7 +316,7 @@ func protectMembershipSourcesWithSource(query string, budget *parseBudget, recor
 			marker += "_"
 		}
 		budget.reserveOutput(1)
-		entry := &protectedMembership{marker: marker, source: strings.TrimRight(query[start:end], " \t\r\n"), selected: start >= selectedStart}
+		entry := &protectedMembership{marker: marker, source: strings.TrimRight(query[start:end], " \t\r\n"), selected: selected}
 		protection.entries = append(protection.entries, entry)
 		replacement := " " + marker + " "
 		if recorder != nil && recorder.Source.Text == query {
