@@ -122,6 +122,9 @@ func splitSourceLogicalLines(text string, budget *parseBudget) []string {
 			}
 		case '\n':
 			if depth == 0 {
+				if materializeCallContinuesLine(text, start, i, budget) {
+					break
+				}
 				budget.reserveOutput(1)
 				lines = appendTemporary(lines, budget, text[start:i])
 				start = i + 1
@@ -131,6 +134,47 @@ func splitSourceLogicalLines(text string, budget *parseBudget) []string {
 	}
 	budget.reserveOutput(1)
 	return appendTemporary(lines, budget, text[start:])
+}
+
+// materializeCallContinuesLine keeps a Kusto materialize call together when
+// whitespace or a comment separates the keyword from its opening parenthesis.
+// The scan input is comment-masked, so comment text cannot satisfy the test.
+func materializeCallContinuesLine(text string, start, newline int, budget *parseBudget) bool {
+	const keyword = "materialize"
+	// The entire input line has already been charged by the scanner. Do not
+	// charge trailing whitespace a second time here; masked line comments can
+	// leave a long run of spaces immediately before the newline.
+	end := start + len(strings.TrimRight(text[start:newline], " \t\r\f"))
+	// `end` now points just after the final non-whitespace byte.
+	if end-start < len(keyword) || text[end-len(keyword):end] != keyword {
+		return false
+	}
+	if end-len(keyword) > start {
+		previous, _ := utf8.DecodeLastRuneInString(text[start : end-len(keyword)])
+		if unicode.IsLetter(previous) || unicode.IsDigit(previous) || previous == '_' || previous == '.' || previous == '?' {
+			return false
+		}
+	}
+	for at := newline + 1; at < len(text); {
+		budget.step()
+		if strings.ContainsRune(" \t\r\n\f", rune(text[at])) {
+			at++
+			continue
+		}
+		if strings.HasPrefix(text[at:], "//") {
+			if relativeEnd := strings.IndexAny(text[at+2:], "\r\n"); relativeEnd >= 0 {
+				at += 2 + relativeEnd
+				continue
+			}
+			return false
+		}
+		if strings.HasPrefix(text[at:], "/*") {
+			at = skipBlockComment(text, at, budget)
+			continue
+		}
+		return text[at] == '('
+	}
+	return false
 }
 
 func (s *sourcePatternScan) parts(text string, parts []string, offset int, visit func(string, int)) {
