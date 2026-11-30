@@ -108,6 +108,13 @@ output scope. Check `Dataflow.Complete` and `Warnings` before using the graph:
 an opaque transform keeps its original stage and an unknown output scope.
 The graph describes provenance; it does not execute KQL predicates.
 
+Used query-defined tabular functions have an explicit limit: their internal
+source and predicate ownership is not represented in the graph. Extraction and
+analysis retain a bounded diagnostic and return incomplete dataflow for a used
+tabular function, including when it is reached through a let alias. Unused
+function bodies and scalar functions do not trigger this diagnostic. See the
+[Kusto user-defined function documentation](https://learn.microsoft.com/en-us/kusto/query/functions/user-defined-functions?view=microsoft-fabric).
+
 Search output is deliberately opaque: Microsoft documents that `search` adds
 `$table` and selects a schema using `project-smart`, which can pack fields and
 split differently typed columns. A search stage therefore has `Effect: "opaque"`,
