@@ -97,7 +97,7 @@ func TestFunctionPredicatesOnlyFilterRows(t *testing.T) {
 			query = fmt.Sprintf(query, function)
 			t.Run(query, func(t *testing.T) {
 				result := ExtractConditions(query)
-				if strings.Contains(query, "where a == (") {
+				if strings.Contains(query, "where a == (") || strings.Contains(query, "where a == bag[") {
 					if len(result.Errors) != 0 || len(result.Conditions) != 0 || result.Expression == nil || result.Expression.Operator != BooleanScalar {
 						t.Fatalf("expected complete scalar: %#v", result)
 					}

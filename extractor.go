@@ -698,7 +698,11 @@ func normalizeBudgetedMetadata(query string, strict bool, budget *parseBudget, m
 
 	// Convert bracket property access to dot notation
 	// obj['key'] -> obj._key_ (the lexer's QUOTED_IDENTIFIER conflicts with bracket access)
-	normalized = convertBracketAccess(normalized, kqlRecorder(metadata, budget))
+	if metadata != nil {
+		normalized = convertBracketAccessProtected(normalized, metadata.typed, budget, kqlRecorder(metadata, budget))
+	} else {
+		normalized = convertBracketAccess(normalized)
+	}
 	budget.input(normalized)
 	budget.step()
 
@@ -1153,7 +1157,11 @@ func skipLetStatement(query string, i int) int {
 // Handles: obj['key'] -> obj.key, obj["key"] -> obj.key, array[0] -> array._0
 // Also handles: ['Column Name'] = expr -> _Column_Name_ = expr (column aliases with special chars)
 // This works around the lexer's QUOTED_IDENTIFIER rule that captures [...]
-func convertBracketAccess(query string, recorders ...*kqlSourceRecorder) string {
+func convertBracketAccess(query string) string {
+	return convertBracketAccessProtected(query, nil, nil)
+}
+
+func convertBracketAccessProtected(query string, protection *typedProtection, budget *parseBudget, recorders ...*kqlSourceRecorder) string {
 	var result strings.Builder
 	var recorder *kqlSourceRecorder
 	if len(recorders) > 0 && recorders[0] != nil && recorders[0].Source.Text == query {
@@ -1166,6 +1174,16 @@ func convertBracketAccess(query string, recorders ...*kqlSourceRecorder) string 
 
 	for i < len(query) {
 		c := query[i]
+
+		// Preserve block comments, including apparent accessors and quotes.
+		if !inString && strings.HasPrefix(query[i:], "/*") {
+			if close := strings.Index(query[i+2:], "*/"); close >= 0 {
+				end := i + close + 4
+				result.WriteString(query[i:end])
+				i = end
+				continue
+			}
+		}
 
 		// Skip line comments (// ...) - important to avoid false string detection in comments
 		if !inString && c == '/' && i+1 < len(query) && query[i+1] == '/' {
@@ -1332,7 +1350,26 @@ func convertBracketAccess(query string, recorders ...*kqlSourceRecorder) string 
 			inStr := false
 			strCh := byte(0)
 			for end < len(query) && depth > 0 {
+				budget.step()
 				c := query[end]
+				if !inStr && isStringLiteralStart(query, end) {
+					if next := stringLiteralEnd(query, end); next > end {
+						end = next
+						continue
+					}
+				}
+				if !inStr && strings.HasPrefix(query[end:], "/*") {
+					if close := strings.Index(query[end+2:], "*/"); close >= 0 {
+						end += close + 4
+						continue
+					}
+				}
+				if !inStr && strings.HasPrefix(query[end:], "//") {
+					for end < len(query) && query[end] != '\n' && query[end] != '\r' {
+						end++
+					}
+					continue
+				}
 				if !inStr {
 					switch c {
 					case '"', '\'':
@@ -1351,14 +1388,18 @@ func convertBracketAccess(query string, recorders ...*kqlSourceRecorder) string 
 				end++
 			}
 			if depth == 0 && end > i+2 {
-				// Replace entire [...] with ._dyn or _dyn depending on context
-				before := result.Len()
-				if precededByIdent {
-					result.WriteByte('.')
+				// Keep a typed opaque origin for every generated accessor. Never
+				// infer semantics from the public spelling of a placeholder.
+				replacement := "_dyn"
+				if precededByIdent || i > 0 && (query[i-1] == ']' || query[i-1] == ')') {
+					replacement = "." + replacement
 				}
-				result.WriteString("_dyn")
+				if protection != nil && (precededByIdent || i > 0 && (query[i-1] == ']' || query[i-1] == ')')) {
+					replacement = protection.mark(letOrigin{source: query[i:end], normalized: replacement, opaqueReference: true, bracketReference: true}, budget) + replacement
+				}
+				result.WriteString(replacement)
 				if recorder != nil {
-					recorder.Replace(i, end, result.String()[before:], "")
+					recorder.Replace(i, end, replacement, "")
 				}
 				i = end
 				continue
@@ -7757,9 +7798,17 @@ func (e *conditionExtractor) EnterComparisonExpression(ctx *ComparisonExpression
 		}
 		return
 	}
-	if e.typed.hasOpaqueReference(ctx) {
+	if groupedKQLExpression(ctx, e.budget) == nil && e.typed.hasOpaqueReference(ctx) {
 		scalar()
-		e.expressionLeaves[ctx].Scalar.Text = e.typed.sourceOf(ctx)
+		if e.sourceOwners != nil {
+			authored, ok := e.sourceOwners.authoredContext(ctx, e.budget)
+			if !ok {
+				sourceAbort("opaque predicate lacks authored occurrence")
+			}
+			e.expressionLeaves[ctx].Scalar.Text = authored
+		} else {
+			e.expressionLeaves[ctx].Scalar.Text = e.typed.sourceOf(ctx)
+		}
 		return
 	}
 	if predicate, ok := kqlFilterFunctionPredicate(ctx, e.budget); ok {
