@@ -6,16 +6,23 @@ import (
 )
 
 type semanticConditionFingerprint struct {
+	// These root filter ownership IDs remain stable even when an unrelated let
+	// adds a source, and comparing them catches accidental scope reassignment.
+	StageID        string
+	InputScopeID   string
+	FieldBinding   *FieldBindingRef
 	Field          string
 	Operator       string
 	Value          string
 	RHS            *Operand
 	ValueReference string
 	Negated        bool
+	PipeStage      int
 	LogicalOp      string
 	Alternatives   []string
 	IsComputed     bool
 	SourceField    string
+	Pipeline       int
 }
 
 type semanticExpressionFingerprint struct {
@@ -28,6 +35,7 @@ type semanticExpressionFingerprint struct {
 
 type querySemanticFingerprint struct {
 	Conditions           []semanticConditionFingerprint
+	Warnings             []string
 	Expression           *semanticExpressionFingerprint
 	Fragments            []semanticExpressionFingerprint
 	ExpressionIncomplete bool
@@ -56,6 +64,9 @@ func TestEquivalentRootPredicateSpellingsKeepSemanticFingerprint(t *testing.T) {
 			if baseExtract.Expression == nil || variantExtract.Expression == nil || baseExtract.ExpressionIncomplete || variantExtract.ExpressionIncomplete {
 				t.Fatalf("root predicates should remain complete: base=%+v variant=%+v", baseExtract, variantExtract)
 			}
+			if len(baseExtract.Warnings) != 0 || len(variantExtract.Warnings) != 0 {
+				t.Fatalf("equivalent root predicates should not add warnings: base=%v variant=%v", baseExtract.Warnings, variantExtract.Warnings)
+			}
 			if got, want := fingerprintParseResult(variantExtract), fingerprintParseResult(baseExtract); !reflect.DeepEqual(got, want) {
 				t.Fatalf("ExtractConditions semantic fingerprint changed\nbase:    %#v\nvariant: %#v", want, got)
 			}
@@ -67,6 +78,9 @@ func TestEquivalentRootPredicateSpellingsKeepSemanticFingerprint(t *testing.T) {
 			}
 			if baseAnalyze.Expression == nil || variantAnalyze.Expression == nil || baseAnalyze.ExpressionIncomplete || variantAnalyze.ExpressionIncomplete {
 				t.Fatalf("analyzed root predicates should remain complete: base=%+v variant=%+v", baseAnalyze, variantAnalyze)
+			}
+			if len(baseAnalyze.Warnings) != 0 || len(variantAnalyze.Warnings) != 0 {
+				t.Fatalf("equivalent analyzed predicates should not add warnings: base=%v variant=%v", baseAnalyze.Warnings, variantAnalyze.Warnings)
 			}
 			if got, want := fingerprintSemanticQuery(variantAnalyze), fingerprintSemanticQuery(baseAnalyze); !reflect.DeepEqual(got, want) {
 				t.Fatalf("AnalyzeQuery semantic fingerprint changed\nbase:    %#v\nvariant: %#v", want, got)
@@ -90,7 +104,7 @@ func fingerprintParseResult(result *ParseResult) querySemanticFingerprint {
 		expression = &fingerprint
 	}
 	return querySemanticFingerprint{
-		Conditions: conditions, Expression: expression, Fragments: fragments,
+		Conditions: conditions, Warnings: result.Warnings, Expression: expression, Fragments: fragments,
 		ExpressionIncomplete: result.ExpressionIncomplete,
 	}
 }
@@ -110,17 +124,21 @@ func fingerprintSemanticQuery(query *SemanticQuery) querySemanticFingerprint {
 		expression = &fingerprint
 	}
 	return querySemanticFingerprint{
-		Conditions: conditions, Expression: expression, Fragments: fragments,
+		Conditions: conditions, Warnings: query.Warnings, Expression: expression, Fragments: fragments,
 		ExpressionIncomplete: query.ExpressionIncomplete,
 	}
 }
 
 func fingerprintCondition(condition Condition) semanticConditionFingerprint {
+	// The fingerprint intentionally excludes source-derived coordinates and
+	// display-only metadata while retaining the root filter's ownership IDs.
+	//nolint:staticcheck // the selected semantic fields are deliberately partial
 	return semanticConditionFingerprint{
+		StageID: condition.StageID, InputScopeID: condition.InputScopeID, FieldBinding: condition.FieldBinding,
 		Field: condition.Field, Operator: condition.Operator, Value: condition.Value,
 		RHS: condition.RHS, ValueReference: condition.ValueReference, Negated: condition.Negated,
-		LogicalOp: condition.LogicalOp, Alternatives: condition.Alternatives,
-		IsComputed: condition.IsComputed, SourceField: condition.SourceField,
+		PipeStage: condition.PipeStage, LogicalOp: condition.LogicalOp, Alternatives: condition.Alternatives,
+		IsComputed: condition.IsComputed, SourceField: condition.SourceField, Pipeline: condition.Pipeline,
 	}
 }
 
