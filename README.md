@@ -90,6 +90,15 @@ explicit `Conditions` and their fragments remain available, while the complete
 unused lets, comments, and string contents do not make the expression
 incomplete.
 
+For `mv-apply`, a `where`, `search`, or `filter` in its `on (...)` subquery is
+also an unrepresented row filter, so the complete `Expression` is withheld.
+Within that `on` body, detection follows nested tabular inputs and nested
+`mv-apply` bodies while ignoring scalar-expression parentheses such as
+`toscalar(...)`. Separately, a nested `mv-apply` found inside a `toscalar`
+pipeline is conservatively handled the same way as the existing `where` case,
+even though its filter may affect only the scalar computation rather than
+outer rows; this can overstate `ExpressionIncomplete` for that shape.
+
 `find in (...)` inputs may contain query expressions, as documented in
 [Microsoft's find syntax](https://learn.microsoft.com/en-us/kusto/query/find-operator).
 When these inputs contain filters (including reachable source aliases), their
