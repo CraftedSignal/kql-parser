@@ -9,6 +9,9 @@ import (
 
 func TestOpaqueLetDependencyCannotPublishCompleteExpression(t *testing.T) {
 	tests := []string{
+		`let Hidden=T|where Y==2; let Rows=database("db").U|join ((Hidden)[abc]) on K; Rows|where X==1`,
+		`let Hidden=T|where Y==2; let Rows=database("db").U|lookup ((Hidden)[abc]) on K; Rows|where X==1`,
+		`let Hidden=T|where Y==2; let Rows=database("db").U|union (Hidden)[abc]; Rows|where X==1`,
 		`let Hidden=T|where Y==2; union Hidden.foo,U|where X==1`,
 		`let Hidden=T|where Y==2; U|join Hidden.foo on K|where X==1`,
 		`let Hidden=T|where Y==2; U|lookup Hidden.foo on K|where X==1`,
@@ -55,6 +58,9 @@ func TestOpaqueLetDependencyOnlyAffectsReachableBindings(t *testing.T) {
 		`let Hidden=T|where Y==2; let Rows=datatable(X:string)["Hidden"]; Rows|where X==1`,
 		`let Hidden=T|where Y==2; let Rows=database("db").Hidden; Rows|where X==1`,
 		`let Hidden=T|where Y==2; let Rows=cluster("c").database("db").Hidden; Rows|where X==1`,
+		`let Hidden=T|where Y==2; let Rows=database("db").U|join (database("db").Hidden)[abc] on K; Rows|where X==1`,
+		`let Hidden=T|where Y==2; let Rows=database("db").U|lookup (database("db").Hidden)[abc] on K; Rows|where X==1`,
+		`let Hidden=T|where Y==2; let Rows=database("db").U|union (database("db").Hidden)[abc]; Rows|where X==1`,
 		`let Hidden=T|where Y==2; let Rows=other.Hidden; Rows|where X==1`,
 		`let Hidden=T|where Y==2; let Rows=Hidden(1); Rows|where X==1`,
 		`let Rows=datatable(X:int)[1,2]; Rows|where X==1`,
