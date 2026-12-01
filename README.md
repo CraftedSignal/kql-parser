@@ -480,6 +480,14 @@ dataflow stage source text are unchanged, and opaque union schema diagnostics
 remain independent of source inventory. Metadata and cooperative work budgets
 apply to the pattern inventory and semantic copies as well.
 
+Join-kind alias normalization applies only to complete values in actual join
+headers, with lexical trivia allowed around `kind` and `=`. Scalar assignments
+such as `extend kind=leftantisemiValue` retain their exact column identity in
+`ComputedFields` and `ComputedExpressions`; genuine join aliases retain their
+canonical flavor and authored stage source. Quoted values and identifiers are
+unchanged. See Microsoft's [extend syntax](https://learn.microsoft.com/en-us/kusto/query/extend-operator)
+and [leftanti aliases](https://learn.microsoft.com/en-us/kusto/query/join-leftanti).
+
 Reserved-field recovery for unquoted `pattern` and `nodes` leaves strings,
 comments and quoted identities unchanged. Literal text, casing and typed RHS
 source retain their authored identity, including in child pipelines. Previously,

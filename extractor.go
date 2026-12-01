@@ -637,17 +637,8 @@ func normalizeBudgetedMetadata(query string, strict bool, budget *parseBudget, m
 	budget.input(normalized)
 	budget.step()
 
-	// Normalize join kind aliases (grammar supports leftanti/rightsemi but not combined forms)
-	normalized = replaceAllOutsideStrings(normalized, "kind=leftantisemi", "kind=leftanti", kqlRecorder(metadata, budget))
-	budget.input(normalized)
-	budget.step()
-	normalized = replaceAllOutsideStrings(normalized, "kind=rightantisemi", "kind=rightanti", kqlRecorder(metadata, budget))
-	budget.input(normalized)
-	budget.step()
-	normalized = replaceAllOutsideStrings(normalized, "kind=leftsemijoin", "kind=leftsemi", kqlRecorder(metadata, budget))
-	budget.input(normalized)
-	budget.step()
-	normalized = replaceAllOutsideStrings(normalized, "kind=rightsemijoin", "kind=rightsemi", kqlRecorder(metadata, budget))
+	// Normalize complete kind aliases only in an actual join header.
+	normalized = normalizeJoinKindAliases(normalized, kqlRecorder(metadata, budget))
 	budget.input(normalized)
 	budget.step()
 
@@ -5819,6 +5810,147 @@ func collapseDoubleCurlyParametersOutsideStrings(query string, recorders ...*kql
 		}
 	}
 	return result
+}
+
+// normalizeJoinKindAliases keeps join-option recovery out of scalar assignments
+// such as extend kind=leftantisemiValue. A header starts immediately after a
+// real pipe, with only lexical trivia before join and its optional kind clause.
+func normalizeJoinKindAliases(query string, recorders ...*kqlSourceRecorder) string {
+	var recorder *kqlSourceRecorder
+	if len(recorders) > 0 {
+		recorder = recorders[0]
+	}
+	var budget *parseBudget
+	if recorder != nil {
+		budget = recorder.Budget
+	}
+	budget.step()
+	if !strings.Contains(query, "join") || !strings.Contains(query, "kind") {
+		return query
+	}
+	syntax := kqlSyntaxView(query, recorders...)
+	var out strings.Builder
+	last, from, operatorAt := 0, 0, -1
+	for from < len(query) {
+		at := indexKeyword(syntax, "join", from)
+		if at < 0 {
+			break
+		}
+		budget.step()
+		// Each intervening byte is searched only once. Cache the operator start
+		// so repeated decoys cannot repeatedly scan the same preceding trivia.
+		if pipe := strings.LastIndexByte(syntax[from:at], '|'); pipe >= 0 {
+			var ok bool
+			operatorAt, ok = letHeaderTrivia(query, from+pipe+1, budget)
+			if !ok {
+				break
+			}
+		}
+		from = at + len("join")
+		if at != operatorAt || query[at:from] != "join" {
+			continue
+		}
+		kind, ok := letHeaderTrivia(query, from, budget)
+		// Hints before kind were accepted before alias normalization became
+		// scoped. Skip only complete hint assignments in this header;
+		// never search through the RHS table or a scalar expression for kind.
+		for ok && kind+5 <= len(query) && syntax[kind:kind+5] == "hint." {
+			nameEnd := kind + 5
+			for nameEnd < len(query) && isIdentChar(query[nameEnd]) {
+				budget.step()
+				nameEnd++
+			}
+			eq, valid := letHeaderTrivia(query, nameEnd, budget)
+			if !valid || nameEnd == kind+5 || eq >= len(query) || query[eq] != '=' || eq+1 < len(query) && query[eq+1] == '=' {
+				ok = false
+				break
+			}
+			value, valid := letHeaderTrivia(query, eq+1, budget)
+			end := value
+			switch {
+			case !valid || value >= len(query):
+				valid = false
+			case query[value] == '[':
+				end, _, valid = columnNameSpan(query, value, budget)
+			case isStringLiteralStart(query, value):
+				end = stringLiteralEnd(query, value)
+				valid = end > value
+				if valid {
+					budget.reserveWork(end - value)
+				}
+			case query[value] == '(':
+				depth := 1
+				end++
+				for end < len(query) && depth > 0 {
+					budget.step()
+					switch syntax[end] {
+					case '(':
+						depth++
+					case ')':
+						depth--
+					case '|', ';':
+						valid = false
+					}
+					if !valid {
+						break
+					}
+					end++
+				}
+				valid = valid && depth == 0
+			default:
+				for end < len(query) && (isIdentChar(query[end]) || query[end] >= 0x80 || query[end] == '.') {
+					budget.step()
+					end++
+				}
+			}
+			if !valid || end == value || end < len(query) && !isKQLSpaceByte(query[end]) && !strings.HasPrefix(query[end:], "/*") && !strings.HasPrefix(query[end:], "//") {
+				ok = false
+				break
+			}
+			kind, ok = letHeaderTrivia(query, end, budget)
+		}
+		if !ok || kind+4 > len(query) || query[kind:kind+4] != "kind" {
+			continue
+		}
+		eq, ok := letHeaderTrivia(query, kind+4, budget)
+		if !ok || eq >= len(query) || query[eq] != '=' {
+			continue
+		}
+		value, ok := letHeaderTrivia(query, eq+1, budget)
+		if !ok {
+			continue
+		}
+		end := value
+		for end < len(query) && !isKQLSpaceByte(query[end]) && query[end] != '(' && query[end] != '[' && !strings.HasPrefix(query[end:], "//") && !strings.HasPrefix(query[end:], "/*") {
+			budget.step()
+			end++
+		}
+		replacement := ""
+		switch query[value:end] {
+		case "leftantisemi":
+			replacement = "leftanti"
+		case "rightantisemi":
+			replacement = "rightanti"
+		case "leftsemijoin":
+			replacement = "leftsemi"
+		case "rightsemijoin":
+			replacement = "rightsemi"
+		}
+		if replacement == "" {
+			continue
+		}
+		out.WriteString(query[last:value])
+		out.WriteString(replacement)
+		if recorder != nil {
+			recorder.Replace(value, end, replacement, "normalizeJoinKindAliases")
+		}
+		last = end
+	}
+	if last == 0 {
+		return query
+	}
+	out.WriteString(query[last:])
+	return finishKQLRecorded(query, out.String(), recorder)
 }
 
 // normalizeMaterializeCalls removes the built-in tabular wrapper while retaining
