@@ -22,17 +22,19 @@ type SemanticQuery struct {
 	// PartitionPredicateScopes retains direct-root partition-body predicates
 	// under their parent stage, separate from the root expression.
 	PartitionPredicateScopes []SemanticPartitionPredicateScope `json:"partition_predicate_scopes,omitempty"`
-	DataSources              []string                          `json:"data_sources,omitempty"` // Bounded authored physical-source inventory; ordinary let RHSs are included even if unused or shadowed. Not runtime-resolved.
-	DataSourcePatterns       []string                          `json:"data_source_patterns,omitempty"`
-	LetDeclarations          []SemanticLetDeclaration          `json:"let_declarations,omitempty"`
-	LetStatements            []LetStatement                    `json:"let_statements,omitempty"`
-	ComputedFields           map[string]string                 `json:"computed_fields,omitempty"`
-	ComputedExpressions      map[string]string                 `json:"computed_expressions,omitempty"`
-	GroupByFields            []string                          `json:"group_by_fields,omitempty"`
-	Commands                 []string                          `json:"commands,omitempty"`
-	ProjectedFields          []string                          `json:"projected_fields,omitempty"`
-	Joins                    []SemanticJoin                    `json:"joins,omitempty"`
-	Errors                   []string                          `json:"errors,omitempty"`
+	// MvApplyPredicateScopes keeps expanded-subtable filters separate from root predicates.
+	MvApplyPredicateScopes []SemanticMvApplyPredicateScope `json:"mv_apply_predicate_scopes,omitempty"`
+	DataSources            []string                        `json:"data_sources,omitempty"` // Bounded authored physical-source inventory; ordinary let RHSs are included even if unused or shadowed. Not runtime-resolved.
+	DataSourcePatterns     []string                        `json:"data_source_patterns,omitempty"`
+	LetDeclarations        []SemanticLetDeclaration        `json:"let_declarations,omitempty"`
+	LetStatements          []LetStatement                  `json:"let_statements,omitempty"`
+	ComputedFields         map[string]string               `json:"computed_fields,omitempty"`
+	ComputedExpressions    map[string]string               `json:"computed_expressions,omitempty"`
+	GroupByFields          []string                        `json:"group_by_fields,omitempty"`
+	Commands               []string                        `json:"commands,omitempty"`
+	ProjectedFields        []string                        `json:"projected_fields,omitempty"`
+	Joins                  []SemanticJoin                  `json:"joins,omitempty"`
+	Errors                 []string                        `json:"errors,omitempty"`
 }
 
 // SemanticPartitionPredicateScope holds the semantic Boolean view of one
@@ -192,6 +194,7 @@ func semanticFromExtraction(result *ParseResult, budget *parseBudget) *SemanticQ
 	}
 	semantic.Joins = semanticJoinsFromParseJoins(result.Joins, budget)
 	semantic.PartitionPredicateScopes = semanticPartitionPredicateScopesFromExtraction(result.PartitionPredicateScopes, budget)
+	semantic.MvApplyPredicateScopes = semanticMvApplyPredicateScopes(result.MvApplyPredicateScopes, budget, 0)
 	return semantic
 }
 

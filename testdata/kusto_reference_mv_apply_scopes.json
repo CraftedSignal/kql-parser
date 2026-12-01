@@ -1,0 +1,43 @@
+{
+  "reference_package": "@kusto/language-service-next",
+  "reference_version": "12.4.1",
+  "schema": "let T=datatable(Arr:dynamic,Other:dynamic)[dynamic([1,2]),dynamic([3,4])]; ",
+  "cases": [
+    {
+      "name": "typed",
+      "query": "T | mv-apply x=Arr to typeof(long) on (where x>1)",
+      "conditions": 1,
+      "diagnostics": []
+    },
+    {
+      "name": "indexed",
+      "query": "T | mv-apply with_itemindex=index x=Arr to typeof(long) on (where index>=2)",
+      "conditions": 1,
+      "diagnostics": []
+    },
+    {
+      "name": "empty-index",
+      "query": "T | mv-apply with_itemindex=[''] x=Arr on (where x>1)",
+      "conditions": 1,
+      "diagnostics": []
+    },
+    {
+      "name": "zipped",
+      "query": "T | mv-apply x=Arr, y=Other to typeof(long) limit 10 on (where x>1 and y<5)",
+      "conditions": 2,
+      "diagnostics": []
+    },
+    {
+      "name": "computed",
+      "query": "T | mv-apply x=array_slice(Arr,0,2) to typeof(long) on (where x>1)",
+      "conditions": 1,
+      "diagnostics": []
+    },
+    {
+      "name": "nested",
+      "query": "T | mv-apply x=Arr to typeof(long) on (mv-apply y=Other to typeof(long) on (where y>1) | where x>1)",
+      "conditions": 1,
+      "diagnostics": []
+    }
+  ]
+}

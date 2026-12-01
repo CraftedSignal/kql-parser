@@ -203,6 +203,18 @@ func buildKQLDataflow(tree antlr.Tree, owners *kqlSourceOwners, extractor *condi
 		budget.reserveMetadataStrings(0, selected)
 		b.flow.OutputScopeID = selected
 	}
+	for owner, index := range b.stageByOwner {
+		budget.step()
+		occurrence := owners.source.Occurrences[owner]
+		if occurrence.Command == "mv-apply" && occurrence.OwnerID == owners.source.SelectedOwnerID {
+			if extractor.mvApplyStageIDs == nil {
+				extractor.mvApplyStageIDs = make(map[int]string)
+			}
+			id := b.flow.Stages[index].ID
+			budget.reserveMetadataStrings(1, id)
+			extractor.mvApplyStageIDs[owner] = id
+		}
+	}
 	b.annotate(extractor.conditions)
 	b.annotateLeaves()
 	return b.flow

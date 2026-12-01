@@ -134,8 +134,8 @@ outer rows; this can overstate `ExpressionIncomplete` for that shape.
 The opaque `mv-apply` stage retains its authored source and pipeline position;
 later stages and conditions count it in `PipeStage` and pipeline operator counts.
 Previously, normalization could omit it from those counts and assign the same
-stage number to the removed operator and a later stage. The subquery itself
-remains unmodeled, and its predicates are not published as outer conditions.
+stage number to the removed operator and a later stage. Its predicates are not published as outer conditions; the additive scoped
+metadata described below keeps supported body filters separate.
 
 `find in (...)` inputs may contain query expressions, as documented in
 [Microsoft's find syntax](https://learn.microsoft.com/en-us/kusto/query/find-operator).
@@ -165,8 +165,33 @@ are not added to the surrounding flat condition list.
 
 The native grammar also accepts implicit-input `mv-apply ... on (...)` bodies.
 Public extraction continues to preserve the entire authored `mv-apply` as one
-opaque stage; it does not publish that body's operators or predicates. The
-existing body-filter completeness guard still applies.
+opaque stage. `MvApplyPredicateScopes` publishes supported body filters separately,
+with the authored stage/body byte spans and expanded-column expressions/types,
+optional row limit, and item-index name. `ItemIndexPresent` distinguishes an
+explicit empty quoted name from an omitted index header. Each scope describes
+one per-record expanded subtable, as specified by
+[Microsoft's mv-apply reference](https://learn.microsoft.com/en-us/kusto/query/mv-apply-operator).
+Array expressions and element names are not asserted to be equivalent fields.
+The existing root body-filter completeness guard still applies.
+
+Scope conditions and expressions use local pipeline/stage ordinals and carry no
+root stage, input-scope or field-binding IDs. Their pipeline sources are empty;
+`Stages` is a local authored operator inventory, not an expanded-rowset dataflow
+graph. Nested scope owners refer to that inventory, and their byte spans are
+relative to their parent's authored body. Repeated identical bodies retain
+separate authored occurrences. Root `Conditions`, `Expression` and dataflow are
+unchanged by the sidecar. Semantic APIs expose the same scope contract with
+self-contained Boolean leaves; JSON includes the sidecar when present.
+
+Named expressions, existing array-column names, multiple zipped columns,
+`to typeof(...)`, `with_itemindex` and bounded integer `limit` headers are
+supported. Unnamed computed expressions have runtime-generated column names and
+are left incomplete. Unsupported/malformed headers, ambiguous lexical names,
+tabular/scalar subqueries and unmodeled body operators produce incomplete
+scope metadata and diagnostics instead of inferred predicates. Nested mv-apply
+bodies have independent scopes; an outer scope containing one remains incomplete.
+Extraction and semantic copies share the query's work, nesting, output and
+metadata limits; exhaustion or cancellation retains the atomic error contract.
 
 `ExpressionIncomplete` concerns the Boolean filter composition represented by
 `Expression` and `ExpressionFragments`: when filters are present,
