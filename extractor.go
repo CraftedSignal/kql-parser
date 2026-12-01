@@ -2226,9 +2226,9 @@ func lookupContainsUnionOperator(s string, budget *parseBudget) bool {
 			i++
 			continue
 		}
-		if isIdentChar(c) || c >= 0x80 {
+		if isKQLIdentifierByte(c) {
 			start := i
-			for i < len(s) && (isIdentChar(s[i]) || s[i] >= 0x80) {
+			for i < len(s) && isKQLIdentifierByte(s[i]) {
 				budget.step()
 				i++
 			}
@@ -3360,11 +3360,17 @@ func isIdentChar(c byte) bool {
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
 }
 
+// UTF-8 bytes conservatively continue an identifier for lexical boundary
+// purposes; full identifier validation belongs to the parser.
+func isKQLIdentifierByte(c byte) bool {
+	return isIdentChar(c) || c >= utf8.RuneSelf
+}
+
 func hasKeywordPrefix(s, keyword string) bool {
 	if !strings.HasPrefix(s, keyword) {
 		return false
 	}
-	return len(s) == len(keyword) || !isIdentChar(s[len(keyword)])
+	return len(s) == len(keyword) || !isKQLIdentifierByte(s[len(keyword)])
 }
 
 func indexKeyword(s, keyword string, start int) int {
@@ -3374,9 +3380,9 @@ func indexKeyword(s, keyword string, start int) int {
 			return -1
 		}
 		idx += start
-		beforeOK := idx == 0 || !isIdentChar(s[idx-1])
+		beforeOK := idx == 0 || !isKQLIdentifierByte(s[idx-1])
 		after := idx + len(keyword)
-		afterOK := after >= len(s) || !isIdentChar(s[after])
+		afterOK := after >= len(s) || !isKQLIdentifierByte(s[after])
 		if beforeOK && afterOK {
 			return idx
 		}
@@ -3391,9 +3397,9 @@ func indexKeywordOutsideStrings(s, keyword string, start int) int {
 		if idx == -1 {
 			return -1
 		}
-		beforeOK := idx == 0 || !isIdentChar(s[idx-1])
+		beforeOK := idx == 0 || !isKQLIdentifierByte(s[idx-1])
 		after := idx + len(keyword)
-		afterOK := after >= len(s) || !isIdentChar(s[after])
+		afterOK := after >= len(s) || !isKQLIdentifierByte(s[after])
 		if beforeOK && afterOK {
 			return idx
 		}
@@ -5835,7 +5841,7 @@ func normalizeCollectionCallAliases(query string, recorders ...*kqlSourceRecorde
 				break
 			}
 		}
-		if name == "" || at > 0 && (isIdentChar(query[at-1]) || query[at-1] >= 0x80 || query[at-1] == '.') {
+		if name == "" || at > 0 && (isKQLIdentifierByte(query[at-1]) || query[at-1] == '.') {
 			continue
 		}
 		// Qualification may contain trivia after its dot. Inspect only the
@@ -5850,7 +5856,7 @@ func normalizeCollectionCallAliases(query string, recorders ...*kqlSourceRecorde
 		}
 		end := at + len(name)
 		from = end
-		if end < len(query) && (isIdentChar(query[end]) || query[end] >= 0x80 || query[end] == '.') {
+		if end < len(query) && (isKQLIdentifierByte(query[end]) || query[end] == '.') {
 			continue
 		}
 		open, ok := letHeaderTrivia(query, end, nil)
@@ -5960,7 +5966,7 @@ func normalizeJoinKindAliases(query string, recorders ...*kqlSourceRecorder) str
 				}
 				valid = valid && depth == 0
 			default:
-				for end < len(query) && (isIdentChar(query[end]) || query[end] >= 0x80 || query[end] == '.') {
+				for end < len(query) && (isKQLIdentifierByte(query[end]) || query[end] == '.') {
 					budget.step()
 					end++
 				}
@@ -6048,7 +6054,7 @@ func normalizeMaterializeCalls(query string, recorders ...*kqlSourceRecorder) st
 		from = end
 		// KQL built-in function spelling is case-sensitive. Include Unicode bytes
 		// in the boundary guard even when the generated lexer cannot model a name.
-		if query[at:end] != name || at > 0 && (isIdentChar(query[at-1]) || query[at-1] >= 0x80 || query[at-1] == '.') || end < len(query) && (isIdentChar(query[end]) || query[end] >= 0x80) {
+		if query[at:end] != name || at > 0 && (isKQLIdentifierByte(query[at-1]) || query[at-1] == '.') || end < len(query) && isKQLIdentifierByte(query[end]) {
 			continue
 		}
 		open, ok := letHeaderTrivia(query, end, budget)
