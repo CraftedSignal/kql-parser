@@ -1023,3 +1023,11 @@ marker is case-insensitive and applies to that push's head commit, not earlier
 commits in the same push. A later unmarked push runs semantic release normally,
 including deferred conventional commits since the last release tag. The marker
 does not cancel a release job from an earlier push.
+
+Join ON clauses preserve key metadata through parentheses and `and` conjunctions,
+including mixed common-column and `$left.A == $right.B` keys. Each key list keeps
+its authored order, and left/right pairs remain aligned. Grouped conjunctions retain common-column and qualified equality key roles;
+this does not certify the operand types required by a concrete schema. Unsupported conditions report a diagnostic and omit key
+metadata. Local ON recovery also suppresses keys, while an unrelated later syntax
+error preserves an independently parsed join's keys. This handling does not add
+schema-dependent join validation.
