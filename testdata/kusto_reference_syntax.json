@@ -302,6 +302,26 @@
       "name": "empty quoted table",
       "query": "DB.[''] | where X==1",
       "valid": true
+    },
+    {
+      "name": "empty datatable rows",
+      "query": "datatable(x:int)[ ] | where x==1",
+      "valid": true
+    },
+    {
+      "name": "empty dynamic array",
+      "query": "T | where X==dynamic([])",
+      "valid": true
+    },
+    {
+      "name": "materialized indexed let source",
+      "query": "let Rows=materialize(DB[abc]); Rows | where X==1",
+      "valid": true
+    },
+    {
+      "name": "quoted let indexed source",
+      "query": "let ['Rows']=DB[abc]; ['Rows'] | where X==1",
+      "valid": true
     }
   ],
   "matrices": [
@@ -869,6 +889,66 @@
           "name": "join",
           "template": "T | join ({name} | where X==1) on X",
           "valid": true
+        }
+      ]
+    },
+    {
+      "name": "indexed source syntax",
+      "names": [
+        "DB.[abc]",
+        "DB.[0]",
+        "DB.[abc + 1]",
+        "DB.[a[0]]",
+        "DB.[x.y]",
+        "DB.[iif(X,1,2)]",
+        "DB.[dynamic({\"k\":1})]",
+        "DB[abc]",
+        "DB[0]",
+        "DB[a[0]]",
+        "['DB'][abc]",
+        "DB['x']"
+      ],
+      "patterns": [
+        {
+          "name": "root",
+          "template": "{name} | where X==1",
+          "valid": true
+        },
+        {
+          "name": "union",
+          "template": "T | union {name}",
+          "valid": true
+        },
+        {
+          "name": "join",
+          "template": "T | join ({name} | where X==1) on X",
+          "valid": true
+        }
+      ]
+    },
+    {
+      "name": "empty index syntax",
+      "names": [
+        "DB.[ ]",
+        "DB.[]",
+        "DB[ ]",
+        "DB[]"
+      ],
+      "patterns": [
+        {
+          "name": "root",
+          "template": "{name} | where X==1",
+          "valid": false
+        },
+        {
+          "name": "union",
+          "template": "T | union {name}",
+          "valid": false
+        },
+        {
+          "name": "join",
+          "template": "T | join ({name} | where X==1) on X",
+          "valid": false
         }
       ]
     }

@@ -284,6 +284,10 @@ func (s *sourcePatternScan) selector(text string, offset int) {
 		s.add(text[:end], offset, false)
 		return
 	}
+	if end, ok := indexedSource(text, s.budget); ok {
+		s.add(text[:end], offset, false)
+		return
+	}
 	// A datatable constructor owns its normalized DatatableResult surrogate.
 	// Protect only this authored source occurrence; a separately authored
 	// physical table with that name must remain in the inventory.
@@ -483,9 +487,25 @@ func (s *sourcePatternScan) normalizedQuery(text string, mapped *kqlMappedSource
 // predicates are not source roles.
 func sourceSelectorsPossible(tokens []antlr.Token, budget *parseBudget) bool {
 	union, star, database, qualifier, bracket := false, false, false, false, false
+	var previous antlr.Token
 	for _, token := range tokens {
 		budget.step()
-		switch token.GetTokenType() {
+		if token.GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		kind := token.GetTokenType()
+		if (kind == KQLLexerQUOTED_IDENTIFIER || kind == KQLLexerLBRACKET) && previous != nil {
+			switch previous.GetTokenType() {
+			case KQLLexerDOT, KQLLexerQUOTED_IDENTIFIER, KQLLexerRBRACKET:
+				return true
+			default:
+				if isSimpleIdentifier(previous.GetText()) {
+					return true
+				}
+			}
+		}
+		previous = token
+		switch kind {
 		case KQLLexerTOSCALAR, KQLLexerMATERIALIZE, KQLLexerDATATABLE:
 			return true
 		case KQLLexerUNION:

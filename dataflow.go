@@ -110,7 +110,7 @@ func buildKQLDataflow(tree antlr.Tree, owners *kqlSourceOwners, extractor *condi
 			pipeline, local := extractor.dataflowPipelines[query]
 			if mapped && local {
 				b.ownerPipeline[owner] = pipeline
-				if b.generatedSource(query.TabularSource(), pipeline) || b.ambiguousDottedSource(query.TabularSource(), pipeline) {
+				if b.generatedSource(query.TabularSource(), pipeline) {
 					budget.reserveMetadata(1, 0)
 					b.opaqueInputs[pipeline] = true
 				}
@@ -278,20 +278,6 @@ func (b *kqlDataflowBuilder) generatedSource(source ITabularSourceContext, pipel
 	return false
 }
 
-// A dotted quoted expression can be a dynamic property access rather than a
-// table; without schema resolution its input lineage must remain opaque.
-func (b *kqlDataflowBuilder) ambiguousDottedSource(source ITabularSourceContext, pipeline int) bool {
-	if source == nil || source.TableName() == nil || source.TableName().DatabaseTableName() == nil || pipeline < 0 || pipeline >= len(b.extractor.pipelines) {
-		return false
-	}
-	authored := b.extractor.pipelines[pipeline].Source
-	if !strings.Contains(authored, "[") {
-		return false
-	}
-	_, ok := dottedQuotedSource(authored, b.budget)
-	return ok
-}
-
 func (b *kqlDataflowBuilder) inputScope(pipeline int) string {
 	if id, ok := b.current[pipeline]; ok {
 		return id
@@ -308,7 +294,17 @@ func (b *kqlDataflowBuilder) inputScope(pipeline int) string {
 		}
 	}
 	mode := "input"
-	if b.opaqueInputs[pipeline] {
+	opaque := b.opaqueInputs[pipeline]
+	if !opaque && strings.Contains(source, "[") {
+		_, opaque = indexedSource(source, b.budget)
+		if !opaque && strings.Contains(source, ".") {
+			_, opaque = dottedQuotedSource(source, b.budget)
+		}
+	}
+	if !opaque && len(b.extractor.ambiguousLets) > 0 {
+		opaque = b.extractor.ambiguousLets[sourceLetAlias(source, b.budget)]
+	}
+	if opaque {
 		mode = "opaque"
 		b.budget.reserveMetadataStrings(1, "unsupported_source_dataflow", "source columns or lineage are unrepresented")
 		b.flow.Complete = false
