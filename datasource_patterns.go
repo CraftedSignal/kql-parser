@@ -252,6 +252,10 @@ func (s *sourcePatternScan) statement(text string, offset int, leading bool, dep
 					return
 				}
 			}
+			if end, name, ok := unqualifiedSourceCall(trimmed, s.budget); ok && name != "table" {
+				s.add(trimmed[:end], start+leading, false)
+				return
+			}
 			s.selector(part, start)
 		})
 	case strings.HasPrefix(lower, "join "), strings.HasPrefix(lower, "lookup "):
@@ -489,7 +493,7 @@ func (s *sourcePatternScan) normalizedQuery(text string, mapped *kqlMappedSource
 // qualified bracket names need protection without wildcards as well. String
 // predicates are not source roles.
 func sourceSelectorsPossible(tokens []antlr.Token, budget *parseBudget) bool {
-	union, star, database, qualifier, bracket := false, false, false, false, false
+	union, star, database, qualifier, bracket, call := false, false, false, false, false, false
 	var previous antlr.Token
 	for _, token := range tokens {
 		budget.step()
@@ -506,6 +510,9 @@ func sourceSelectorsPossible(tokens []antlr.Token, budget *parseBudget) bool {
 					return true
 				}
 			}
+		}
+		if kind == KQLLexerLPAREN && previous != nil && isSimpleIdentifier(previous.GetText()) {
+			call = true
 		}
 		previous = token
 		switch kind {
@@ -529,7 +536,7 @@ func sourceSelectorsPossible(tokens []antlr.Token, budget *parseBudget) bool {
 			}
 		}
 	}
-	return union && (star || database) || qualifier && bracket
+	return union && (star || database || call) || qualifier && bracket
 }
 
 type sourceInventoryContext struct {
@@ -553,6 +560,9 @@ func (s *sourcePatternScan) fullSourceSelector(origin kqlByteSpan, fallback stri
 				return source
 			}
 			if origin.Start == span.Start {
+				if _, _, call := unqualifiedSourceCall(source, s.budget); call {
+					return source
+				}
 				if _, opaque := indexedSource(source, s.budget); opaque {
 					return source
 				}
@@ -560,4 +570,36 @@ func (s *sourcePatternScan) fullSourceSelector(origin kqlByteSpan, fallback stri
 		}
 	}
 	return fallback
+}
+
+// unqualifiedSourceCall recognizes a complete authored call at a source
+// boundary. It identifies syntax only; function names do not prove tables.
+func unqualifiedSourceCall(text string, budget *parseBudget) (int, string, bool) {
+	at, ok := letHeaderTrivia(text, 0, budget)
+	if !ok || at >= len(text) || !isIdentStart(text[at]) {
+		return 0, "", false
+	}
+	start := at
+	for at < len(text) && isIdentChar(text[at]) {
+		budget.step()
+		at++
+	}
+	name := text[start:at]
+	switch name {
+	case "materialize", "toscalar", "datatable", "externaldata":
+		return 0, "", false
+	}
+	at, ok = letHeaderTrivia(text, at, budget)
+	if !ok || at >= len(text) || text[at] != '(' {
+		return 0, "", false
+	}
+	close := findKQLMatchingParen(text, at, budget)
+	if close < 0 {
+		return 0, "", false
+	}
+	tail, ok := letHeaderTrivia(text, close+1, budget)
+	if !ok || tail < len(text) && !strings.ContainsRune("|,;)", rune(text[tail])) {
+		return 0, "", false
+	}
+	return close + 1, name, true
 }

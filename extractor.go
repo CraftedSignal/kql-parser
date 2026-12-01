@@ -4727,158 +4727,109 @@ func stripUnionFunctionParams(query string, recorders ...*kqlSourceRecorder) str
 	if len(recorders) != 0 {
 		recorder = recorders[0]
 	}
-	result := query
-	lowerResult := strings.ToLower(result)
-
-	// Find "union" keyword, outside strings, followed by any whitespace
-	idx := indexKeywordOutsideStrings(lowerResult, "union", 0)
-	if idx == -1 {
-		return result
+	var budget *parseBudget
+	if recorder != nil {
+		budget = recorder.Budget
+	}
+	// Most queries have no union. Preserve the existing inexpensive candidate
+	// check before charging the additional structural scan.
+	if !strings.Contains(strings.ToLower(query), "union") {
+		return query
 	}
 
-	// Check that union is followed by whitespace
-	afterUnion := idx + 5
-	if afterUnion >= len(result) {
-		return result
+	budget.reserveWork(len(query))
+	syntax := kqlSyntaxView(query, recorders...)
+	idx := indexKeywordOutsideStrings(syntax, "union", 0)
+	if idx < 0 {
+		return query
 	}
-	ws := result[afterUnion]
-	if ws != ' ' && ws != '\t' && ws != '\n' && ws != '\r' {
-		return result
+	afterUnion := idx + len("union")
+	if afterUnion >= len(query) || !isKQLSpaceByte(query[afterUnion]) {
+		return query
 	}
 
-	// Start scanning after "union" + whitespace
-	var newResult strings.Builder
-	newResult.WriteString(result[:afterUnion+1]) // "union" + whitespace char
-
-	i := afterUnion + 1
-	inString := false
-	stringChar := byte(0)
-	afterEquals := false // Track if we just processed an = (next identifier is a value, not a function)
-
-	for i < len(result) {
-		c := result[i]
-
-		// Track strings
-		if !inString && (c == '"' || c == '\'') {
-			inString = true
-			stringChar = c
-			newResult.WriteByte(c)
+	// Each parenthesized expression has its own union-operand boundary. A
+	// pipe in a grouped operand ends that operand's pipeline, not the enclosing
+	// union's operand list. Continue scanning siblings after the matching close.
+	active := []bool{true}
+	var result strings.Builder
+	last := 0
+	afterEquals := false
+	for i := afterUnion; i < len(query); {
+		budget.step()
+		if end, lexical := skipKQLLexicalRegion(query, i, len(query), budget); lexical {
+			i = end
+			continue
+		}
+		c := query[i]
+		switch c {
+		case '(':
+			active = appendTemporary(active, budget, false)
+			afterEquals = false
 			i++
+			continue
+		case ')':
+			if len(active) > 1 {
+				active = active[:len(active)-1]
+			} else {
+				active[0] = false
+			}
+			afterEquals = false
+			i++
+			continue
+		case '|', ';':
+			active[len(active)-1] = false
+			afterEquals = false
+			i++
+			continue
+		case '=':
+			afterEquals = true
+			i++
+			continue
+		}
+		if !isIdentChar(c) {
+			if !isKQLSpaceByte(c) {
+				afterEquals = false
+			}
+			i++
+			continue
+		}
+		start := i
+		for i < len(query) && isIdentChar(query[i]) {
+			budget.step()
+			i++
+		}
+		ident := strings.ToLower(query[start:i])
+		afterIdent := i
+		if ident == "union" {
+			active[len(active)-1] = true
 			afterEquals = false
 			continue
 		}
-
-		if inString {
-			newResult.WriteByte(c)
-			if c == stringChar {
-				if stringChar == '"' {
-					backslashes := 0
-					for j := i - 1; j >= 0 && result[j] == '\\'; j-- {
-						backslashes++
-					}
-					if backslashes%2 == 0 {
-						inString = false
-					}
-				} else {
-					inString = false
-				}
-			}
+		for i < len(query) && (query[i] == ' ' || query[i] == '\t') {
+			budget.step()
 			i++
-			continue
 		}
-
-		// Track = for key=value pairs
-		if c == '=' {
-			newResult.WriteByte(c)
-			i++
-			afterEquals = true
-			continue
-		}
-
-		// Stop when we hit a pipe (end of union operands)
-		if c == '|' {
-			newResult.WriteString(result[i:])
-			return finishKQLRecorded(query, newResult.String(), recorder)
-		}
-
-		// Look for function call pattern: identifier followed by (
-		if isIdentChar(c) {
-			// Scan the identifier
-			identStart := i
-			for i < len(result) && isIdentChar(result[i]) {
-				i++
-			}
-			ident := result[identStart:i]
-			lowerIdent := strings.ToLower(ident)
-
-			// Remember position after identifier, before skipping whitespace
-			afterIdent := i
-
-			// Skip whitespace to check for ( - but NOT newlines
-			// A newline before ( suggests a subquery, not a function call
-			for i < len(result) && (result[i] == ' ' || result[i] == '\t') {
-				i++
-			}
-
-			// Check if followed by ( (on same line - no newline was crossed)
-			// But don't treat as function call if:
-			// - It's right after = (it's a value in key=value, like isfuzzy=true)
-			// - It's a KQL keyword like true/false
-			isValueOrKeyword := afterEquals || lowerIdent == "true" || lowerIdent == "false" || lowerIdent == "union"
-			if i < len(result) && result[i] == '(' && !isValueOrKeyword {
-				// This is a function call - skip the parameters
-				depth := 1
-				i++ // skip opening (
-				for i < len(result) && depth > 0 {
-					ch := result[i]
-					if !inString {
-						switch ch {
-						case '"', '\'':
-							inString = true
-							stringChar = ch
-						case '(':
-							depth++
-						case ')':
-							depth--
-						}
-					} else {
-						if ch == stringChar {
-							if stringChar == '"' && i > 0 && result[i-1] == '\\' {
-								// escaped
-							} else {
-								inString = false
-							}
-						}
-					}
-					i++
-				}
-				// Write just the function name (no params)
-				newResult.WriteString(ident)
+		if active[len(active)-1] && !afterEquals && ident != "true" && ident != "false" && i < len(query) && query[i] == '(' {
+			close := findKQLMatchingParen(query, i, budget)
+			if close >= 0 {
+				result.WriteString(query[last:afterIdent])
 				if recorder != nil {
-					recorder.Replace(afterIdent, i, "", "stripUnionFunctionParams")
+					recorder.Replace(afterIdent, close+1, "", "stripUnionFunctionParams")
 				}
+				last, i = close+1, close+1
 				afterEquals = false
 				continue
 			}
-
-			// Not a function call, write the identifier and restore position
-			// (so whitespace after identifier is preserved)
-			newResult.WriteString(ident)
-			i = afterIdent
-			afterEquals = false
-			continue
 		}
-
-		// Reset afterEquals for other characters (comma, whitespace, etc.)
-		if c != ' ' && c != '\t' && c != '\n' {
-			afterEquals = false
-		}
-
-		newResult.WriteByte(c)
-		i++
+		i = afterIdent
+		afterEquals = false
 	}
-
-	return finishKQLRecorded(query, newResult.String(), recorder)
+	if last == 0 {
+		return query
+	}
+	result.WriteString(query[last:])
+	return finishKQLRecorded(query, result.String(), recorder)
 }
 
 // asimEntry holds a pre-computed lowercase ASIM function name and its length.
@@ -9334,6 +9285,9 @@ func extractUnionSources(statement string, letNames map[string]bool, budgets ...
 			for _, source := range extractDataSourcesFromQuery(inner, letNames, budget) {
 				sources = appendUnique(sources, source)
 			}
+			continue
+		}
+		if _, _, call := unqualifiedSourceCall(part, budget); call && qualifiedDataSource(part, letNames, budget) == "" {
 			continue
 		}
 		if source := sourcePositionDataSource(part, letNames, budget); source != "" {
