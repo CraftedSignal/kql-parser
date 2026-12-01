@@ -19,7 +19,8 @@ func sourceAliasBindings(query string, tokens []antlr.Token, budget *parseBudget
 	var scopes [][]int
 	var positions []int
 	previous := -1
-	for i, token := range tokens {
+	for i := 0; i < len(tokens); i++ {
+		token := tokens[i]
 		budget.step()
 		if token.GetChannel() != antlr.TokenDefaultChannel {
 			continue
@@ -43,7 +44,14 @@ func sourceAliasBindings(query string, tokens []antlr.Token, budget *parseBudget
 			if previous < 0 || tokens[previous].GetTokenType() != KQLLexerPIPE {
 				break
 			}
-			end := i + 1
+			if positions == nil {
+				positions = newKQLRuneByteIndex(query, budget)
+			}
+			start, valid := sourceAliasNameStart(tokens, i+1, budget)
+			if !valid {
+				break
+			}
+			end := start
 			for end < len(tokens) {
 				budget.step()
 				t := tokens[end]
@@ -59,36 +67,13 @@ func sourceAliasBindings(query string, tokens []antlr.Token, budget *parseBudget
 			if end >= len(tokens) {
 				break
 			}
-			if positions == nil {
-				positions = newKQLRuneByteIndex(query, budget)
-			}
-			lo, hi := token.GetStop()+1, tokens[end].GetStart()
+			lo, hi := tokens[start].GetStart(), tokens[end].GetStart()
 			if lo < 0 || hi < lo || hi >= len(positions) {
 				break
 			}
 			budget.reserveWork(positions[hi] - positions[lo])
 			text := strings.TrimSpace(stripKQLComments(query[positions[lo]:positions[hi]]))
-			if strings.HasPrefix(text, "hint.") {
-				// Use the original lexer tokens so boolean spellings and identifier
-				// boundaries stay identical to the shared language lexer.
-				var hint [4]antlr.Token
-				n := 0
-				for j := i + 1; j < end && n < len(hint); j++ {
-					budget.step()
-					if tokens[j].GetChannel() == antlr.TokenDefaultChannel {
-						hint[n] = tokens[j]
-						n++
-					}
-				}
-				if n != len(hint) || hint[0].GetTokenType() != KQLLexerHINT_DOT ||
-					hint[1].GetText() != "materialized" || hint[2].GetTokenType() != KQLLexerASSIGN ||
-					(hint[3].GetTokenType() != KQLLexerTRUE && hint[3].GetTokenType() != KQLLexerFALSE) {
-					break
-				}
-				aliasStart := positions[hint[3].GetStop()+1]
-				budget.reserveWork(positions[hi] - aliasStart)
-				text = strings.TrimSpace(stripKQLComments(query[aliasStart:positions[hi]]))
-			}
+
 			name := text
 			if strings.HasPrefix(name, "[") {
 				decoded, ok := decodedColumnName(name, budget)
@@ -101,6 +86,7 @@ func sourceAliasBindings(query string, tokens []antlr.Token, budget *parseBudget
 			}
 			budget.reserveMetadataStrings(1, name)
 			bindings = append(bindings, sourceAliasBinding{name: name, start: positions[hi], end: len(query)})
+			i = end - 1
 			if len(scopes) > 0 {
 				budget.reserveMetadata(1, 0)
 				scopes[len(scopes)-1] = append(scopes[len(scopes)-1], len(bindings)-1)
@@ -109,6 +95,45 @@ func sourceAliasBindings(query string, tokens []antlr.Token, budget *parseBudget
 		previous = i
 	}
 	return bindings
+}
+
+// sourceAliasNameStart authenticates the optional hint before choosing the
+// alias span. The lexer keeps the typed bool hint and its payload opaque.
+func sourceAliasNameStart(tokens []antlr.Token, start int, budget *parseBudget) (int, bool) {
+	next := func(at int) int {
+		for at < len(tokens) && tokens[at].GetChannel() != antlr.TokenDefaultChannel {
+			budget.step()
+			at++
+		}
+		return at
+	}
+	at := next(start)
+	if at >= len(tokens) {
+		return 0, false
+	}
+	if tokens[at].GetTokenType() == KQLLexerMATERIALIZED_BOOL_HINT {
+		return next(at + 1), true
+	}
+	if tokens[at].GetTokenType() != KQLLexerHINT_DOT {
+		return at, true
+	}
+	option := next(at + 1)
+	if option >= len(tokens) || tokens[option].GetText() != "materialized" {
+		return 0, false
+	}
+	assign := next(option + 1)
+	if assign >= len(tokens) || tokens[assign].GetTokenType() != KQLLexerASSIGN {
+		return 0, false
+	}
+	value := next(assign + 1)
+	if value >= len(tokens) {
+		return 0, false
+	}
+	switch tokens[value].GetTokenType() {
+	case KQLLexerTRUE, KQLLexerFALSE:
+		return next(value + 1), true
+	}
+	return 0, false
 }
 
 // Only unqualified source names reference aliases. database(...).U and
@@ -146,4 +171,31 @@ func (s *sourcePatternScan) aliasSelector(text string, offset int) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+// materializedBoolHintEnd mirrors MATERIALIZED_BOOL_HINT for authored-source
+// scanners. Its payload is opaque through the first ')' and cannot span lines.
+func materializedBoolHintEnd(text string, at, end int, budget *parseBudget) (int, bool) {
+	const prefix = "hint.materialized"
+	if at < 0 || at >= end || !strings.HasPrefix(text[at:end], prefix) || at > 0 && (isIdentChar(text[at-1]) || text[at-1] == '.') {
+		return at, false
+	}
+	i, ok := letHeaderTrivia(text[:end], at+len(prefix), budget)
+	if !ok || i >= end || text[i] != '=' {
+		return at, false
+	}
+	i, ok = letHeaderTrivia(text[:end], i+1, budget)
+	if !ok || !strings.HasPrefix(text[i:end], "bool(") {
+		return at, false
+	}
+	for i += len("bool("); i < end; i++ {
+		budget.step()
+		switch text[i] {
+		case ')':
+			return i + 1, true
+		case '\r', '\n':
+			return at, false
+		}
+	}
+	return at, false
 }

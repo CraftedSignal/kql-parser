@@ -20,7 +20,7 @@ if (!Array.isArray(fixture.cases) || fixture.cases.length === 0) throw new Error
 let failures = 0;
 for (const test of fixture.cases) {
   const probe = test.query.lastIndexOf(test.probe);
-  if (!test.name || !test.symbol || !test.probe || probe < 0 || !test.probe.startsWith(test.symbol) || typeof test.alias !== 'boolean') {
+  if (!test.name || !test.symbol || !test.probe || probe < 0 || typeof test.alias !== 'boolean') {
     throw new Error(`invalid binding fixture: ${test.name}`);
   }
   const code = Kusto.Language.KustoCode.ParseAndAnalyze(prefix + test.query);
@@ -29,6 +29,7 @@ for (const test of fixture.cases) {
   // Cases with an unbound name intentionally produce one unknown-table error.
   const expectedDiagnostics = test.alias ? [] : ['KS204'];
   const diagnosticCodes = diagnostics.map(d => d.Code);
+  // symbol is the decoded name; probe can begin with a quoted name spelling.
   const symbol = code.GetSpeculativeReferencedSymbol(prefix.length + probe, test.symbol);
   const alias = symbol != null && symbol.Kind === Kusto.Language.Symbols.SymbolKind.Variable;
   if (syntax.length !== 0 || alias !== test.alias || JSON.stringify(diagnosticCodes) !== JSON.stringify(expectedDiagnostics)) {

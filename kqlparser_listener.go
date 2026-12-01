@@ -412,6 +412,9 @@ type KQLParserListener interface {
 	// EnterAsOperator is called when entering the asOperator production.
 	EnterAsOperator(c *AsOperatorContext)
 
+	// EnterAsMaterializedHint is called when entering the asMaterializedHint production.
+	EnterAsMaterializedHint(c *AsMaterializedHintContext)
+
 	// EnterGraphOperator is called when entering the graphOperator production.
 	EnterGraphOperator(c *GraphOperatorContext)
 
@@ -975,6 +978,9 @@ type KQLParserListener interface {
 
 	// ExitAsOperator is called when exiting the asOperator production.
 	ExitAsOperator(c *AsOperatorContext)
+
+	// ExitAsMaterializedHint is called when exiting the asMaterializedHint production.
+	ExitAsMaterializedHint(c *AsMaterializedHintContext)
 
 	// ExitGraphOperator is called when exiting the graphOperator production.
 	ExitGraphOperator(c *GraphOperatorContext)

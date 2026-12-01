@@ -547,6 +547,10 @@ func (v *BaseKQLParserVisitor) VisitAsOperator(ctx *AsOperatorContext) interface
 	return v.VisitChildren(ctx)
 }
 
+func (v *BaseKQLParserVisitor) VisitAsMaterializedHint(ctx *AsMaterializedHintContext) interface{} {
+	return v.VisitChildren(ctx)
+}
+
 func (v *BaseKQLParserVisitor) VisitGraphOperator(ctx *GraphOperatorContext) interface{} {
 	return v.VisitChildren(ctx)
 }

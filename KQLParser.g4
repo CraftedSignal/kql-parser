@@ -330,6 +330,7 @@ summarizeOperator
 
 summarizeHints
     : HINT_DOT identifier ASSIGN expression
+    | MATERIALIZED_BOOL_HINT
     ;
 
 aggregationList
@@ -479,6 +480,7 @@ joinHints
 
 joinHint
     : HINT_DOT identifier ASSIGN expression
+    | MATERIALIZED_BOOL_HINT
     ;
 
 joinCondition
@@ -650,6 +652,7 @@ evaluateOperator
 
 evaluateHints
     : HINT_DOT identifier ASSIGN expression
+    | MATERIALIZED_BOOL_HINT
     ;
 
 // -----------------------------------------------------------------------------
@@ -685,6 +688,7 @@ partitionOperator
 
 partitionHints
     : HINT_DOT identifier ASSIGN expression
+    | MATERIALIZED_BOOL_HINT
     ;
 
 // -----------------------------------------------------------------------------
@@ -836,7 +840,15 @@ invokeOperator
 // -----------------------------------------------------------------------------
 
 asOperator
-    : AS identifier
+    : AS asMaterializedHint? (identifier | QUOTED_IDENTIFIER)
+    ;
+
+// This parameter accepts boolean tokens, including lowercase contiguous
+// bool(...) lexical literals. Their contents are opaque in Kusto.
+asMaterializedHint
+    : HINT_DOT {p.GetTokenStream().LT(1).GetText() == "materialized"}? IDENTIFIER ASSIGN
+      booleanLiteral
+    | MATERIALIZED_BOOL_HINT
     ;
 
 // -----------------------------------------------------------------------------

@@ -167,6 +167,8 @@ func validateKQLColumnNames(tree antlr.Tree, source *kqlMappedSource, owners *kq
 			quoted = declaration.QUOTED_IDENTIFIER()
 		case *PrintArgContext:
 			quoted = declaration.QUOTED_IDENTIFIER()
+		case *AsOperatorContext:
+			quoted = declaration.QUOTED_IDENTIFIER()
 		}
 		if quoted != nil {
 			authored, found := owners.authoredToken(quoted.GetSymbol(), budget)

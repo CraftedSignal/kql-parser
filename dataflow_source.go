@@ -537,6 +537,9 @@ func isKQLLeadingOperatorAfterTrivia(query string, lo, hi int, budget *parseBudg
 }
 
 func skipKQLLexicalRegion(text string, at, end int, budget *parseBudget) (int, bool) {
+	if next, ok := materializedBoolHintEnd(text, at, end, budget); ok {
+		return next, true
+	}
 	if at+1 < end && text[at] == '/' && text[at+1] == '/' {
 		for at < end && text[at] != '\r' && text[at] != '\n' {
 			budget.step()
