@@ -49,10 +49,11 @@ func reservedLetDeclaration(tokens []antlr.Token, budget *parseBudget) bool {
 			continue
 		}
 		kind := token.GetTokenType()
-		if pending == 1 {
+		switch pending {
+		case 1:
 			candidate = token
 			pending = 2
-		} else if pending == 2 {
+		case 2:
 			if kind == KQLLexerASSIGN && candidate.GetTokenType() != KQLLexerQUOTED_IDENTIFIER &&
 				(isReservedScalarReference(candidate.GetText()) || isReservedColumnDeclaration(candidate.GetText())) {
 				return true
@@ -180,7 +181,7 @@ func reservedIdentifierDiagnostic(tree antlr.Tree, source *kqlMappedSource, budg
 				name := node.Identifier().GetText()
 				_, bare := node.GetParent().(*TabularSourceContext)
 				_, union := node.GetParent().(*UnionTableContext)
-				if (isReservedScalarReference(name) && !(bare && name == "project")) || (union && isBooleanKeyword(name)) {
+				if (isReservedScalarReference(name) && (!bare || name != "project")) || (union && isBooleanKeyword(name)) {
 					return "reserved keyword table name requires quoting"
 				}
 			}
