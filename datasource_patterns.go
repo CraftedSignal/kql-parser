@@ -39,7 +39,7 @@ func authoredDataSourcePatterns(query string, budget *parseBudget, tokenLists ..
 		}
 	} else {
 		budget.reserveWork(len(query))
-		if !strings.Contains(query, "*") && !strings.Contains(query, "table") && !strings.Contains(query, "[") && !strings.Contains(query, "materialize") && !strings.Contains(query, "toscalar") {
+		if !strings.Contains(query, "*") && !strings.Contains(query, "table") && !strings.Contains(query, "[") && !strings.Contains(query, "materialize") && !strings.Contains(query, "toscalar") && !strings.Contains(query, "in") && !strings.Contains(query, "has_any") && !strings.Contains(query, "has_all") {
 			return scan
 		}
 	}
@@ -495,12 +495,35 @@ func (s *sourcePatternScan) normalizedQuery(text string, mapped *kqlMappedSource
 func sourceSelectorsPossible(tokens []antlr.Token, budget *parseBudget) bool {
 	union, star, database, qualifier, bracket, call := false, false, false, false, false, false
 	var previous antlr.Token
+	parenDepth, membershipDepth := 0, 0
 	for _, token := range tokens {
 		budget.step()
 		if token.GetChannel() != antlr.TokenDefaultChannel {
 			continue
 		}
 		kind := token.GetTokenType()
+		if kind == KQLLexerLPAREN {
+			parenDepth++
+			if previous != nil {
+				switch previous.GetTokenType() {
+				case KQLLexerIN, KQLLexerNOT_IN, KQLLexerIN_CS, KQLLexerNOT_IN_CS, KQLLexerHAS_ANY, KQLLexerHAS_ALL:
+					if membershipDepth == 0 {
+						membershipDepth = parenDepth
+					}
+				}
+			}
+		}
+		if kind == KQLLexerRPAREN {
+			if parenDepth == membershipDepth {
+				membershipDepth = 0
+			}
+			if parenDepth > 0 {
+				parenDepth--
+			}
+		}
+		if kind == KQLLexerPIPE && membershipDepth > 0 {
+			return true
+		}
 		if (kind == KQLLexerQUOTED_IDENTIFIER || kind == KQLLexerLBRACKET) && previous != nil {
 			switch previous.GetTokenType() {
 			case KQLLexerDOT, KQLLexerQUOTED_IDENTIFIER, KQLLexerRBRACKET, KQLLexerRPAREN:
@@ -512,6 +535,12 @@ func sourceSelectorsPossible(tokens []antlr.Token, budget *parseBudget) bool {
 			}
 		}
 		if kind == KQLLexerLPAREN && previous != nil && isSimpleIdentifier(previous.GetText()) {
+			if membershipDepth > 0 {
+				switch previous.GetText() {
+				case "database", "cluster", "workspace", "app":
+					return true
+				}
+			}
 			call = true
 		}
 		previous = token

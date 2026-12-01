@@ -596,7 +596,14 @@ bare or quoted tables with those names remain eligible sources. Constant
 `materialize` arguments are tabular. Because `toscalar` also accepts scalar
 expressions, an unresolved bare argument such as `toscalar(Name)` does not
 establish a physical dependency; known let declarations are inventoried
-separately. Arbitrary user-defined function dependencies are not expanded.
+separately. Arbitrary user-defined function dependencies are not expanded. Tabular operands of
+`in`, `!in`, `in~`, `!in~`, `has_any`, and `has_all` are also inventoried from
+authored balanced operand spans. Complete grouping, pipelines, query operators,
+and constant table/namespace selectors provide tabular evidence; bare unknown
+identifiers and scalar lists do not. This inventory preserves physical sources
+and wildcard patterns without adding child filters to the root expression.
+Unused function bodies remain excluded, and malformed or unsupported mixed
+scalar/tabular operand syntax retains the existing conservative diagnostics.
 Wrapper recognition uses authored keyword tokens, excluding comments and
 literal contents. It shares parsing work/metadata limits and caps inventory
 nesting at 64; limit exhaustion returns diagnostics without source certainty.

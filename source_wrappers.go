@@ -23,12 +23,19 @@ func sourceWrappers(query string, tokens []antlr.Token, budget *parseBudget) []s
 	var positions []int
 	var stack []int
 	var wrappers []sourceWrapper
+	braces := 0
 	for i, token := range tokens {
 		budget.step()
 		if token.GetChannel() != antlr.TokenDefaultChannel {
 			continue
 		}
 		switch token.GetTokenType() {
+		case KQLLexerLBRACE:
+			braces++
+		case KQLLexerRBRACE:
+			if braces > 0 {
+				braces--
+			}
 		case KQLLexerLPAREN:
 			budget.reserveMetadata(1, 0)
 			stack = append(stack, i)
@@ -48,7 +55,8 @@ func sourceWrappers(query string, tokens []antlr.Token, budget *parseBudget) []s
 				continue
 			}
 			kind := tokens[previous].GetTokenType()
-			if kind != KQLLexerMATERIALIZE && kind != KQLLexerTOSCALAR {
+			membership := kind == KQLLexerIN || kind == KQLLexerNOT_IN || kind == KQLLexerIN_CS || kind == KQLLexerNOT_IN_CS || kind == KQLLexerHAS_ANY || kind == KQLLexerHAS_ALL
+			if braces > 0 || (!membership && kind != KQLLexerMATERIALIZE && kind != KQLLexerTOSCALAR) {
 				continue
 			}
 			before := previous - 1
@@ -71,6 +79,39 @@ func sourceWrappers(query string, tokens []antlr.Token, budget *parseBudget) []s
 				sourceAbort("wrapper source span unavailable")
 			}
 			body := kqlByteSpan{Start: positions[lo], End: positions[hi]}
+			if membership {
+				// Charge scans and bound split storage before allocating it.
+				budget.reserveWork(3 * (body.End - body.Start))
+				partCapacity := 1
+				for _, inner := range tokens[open+1 : i] {
+					budget.step()
+					if inner.GetTokenType() == KQLLexerCOMMA && inner.GetChannel() == antlr.TokenDefaultChannel {
+						partCapacity++
+					}
+				}
+				budget.reserveMetadata(partCapacity, 0)
+				masked := stripKQLComments(query[body.Start:body.End])
+				// A query-start operator owns its commas (notably union).
+				// Otherwise commas delimit membership list operands.
+				parts := splitCommaList(masked)
+				unwrapped := stripOuterParens(strings.TrimSpace(masked))
+				if hasSourceOperatorPrefix(unwrapped, "union") {
+					parts = []string{masked}
+				}
+				cursor := 0
+				for _, part := range parts {
+					budget.reserveWork(len(part))
+					at := strings.Index(masked[cursor:], part) + cursor
+					cursor = at + len(part)
+					if !provenTabularSource(part, budget) {
+						continue
+					}
+					budget.reserveMetadata(1, 0)
+					span := kqlByteSpan{Start: body.Start + at, End: body.Start + at + len(part)}
+					wrappers = append(wrappers, sourceWrapper{call: span, body: span, depth: depth, tabular: true})
+				}
+				continue
+			}
 			tabular := kind == KQLLexerMATERIALIZE || provenTabularSource(query[body.Start:body.End], budget)
 			budget.reserveMetadata(1, 0)
 			wrappers = append(wrappers, sourceWrapper{call: kqlByteSpan{Start: positions[start], End: positions[end]}, body: body, depth: depth, tabular: tabular})
