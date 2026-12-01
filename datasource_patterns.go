@@ -25,29 +25,40 @@ type sourcePatternScan struct {
 	exact        []sourceOccurrence
 	letNames     map[string]bool
 	collectExact bool
+	aliases      []sourceAliasBinding
+	aliasSpans   map[kqlByteSpan]bool
 }
 
 func authoredDataSourcePatterns(query string, budget *parseBudget, tokenLists ...[]antlr.Token) *sourcePatternScan {
 	budget.step()
 	scan := &sourcePatternScan{text: query, original: query, patternSpans: map[kqlByteSpan]bool{}, seen: map[kqlByteSpan]bool{}, patternSeen: map[string]bool{}, budget: budget}
+	var tokens []antlr.Token
+	if len(tokenLists) > 0 {
+		tokens = tokenLists[0]
+	} else if strings.Contains(query, "as") {
+		tokens = searchTokens(query, budget)
+	}
+	if len(tokens) > 0 {
+		scan.aliases = sourceAliasBindings(query, tokens, budget)
+	}
 	// Most IOC queries contain no wildcard, table(), bracketed selectors, or
 	// tabular wrappers.
 	// Do not repeat the statement/let scan for those already bounded inputs.
 	if len(tokenLists) > 0 {
-		if !sourceSelectorsPossible(tokenLists[0], budget) {
+		if len(scan.aliases) == 0 && !sourceSelectorsPossible(tokenLists[0], budget) {
 			return scan
 		}
 	} else {
 		budget.reserveWork(len(query))
-		if !strings.Contains(query, "*") && !strings.Contains(query, "table") && !strings.Contains(query, "[") && !strings.Contains(query, "materialize") && !strings.Contains(query, "toscalar") && !strings.Contains(query, "in") && !strings.Contains(query, "has_any") && !strings.Contains(query, "has_all") {
+		if !strings.Contains(query, "*") && !strings.Contains(query, "table") && !strings.Contains(query, "[") && !strings.Contains(query, "materialize") && !strings.Contains(query, "toscalar") && !strings.Contains(query, "in") && !strings.Contains(query, "has_any") && !strings.Contains(query, "has_all") && len(scan.aliases) == 0 {
 			return scan
 		}
 	}
 	budget.reserveWork(len(query))
 	text := stripKQLComments(query)
 	scan.text = text
-	if len(tokenLists) > 0 {
-		scan.wrappers = sourceWrappers(query, tokenLists[0], budget)
+	if len(tokens) > 0 {
+		scan.wrappers = sourceWrappers(query, tokens, budget)
 	} else {
 		scan.wrappers = sourceWrappers(query, searchTokens(query, budget), budget)
 	}
@@ -284,6 +295,14 @@ func (s *sourcePatternScan) selector(text string, offset int) {
 	if text == "" {
 		return
 	}
+	if end, alias := s.aliasSelector(text, offset); alias {
+		s.add(text[:end], offset, false)
+		if s.aliasSpans == nil {
+			s.aliasSpans = make(map[kqlByteSpan]bool)
+		}
+		s.aliasSpans[kqlByteSpan{Start: offset, End: offset + end}] = true
+		return
+	}
 	if s.collectExact {
 		defer s.exactSelector(text, offset)
 	}
@@ -411,7 +430,7 @@ func (s *sourcePatternScan) exactQuery() string {
 	cursor := 0
 	for _, span := range s.spans {
 		s.budget.step()
-		if !s.patternSpans[span] || span.Start < cursor {
+		if (!s.patternSpans[span] && !s.aliasSpans[span]) || span.Start < cursor {
 			continue
 		}
 		out.WriteString(s.text[cursor:span.Start])

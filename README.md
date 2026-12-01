@@ -555,6 +555,15 @@ quoted table identities. Authored stage source remains unchanged. Unquoted
 builtin/operator recognition and the existing table-name-only datasource
 representation are unchanged.
 
+Pipeline [`as` bindings](https://learn.microsoft.com/en-us/kusto/query/as-operator)
+are also excluded from physical `DataSources` at subsequent unqualified source
+occurrences, including membership subqueries and join/union branches. Binding
+visibility follows authored order across parentheses and statements; function
+bodies isolate their declarations. Matching is case-sensitive, and explicit
+`table("U")` or `database("D").U` selectors still name physical entities when
+`U` is an alias. This inventory handling does not add schema resolution or alter
+existing parser diagnostics for unsupported alias spellings.
+
 `DataSources` is a bounded inventory of authored physical references, not a list
 of resolved runtime inputs. For ordinary `let` statements, it includes physical
 references in the authored RHS even when a binding is unused or shadowed by a
@@ -599,7 +608,9 @@ establish a physical dependency; known let declarations are inventoried
 separately. Arbitrary user-defined function dependencies are not expanded. Tabular operands of
 `in`, `!in`, `in~`, `!in~`, `has_any`, and `has_all` are also inventoried from
 authored balanced operand spans. Complete grouping, pipelines, query operators,
-and constant table/namespace selectors provide tabular evidence; bare unknown
+and complete constant table/namespace selectors provide tabular evidence; a
+scalar comparison or arithmetic expression that only starts with such a
+selector does not. Bare unknown
 identifiers and scalar lists do not. This inventory preserves physical sources
 and wildcard patterns without adding child filters to the root expression.
 Unused function bodies remain excluded, and malformed or unsupported mixed
