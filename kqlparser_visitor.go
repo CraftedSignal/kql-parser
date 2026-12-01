@@ -567,4 +567,7 @@ type KQLParserVisitor interface {
 
 	// Visit a parse tree produced by KQLParser#expressionList.
 	VisitExpressionList(ctx *ExpressionListContext) interface{}
+
+	// Visit a parse tree produced by KQLParser#scanStepAssignments.
+	VisitScanStepAssignments(ctx *ScanStepAssignmentsContext) interface{}
 }

@@ -139,6 +139,25 @@ compatibility change from the earlier combined expression. A `toscalar` inside
 an otherwise represented `where` predicate remains part of that scalar
 predicate.
 
+`scan` accepts documented semicolon-terminated steps, optional comma-separated
+assignments after `=>`, and `output=all`, `output=last`, or `output=none`.
+The authored stage retains declarations, state references, conditions, and
+assignments. These are stateful matching rules, not additional outer `where`
+predicates: they do not become `Conditions`, expression leaves, computed-field
+claims, or summarize metadata. A complete outer filter `Expression` does not
+represent the scan's matching/output semantics. The stage remains opaque with
+unknown downstream field bindings. This parser does not execute scan state or
+validate schema-dependent assignments and step references. See Microsoft's
+[scan reference](https://learn.microsoft.com/en-us/kusto/query/scan-operator).
+
+The pre-existing brace-assignment/comma-separated-step parser extension is
+retained for compatibility; it is not the documented Kusto service syntax.
+Existing generated getter signatures and listener/visitor callbacks remain.
+`ScanStep` adds `LAST`, `SEMICOLON`, and `ScanStepAssignments` selectors; custom
+implementations of the generated context interface must add those selectors.
+The appended `ScanStepAssignments` rule owns modern assignment expressions;
+legacy `ScanAction` accessors keep their original role and signatures.
+
 `make-series` accepts the documented leading `kind=nonempty` parameter and
 independently optional `from` and `to` axis bounds. The legacy alternate
 `on Axis in range(start, stop, step)` form remains accepted with its authored

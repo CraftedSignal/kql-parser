@@ -8330,7 +8330,7 @@ func (e *conditionExtractor) EnterOrExpression(_ *OrExpressionContext) {}
 func (e *conditionExtractor) ExitAndExpression(ctx *AndExpressionContext) {
 	// Boolean expressions inside scalar/aggregation arguments or a lookup's
 	// right side do not connect the surrounding row filters.
-	if e.inFunctionCall > 0 || e.inLookup > 0 || e.inSearch > 0 || !e.ownsDataflow(ctx) {
+	if e.inFunctionCall > 0 || e.inLookup > 0 || e.inSearch > 0 || !e.ownsDataflow(ctx) || !isKQLFilterContext(ctx, e.budget) {
 		return
 	}
 	orCtx, ok := ctx.GetParent().(*OrExpressionContext)
