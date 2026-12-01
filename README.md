@@ -255,6 +255,13 @@ Malformed or empty bracketed column names are diagnosed. The generated
 `QUOTED_IDENTIFIER`; custom implementations of its generated interface must
 implement the added accessor. See [Microsoft's sample-distinct reference](https://learn.microsoft.com/en-us/kusto/query/sample-distinct-operator).
 
+`print` and `make-series` accept bracket-quoted output names. A named
+`make-series` aggregation requires `=`. Their generated `PrintArg` and
+`MakeSeriesItem` contexts retain their existing `Identifier` accessors and add
+`QUOTED_IDENTIFIER`; custom implementations of those generated interfaces
+must implement the added accessor. Generated source and series output lineage
+remain opaque.
+
 `mv-expand` accepts bracket-quoted names for `with_itemindex` and expanded
 aliases, as well as ordinary identifiers. Its dataflow remains opaque because
 the operator changes the values and multiplicity of rows. The generated
