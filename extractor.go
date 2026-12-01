@@ -7240,20 +7240,14 @@ func (e *conditionExtractor) EnterJoinOperator(ctx *JoinOperatorContext) {
 		}
 	}
 
-	// Extract join condition fields from ON clause
-	if ctx.JoinCondition() != nil {
-		condCtx := ctx.JoinCondition()
-		for _, attr := range condCtx.AllJoinAttribute() {
-			identifiers := attr.AllIdentifier()
-			// $left.fieldA == $right.fieldB form: has DOLLAR tokens and 2 identifiers
-			if len(attr.AllDOLLAR()) >= 2 && len(identifiers) >= 2 {
-				info.LeftFields = append(info.LeftFields, identifiers[0].GetText())
-				info.RightFields = append(info.RightFields, identifiers[1].GetText())
-			} else if len(identifiers) == 1 {
-				// Simple field name (same on both sides)
-				info.JoinFields = append(info.JoinFields, identifiers[0].GetText())
-			}
-		}
+	// Publish key roles only when the entire ON condition is a recognized
+	// conjunction. Generic expression fallbacks must not certify partial keys.
+	if keys, ok := collectJoinConditionKeys(ctx.JoinCondition(), e.budget); ok && joinConditionSyntaxIntact(ctx.JoinCondition(), e.budget) {
+		info.JoinFields, info.LeftFields, info.RightFields = keys.common, keys.left, keys.right
+	} else {
+		const diagnostic = "join condition key roles are unsupported; no complete join metadata can be published"
+		e.budget.reserveMetadataStrings(1, diagnostic)
+		e.errors = append(e.errors, diagnostic)
 	}
 
 	// Extract right-side table or subquery

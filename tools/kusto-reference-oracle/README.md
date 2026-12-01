@@ -12,3 +12,16 @@ The syntax oracle checks syntax validity. The source-binding oracle also analyze
 All source-binding fixtures run through the public Go APIs, including the nine fork/facet implicit-input examples formerly limited to authored scope checks. These cover branch-leading and later `as`, sibling visibility, exported aliases, and use before declaration. The nine promoted cases check all eight extraction/analysis APIs, including declaration-enabled variants, expected physical-source inventories, and matching conservative graphs. Other public cases check expected physical-source inventories, while the pinned Microsoft binder checks the referenced symbol and expected diagnostics. The fixture checks selected binding roles; it does not establish parity for arbitrary schemas or all semantics.
 
 Update the package lock and fixture versions together when intentionally upgrading the reference. Review any changed verdicts instead of copying them automatically.
+
+`check-join-conditions.cjs` runs the pinned binder against
+`testdata/kusto_reference_join_conditions.json` with an explicit synthetic schema.
+It checks syntax separately from exact semantic diagnostic codes: OR, inequality,
+and reversed `$left`/`$right` operands can parse while failing join binding.
+The Go tests use the same positive fixtures for all eight extraction/semantic APIs
+and require unsupported controls to retain diagnostics without certifying keys.
+
+The join fixture's `keys` flag identifies supported structural key roles,
+independently of schema-dependent binding diagnostics. For example, `(X and Y)`
+has common-column key roles and binds with Boolean X/Y, while the paired string
+schema reports KS106. Go preserves those roles without validating operand types.
+The Boolean/string pairs prevent treating a type error as unsupported syntax.

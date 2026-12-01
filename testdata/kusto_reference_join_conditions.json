@@ -1,0 +1,450 @@
+{
+  "reference_package": "@kusto/language-service-next",
+  "reference_version": "12.4.1",
+  "schema": "let T=datatable(X:string,Y:string,A:string,C:string,Before:long,After:long)[\"x\",\"y\",\"a\",\"c\",1,3]; let V=datatable(X:string,Y:string,B:string,D:string,Child:long)[\"x\",\"y\",\"b\",\"d\",2]; ",
+  "cases": [
+    {
+      "condition": "$left.A == $right.B",
+      "syntax": true,
+      "diagnostics": [],
+      "common": [],
+      "left": [
+        "A"
+      ],
+      "right": [
+        "B"
+      ],
+      "keys": true
+    },
+    {
+      "condition": "($left.A == $right.B)",
+      "syntax": true,
+      "diagnostics": [],
+      "common": [],
+      "left": [
+        "A"
+      ],
+      "right": [
+        "B"
+      ],
+      "keys": true
+    },
+    {
+      "condition": "(($left.A == $right.B))",
+      "syntax": true,
+      "diagnostics": [],
+      "common": [],
+      "left": [
+        "A"
+      ],
+      "right": [
+        "B"
+      ],
+      "keys": true
+    },
+    {
+      "condition": "X, ($left.A == $right.B), Y, (($left.C == $right.D))",
+      "syntax": true,
+      "diagnostics": [],
+      "common": [
+        "X",
+        "Y"
+      ],
+      "left": [
+        "A",
+        "C"
+      ],
+      "right": [
+        "B",
+        "D"
+      ],
+      "keys": true
+    },
+    {
+      "condition": "X and ($left.A == $right.B) and Y and ($left.C == $right.D)",
+      "syntax": true,
+      "diagnostics": [],
+      "common": [
+        "X",
+        "Y"
+      ],
+      "left": [
+        "A",
+        "C"
+      ],
+      "right": [
+        "B",
+        "D"
+      ],
+      "keys": true
+    },
+    {
+      "condition": "(($left.A == $right.B) and ($left.C == $right.D))",
+      "syntax": true,
+      "diagnostics": [],
+      "common": [],
+      "left": [
+        "A",
+        "C"
+      ],
+      "right": [
+        "B",
+        "D"
+      ],
+      "keys": true
+    },
+    {
+      "condition": "(X)",
+      "syntax": true,
+      "diagnostics": [],
+      "common": [
+        "X"
+      ],
+      "left": [],
+      "right": [],
+      "keys": true
+    },
+    {
+      "condition": "X, X, ($left.A == $right.B), ($left.A == $right.B)",
+      "syntax": true,
+      "diagnostics": [],
+      "common": [
+        "X",
+        "X"
+      ],
+      "left": [
+        "A",
+        "A"
+      ],
+      "right": [
+        "B",
+        "B"
+      ],
+      "keys": true
+    },
+    {
+      "condition": "$left.A == $right.B or $left.C == $right.D",
+      "syntax": true,
+      "diagnostics": [
+        "KS182"
+      ]
+    },
+    {
+      "condition": "$left.A != $right.B",
+      "syntax": true,
+      "diagnostics": [
+        "KS182"
+      ]
+    },
+    {
+      "condition": "$right.B == $left.A",
+      "syntax": true,
+      "diagnostics": [
+        "KS183",
+        "KS183"
+      ]
+    },
+    {
+      "condition": "X or Y",
+      "syntax": true,
+      "diagnostics": [
+        "KS182",
+        "KS106"
+      ]
+    },
+    {
+      "condition": "X, (Y + 1)",
+      "syntax": true,
+      "diagnostics": [
+        "KS182",
+        "KS106"
+      ]
+    },
+    {
+      "condition": "($left.A == $right.B",
+      "syntax": false
+    },
+    {
+      "condition": "$left.A ==",
+      "syntax": false
+    },
+    {
+      "condition": "X, ()",
+      "syntax": false
+    },
+    {
+      "condition": "(X and ($left.A == $right.B) and Y)",
+      "syntax": true,
+      "diagnostics": [
+        "KS106",
+        "KS106"
+      ],
+      "keys": true,
+      "common": [
+        "X",
+        "Y"
+      ],
+      "left": [
+        "A"
+      ],
+      "right": [
+        "B"
+      ]
+    },
+    {
+      "condition": "(X,Y)",
+      "syntax": false
+    },
+    {
+      "condition": "((X))",
+      "syntax": true,
+      "diagnostics": [],
+      "common": [
+        "X"
+      ],
+      "left": [],
+      "right": [],
+      "keys": true
+    },
+    {
+      "condition": "(((X)))",
+      "syntax": true,
+      "diagnostics": [],
+      "common": [
+        "X"
+      ],
+      "left": [],
+      "right": [],
+      "keys": true
+    },
+    {
+      "condition": "(X) and ($left.A == $right.B)",
+      "syntax": true,
+      "diagnostics": [],
+      "common": [
+        "X"
+      ],
+      "left": [
+        "A"
+      ],
+      "right": [
+        "B"
+      ],
+      "keys": true
+    },
+    {
+      "condition": "X, ((Y))",
+      "syntax": true,
+      "diagnostics": [],
+      "common": [
+        "X",
+        "Y"
+      ],
+      "left": [],
+      "right": [],
+      "keys": true
+    },
+    {
+      "condition": "X and (($left.A == $right.B) and ($left.C == $right.D))",
+      "syntax": true,
+      "diagnostics": [],
+      "common": [
+        "X"
+      ],
+      "left": [
+        "A",
+        "C"
+      ],
+      "right": [
+        "B",
+        "D"
+      ],
+      "keys": true
+    },
+    {
+      "condition": "((X) and ($left.A == $right.B))",
+      "syntax": true,
+      "diagnostics": [
+        "KS106"
+      ],
+      "keys": true,
+      "common": [
+        "X"
+      ],
+      "left": [
+        "A"
+      ],
+      "right": [
+        "B"
+      ]
+    },
+    {
+      "condition": "($left.A == $right.B and (Y))",
+      "syntax": true,
+      "diagnostics": [
+        "KS106"
+      ],
+      "keys": true,
+      "common": [
+        "Y"
+      ],
+      "left": [
+        "A"
+      ],
+      "right": [
+        "B"
+      ]
+    },
+    {
+      "condition": "(($left.A == $right.B) and ((Y)))",
+      "syntax": true,
+      "diagnostics": [
+        "KS106"
+      ],
+      "keys": true,
+      "common": [
+        "Y"
+      ],
+      "left": [
+        "A"
+      ],
+      "right": [
+        "B"
+      ]
+    },
+    {
+      "condition": "(X and Y)",
+      "syntax": true,
+      "diagnostics": [
+        "KS106"
+      ],
+      "keys": true,
+      "common": [
+        "X",
+        "Y"
+      ],
+      "left": [],
+      "right": []
+    },
+    {
+      "condition": "((X and Y))",
+      "syntax": true,
+      "diagnostics": [
+        "KS106"
+      ],
+      "keys": true,
+      "common": [
+        "X",
+        "Y"
+      ],
+      "left": [],
+      "right": []
+    },
+    {
+      "condition": "(X and ($left.A == $right.B) and Y)",
+      "schema": "booleans",
+      "syntax": true,
+      "diagnostics": [],
+      "keys": true,
+      "common": [
+        "X",
+        "Y"
+      ],
+      "left": [
+        "A"
+      ],
+      "right": [
+        "B"
+      ]
+    },
+    {
+      "condition": "((X) and ($left.A == $right.B))",
+      "schema": "booleans",
+      "syntax": true,
+      "diagnostics": [],
+      "keys": true,
+      "common": [
+        "X"
+      ],
+      "left": [
+        "A"
+      ],
+      "right": [
+        "B"
+      ]
+    },
+    {
+      "condition": "($left.A == $right.B and (Y))",
+      "schema": "booleans",
+      "syntax": true,
+      "diagnostics": [],
+      "keys": true,
+      "common": [
+        "Y"
+      ],
+      "left": [
+        "A"
+      ],
+      "right": [
+        "B"
+      ]
+    },
+    {
+      "condition": "(($left.A == $right.B) and ((Y)))",
+      "schema": "booleans",
+      "syntax": true,
+      "diagnostics": [],
+      "keys": true,
+      "common": [
+        "Y"
+      ],
+      "left": [
+        "A"
+      ],
+      "right": [
+        "B"
+      ]
+    },
+    {
+      "condition": "(X and Y)",
+      "schema": "booleans",
+      "syntax": true,
+      "diagnostics": [],
+      "keys": true,
+      "common": [
+        "X",
+        "Y"
+      ],
+      "left": [],
+      "right": []
+    },
+    {
+      "condition": "((X and Y))",
+      "schema": "booleans",
+      "syntax": true,
+      "diagnostics": [],
+      "keys": true,
+      "common": [
+        "X",
+        "Y"
+      ],
+      "left": [],
+      "right": []
+    },
+    {
+      "condition": "(($left.A == $right.B)",
+      "syntax": false
+    },
+    {
+      "condition": "(($left.A == $right.B) and ($left.C == $right.D)",
+      "syntax": false
+    },
+    {
+      "condition": "($left.A == $right.B) and ($left.C == $right.D",
+      "syntax": false
+    }
+  ],
+  "schemas": {
+    "booleans": "let T=datatable(X:bool,Y:bool,A:string,C:string,Before:long,After:long)[true,false,\"a\",\"c\",1,3]; let V=datatable(X:bool,Y:bool,B:string,D:string,Child:long)[true,false,\"b\",\"d\",2]; "
+  }
+}

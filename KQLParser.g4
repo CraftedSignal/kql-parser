@@ -505,13 +505,14 @@ joinHint
     ;
 
 joinCondition
-    : joinAttribute (COMMA joinAttribute)*
+    : joinAttribute ((COMMA | AND) joinAttribute)*
     | expression
     ;
 
 joinAttribute
     : identifier
     | DOLLAR LEFT DOT identifier EQ DOLLAR RIGHT DOT identifier
+    | LPAREN joinAttribute (AND joinAttribute)* RPAREN
     ;
 
 
