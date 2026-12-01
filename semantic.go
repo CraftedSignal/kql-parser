@@ -175,7 +175,13 @@ func semanticFromExtraction(result *ParseResult, budget *parseBudget) *SemanticQ
 		for _, declaration := range result.LetDeclarations {
 			budget.step()
 			budget.reserveMetadataStrings(0, declaration.Name, declaration.Diagnostic)
-			semantic.LetDeclarations = append(semantic.LetDeclarations, SemanticLetDeclaration{Ordinal: declaration.Ordinal, Name: declaration.Name, Diagnostic: declaration.Diagnostic, Result: semanticFromExtraction(declaration.Result, budget)})
+			var aliasOf *int
+			if declaration.AliasOf != nil {
+				budget.reserveMetadata(1, 0)
+				aliasOf = new(int)
+				*aliasOf = *declaration.AliasOf
+			}
+			semantic.LetDeclarations = append(semantic.LetDeclarations, SemanticLetDeclaration{Ordinal: declaration.Ordinal, AliasOf: aliasOf, Name: declaration.Name, Diagnostic: declaration.Diagnostic, Result: semanticFromExtraction(declaration.Result, budget)})
 		}
 	}
 	semantic.Joins = semanticJoinsFromParseJoins(result.Joins, budget)
