@@ -273,6 +273,13 @@ retains its identifier accessors and adds `AllQUOTED_IDENTIFIER` and
 Indexed `table(...)` calls retain the explicitly named table in the inventory,
 while their resulting lineage is opaque. Validation checks for certain malformed
 index expressions before normalization can hide them.
+Parenthesized and scoped source bases retain their full authored accessor,
+including `(T)[0]`, `(T).Column`, and `database("db").T[0]`; their resulting
+lineage is opaque. Grouping a `let` alias preserves that uncertainty. A union
+operand with a parenthesized base and an accessor must itself be wrapped,
+as in `union ((T)[0])`. The generated `TabularSource` and `UnionTable` context
+interfaces add `AllPostfixOperator` and `PostfixOperator`; custom implementations
+must provide those accessors. Existing accessors and callbacks remain.
 
 `mv-expand` accepts bracket-quoted names for `with_itemindex` and expanded
 aliases, as well as ordinary identifiers. Its dataflow remains opaque because

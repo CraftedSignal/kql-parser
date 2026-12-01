@@ -474,6 +474,8 @@ func newKQLMappedSource(query string, budget *parseBudget) *kqlMappedSource {
 	// spans just like a parenthesized join/union leg.
 	if isKQLFullyParenthesized(query, selected, budget) {
 		appendNestedKQLInventory(src, query, selected, 0, budget)
+	} else if start := skipKQLSourceTrivia(query, sourceSpan.Start, sourceSpan.End, budget); start < sourceSpan.End && query[start] == '(' {
+		appendNestedKQLInventory(src, query, sourceSpan, 0, budget)
 	}
 	// Partition the immutable original once so every text byte has one owner.
 	budget.outputSize(4 + 2*len(src.Occurrences))
@@ -929,8 +931,16 @@ func appendNestedKQLInventory(src *kqlMappedSource, query string, span kqlByteSp
 			// A redundant wrapper hides its inner pipe from the level-zero scan
 			// above. Continue only when the complete body is itself parenthesized;
 			// this avoids treating scalar function arguments as tabular queries.
+			// A grouped source with a following accessor also owns its inner
+			// operators, but cannot reuse their output as the accessor output.
 			if pipe < 0 && parentStage == 0 && isKQLFullyParenthesized(query, body, budget) {
 				scan(body.Start, body.End)
+			} else if bodyStart := skipKQLSourceTrivia(query, body.Start, body.End, budget); bodyStart < body.End && query[bodyStart] == '(' {
+				sourceEnd := body.End
+				if pipe >= 0 {
+					sourceEnd = pipe
+				}
+				appendNestedKQLInventory(src, query, kqlByteSpan{body.Start, sourceEnd}, queryID, budget)
 			}
 			at = close - 1
 		}

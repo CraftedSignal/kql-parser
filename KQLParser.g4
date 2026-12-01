@@ -106,9 +106,7 @@ tabularExpression
 
 tabularSource
     : searchOperator
-    | tableName
-    | functionCall
-    | LPAREN tabularExpression RPAREN
+    | (tableName | functionCall | LPAREN tabularExpression RPAREN) ({p.GetTokenStream().LA(1) == KQLParserDOT}? postfixOperator)*
     | RANGE identifier FROM expression TO expression STEP expression
     | PRINT printArgList
     | datatable
@@ -520,7 +518,7 @@ unionTables
 
 unionTable
     : LPAREN tabularExpression RPAREN
-    | tableName
+    | tableName ({p.GetTokenStream().LA(1) == KQLParserDOT}? postfixOperator)*
     | WITH_SOURCE
     ;
 

@@ -459,6 +459,116 @@
       "name": "multiline datatable rows",
       "query": "datatable(x:int)[1,\n2] | where x==1",
       "valid": true
+    },
+    {
+      "name": "indexed bases control U | union (T)[0]",
+      "query": "U | union (T)[0]",
+      "valid": false
+    },
+    {
+      "name": "indexed bases control U | union (T | where A==1)[0]",
+      "query": "U | union (T | where A==1)[0]",
+      "valid": false
+    },
+    {
+      "name": "indexed bases control (T)?.Foo | where X==1",
+      "query": "(T)?.Foo | where X==1",
+      "valid": false
+    },
+    {
+      "name": "indexed bases control U | union T?.Foo",
+      "query": "U | union T?.Foo",
+      "valid": false
+    },
+    {
+      "name": "indexed bases control (T).Foo | where X==1",
+      "query": "(T).Foo | where X==1",
+      "valid": true
+    },
+    {
+      "name": "indexed bases control (T | where A==1).Foo | where X==1",
+      "query": "(T | where A==1).Foo | where X==1",
+      "valid": true
+    },
+    {
+      "name": "indexed bases control T | where X.[a banana b]==1",
+      "query": "T | where X.[a banana b]==1",
+      "valid": false
+    },
+    {
+      "name": "indexed bases control T | extend V=X.[a banana b]",
+      "query": "T | extend V=X.[a banana b]",
+      "valid": false
+    },
+    {
+      "name": "indexed bases control (DB +)[abc] | where X==1",
+      "query": "(DB +)[abc] | where X==1",
+      "valid": false
+    },
+    {
+      "name": "indexed callable bases (T).f() | where X==1",
+      "query": "(T).f() | where X==1",
+      "valid": true
+    },
+    {
+      "name": "indexed callable bases (T).f().g | where X==1",
+      "query": "(T).f().g | where X==1",
+      "valid": true
+    },
+    {
+      "name": "indexed callable bases let A=((T)[0]); A | where X==1",
+      "query": "let A=((T)[0]); A | where X==1",
+      "valid": true
+    },
+    {
+      "name": "indexed callable bases let A=(T)[0]; let B=A.f(); B | where X==1",
+      "query": "let A=(T)[0]; let B=A.f(); B | where X==1",
+      "valid": true
+    },
+    {
+      "name": "indexed explicit source (table(\"T\"))[0] | where X==1",
+      "query": "(table(\"T\"))[0] | where X==1",
+      "valid": true
+    },
+    {
+      "name": "indexed explicit source ((table(\"T\")))[0] | where X==1",
+      "query": "((table(\"T\")))[0] | where X==1",
+      "valid": true
+    },
+    {
+      "name": "indexed explicit source let A=((table(\"T\"))[0]); A | where X==1",
+      "query": "let A=((table(\"T\"))[0]); A | where X==1",
+      "valid": true
+    },
+    {
+      "name": "indexed explicit source database(\"db\").table(\"T\") | where X==1",
+      "query": "database(\"db\").table(\"T\") | where X==1",
+      "valid": true
+    },
+    {
+      "name": "indexed explicit source cluster(\"c\").database(\"db\").table(\"T\").f()[0] | where X==1",
+      "query": "cluster(\"c\").database(\"db\").table(\"T\").f()[0] | where X==1",
+      "valid": true
+    },
+    {
+      "name": "indexed explicit source let Rows=(DB | where Y==2)[abc]; let Alias=Rows; Alias | where X==1",
+      "query": "let Rows=(DB | where Y==2)[abc]; let Alias=Rows; Alias | where X==1",
+      "valid": true
+    },
+    {
+      "name": "scoped callable result database(\"db\").f() | where X==1",
+      "query": "database(\"db\").f() | where X==1",
+      "valid": true
+    },
+    {
+      "name": "scoped callable result database(\"db\").T.f() | where X==1",
+      "query": "database(\"db\").T.f() | where X==1",
+      "valid": true
+    },
+    {
+      "name": "scoped table property result",
+      "query": "database(\"db\").T.X | where X==1",
+      "valid": true
     }
   ],
   "matrices": [
@@ -1784,6 +1894,51 @@
           "name": "extend",
           "template": "T | extend V=X.[a {name} b]",
           "valid": true
+        }
+      ]
+    },
+    {
+      "name": "indexed source bases",
+      "names": [
+        "(DB)",
+        "((DB))",
+        "(DB | where Y==2)",
+        "database(\"db\").T",
+        "cluster(\"c\").database(\"db\").T",
+        "(T).f()",
+        "T.f()",
+        "T[0].f()"
+      ],
+      "patterns": [
+        {
+          "name": "source",
+          "template": "{name}[abc] | where X==1",
+          "valid": true
+        },
+        {
+          "name": "join",
+          "template": "U | join ({name}[abc] | where X==1) on X",
+          "valid": true
+        },
+        {
+          "name": "union wrapped",
+          "template": "U | union ({name}[abc])",
+          "valid": true
+        },
+        {
+          "name": "empty index",
+          "template": "{name}[] | where X==1",
+          "valid": false
+        },
+        {
+          "name": "comma index",
+          "template": "{name}[a,b] | where X==1",
+          "valid": false
+        },
+        {
+          "name": "unfinished index",
+          "template": "{name}[a +] | where X==1",
+          "valid": false
         }
       ]
     }
