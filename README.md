@@ -188,6 +188,13 @@ warning. The generated `TabularOperator` interface adds a `TopHittersOperator`
 accessor and the generated listener and visitor interfaces add callbacks;
 custom implementations must provide them.
 
+The inline `project` clause in [find syntax](https://learn.microsoft.com/en-us/kusto/query/find-operator)
+belongs to the authored `find` stage. Its projection metadata remains available,
+but the parser-only pipe inserted for it no longer increments `PipeStage` or
+`Pipeline.Operators`. A real downstream `| project` remains a separate stage.
+The authored find source, predicates, scope/completeness diagnostics and opaque
+output lineage retain their existing behavior.
+
 `top-nested` output lineage remains opaque. Filters following the operator
 remain in the Boolean expression even when its expressions contain quoted
 parentheses or comment markers. An unmatched boundary is reported rather than
