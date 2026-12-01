@@ -13,6 +13,15 @@ func indexedSource(text string, budget *parseBudget) (int, bool) {
 	if !ok || at >= len(text) {
 		return 0, false
 	}
+	scopeFunction := func(name string) bool {
+		switch name {
+		case "database", "cluster", "workspace", "app":
+			return true
+		default:
+			return false
+		}
+	}
+	baseName := ""
 	if text[at] == '[' {
 		var valid bool
 		at, _, valid = columnNameSpan(text, at, budget)
@@ -23,10 +32,32 @@ func indexedSource(text string, budget *parseBudget) (int, bool) {
 		if !isIdentStart(text[at]) {
 			return 0, false
 		}
+		start := at
 		for at < len(text) && isIdentChar(text[at]) {
 			budget.step()
 			at++
 		}
+		baseName = text[start:at]
+	}
+	scope := false
+	next, valid := letHeaderTrivia(text, at, budget)
+	if valid && next < len(text) && text[next] == '(' {
+		// Their following brackets are constructor data, not subscripts.
+		if baseName == "datatable" || baseName == "externaldata" {
+			return 0, false
+		}
+		// If no bracket can follow even the first close parenthesis, this
+		// cannot be an indexed call. Avoid rescanning large scalar literals.
+		firstClose := strings.IndexByte(text[next:], ')')
+		if firstClose < 0 || strings.LastIndexByte(text, '[') < next+firstClose {
+			return 0, false
+		}
+		close := findKQLMatchingParen(text, next, budget)
+		if close < 0 {
+			return 0, false
+		}
+		at = close + 1
+		scope = scopeFunction(baseName)
 	}
 	end, indexed := at, false
 	for {
@@ -39,13 +70,31 @@ func indexedSource(text string, budget *parseBudget) (int, bool) {
 			if !ok || at >= len(text) {
 				return 0, false
 			}
+			if scope && text[at] == '[' {
+				if next, _, valid := columnNameSpan(text, at, budget); valid {
+					at, end, scope = next, next, false
+					continue
+				}
+			}
 			if text[at] != '[' {
 				if !isIdentStart(text[at]) {
 					return 0, false
 				}
+				start := at
 				for at < len(text) && isIdentChar(text[at]) {
 					budget.step()
 					at++
+				}
+				name := text[start:at]
+				next, valid := letHeaderTrivia(text, at, budget)
+				if scope && valid && next < len(text) && text[next] == '(' && scopeFunction(name) {
+					close := findKQLMatchingParen(text, next, budget)
+					if close < 0 {
+						return 0, false
+					}
+					at = close + 1
+				} else {
+					scope = false
 				}
 				end = at
 				continue
@@ -75,7 +124,7 @@ func indexedSource(text string, budget *parseBudget) (int, bool) {
 		if depth != 0 {
 			return 0, false
 		}
-		indexed, end = true, at
+		indexed, end, scope = true, at, false
 	}
 	if !indexed {
 		return 0, false
@@ -89,21 +138,10 @@ func indexedSource(text string, budget *parseBudget) (int, bool) {
 // Empty source/field subscripts are not Kusto syntax. Empty datatable rows
 // follow a closing parenthesis and remain valid, so do not treat them as an
 // accessor without stronger evidence.
-func emptyIndexToken(token, previous, before antlr.Token, budget *parseBudget) bool {
-	accessorBase := func(token antlr.Token) bool {
-		if token == nil {
-			return false
-		}
-		switch token.GetTokenType() {
-		case KQLLexerDOT, KQLLexerQUOTED_IDENTIFIER, KQLLexerRBRACKET:
-			return true
-		default:
-			return isSimpleIdentifier(token.GetText())
-		}
-	}
+func emptyIndexToken(token, previous, before antlr.Token, closedConstructor bool, budget *parseBudget) bool {
 	switch token.GetTokenType() {
 	case KQLLexerQUOTED_IDENTIFIER:
-		if !accessorBase(previous) {
+		if !indexBaseToken(previous, closedConstructor) {
 			return false
 		}
 		text := token.GetText()
@@ -114,7 +152,7 @@ func emptyIndexToken(token, previous, before antlr.Token, budget *parseBudget) b
 		end, ok := letHeaderTrivia(inner, 0, budget)
 		return ok && end == len(inner)
 	case KQLLexerRBRACKET:
-		return previous != nil && previous.GetTokenType() == KQLLexerLBRACKET && accessorBase(before)
+		return previous != nil && previous.GetTokenType() == KQLLexerLBRACKET && indexBaseToken(before, closedConstructor)
 	}
 	return false
 }

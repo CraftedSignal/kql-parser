@@ -322,6 +322,143 @@
       "name": "quoted let indexed source",
       "query": "let ['Rows']=DB[abc]; ['Rows'] | where X==1",
       "valid": true
+    },
+    {
+      "name": "function source empty index",
+      "query": "table(\"T\")[ ] | where X==1",
+      "valid": false
+    },
+    {
+      "name": "function source comma index",
+      "query": "table(\"T\")[a,b] | where X==1",
+      "valid": false
+    },
+    {
+      "name": "function source valid index",
+      "query": "table(\"T\")[iif(a,1,2)] | where X==1",
+      "valid": true
+    },
+    {
+      "name": "empty externaldata source",
+      "query": "externaldata(x:int)[] | where x==1",
+      "valid": true
+    },
+    {
+      "name": "block comment inside index",
+      "query": "T | where X.[a /*note*/ + b]==1",
+      "valid": false,
+      "diagnostic": "block comment"
+    },
+    {
+      "name": "block comment inside index call",
+      "query": "DB.[iif(a /*note*/,1,2)] | where X==1",
+      "valid": false,
+      "diagnostic": "block comment"
+    },
+    {
+      "name": "comment text in quoted member",
+      "query": "T | where X.['a /*text*/']==1",
+      "valid": true
+    },
+    {
+      "name": "line comment in index",
+      "query": "DB.[a //comment\n + 1] | where X==1",
+      "valid": true
+    },
+    {
+      "name": "nonempty datatable rows",
+      "query": "datatable(x:int)[1,2] | where x==1",
+      "valid": true
+    },
+    {
+      "name": "reserved middle wildcard segment",
+      "query": "DB.[a*project*b] | where X==1",
+      "valid": false
+    },
+    {
+      "name": "allowed middle wildcard segment",
+      "query": "DB.[a*project_name*b] | where X==1",
+      "valid": true
+    },
+    {
+      "name": "matches regex index",
+      "query": "DB.[a matches regex \"x\"] | where X==1",
+      "valid": true
+    },
+    {
+      "name": "case sensitive string index",
+      "query": "DB.[a hasprefix_cs \"x\"] | where X==1",
+      "valid": true
+    },
+    {
+      "name": "numeric trailing index star",
+      "query": "DB.[1*] | where X==1",
+      "valid": false
+    },
+    {
+      "name": "scientific trailing index star",
+      "query": "DB.[1e2*] | where X==1",
+      "valid": false
+    },
+    {
+      "name": "numeric multiplication index",
+      "query": "DB.[1*x] | where X==1",
+      "valid": true
+    },
+    {
+      "name": "numeric name wildcard index",
+      "query": "DB.[1x*] | where X==1",
+      "valid": true
+    },
+    {
+      "name": "numeric wildcard suffix",
+      "query": "DB.[*1] | where X==1",
+      "valid": true
+    },
+    {
+      "name": "hex trailing wildcard star",
+      "query": "DB.[0x1*] | where X==1",
+      "valid": false
+    },
+    {
+      "name": "exponent duration wildcard name",
+      "query": "DB.[1e2d*] | where X==1",
+      "valid": true
+    },
+    {
+      "name": "multiline index comma",
+      "query": "DB.[a,\n b] | where X==1",
+      "valid": false
+    },
+    {
+      "name": "multiline trailing operator",
+      "query": "T | where X.[a + // comment\n ]==1",
+      "valid": false
+    },
+    {
+      "name": "multiline index addition",
+      "query": "DB.[a +\n b] | where X==1",
+      "valid": true
+    },
+    {
+      "name": "multiline index call",
+      "query": "T | where X.[iif(a,\n 1,2)]==1",
+      "valid": true
+    },
+    {
+      "name": "multiline nested index comma",
+      "query": "DB.[a[0],\n b] | where X==1",
+      "valid": false
+    },
+    {
+      "name": "multiline nested index addition",
+      "query": "DB.[a[0]\n + b] | where X==1",
+      "valid": true
+    },
+    {
+      "name": "multiline datatable rows",
+      "query": "datatable(x:int)[1,\n2] | where x==1",
+      "valid": true
     }
   ],
   "matrices": [
@@ -949,6 +1086,680 @@
           "name": "join",
           "template": "T | join ({name} | where X==1) on X",
           "valid": false
+        }
+      ]
+    },
+    {
+      "name": "malformed index expressions",
+      "names": [
+        "a,b",
+        "a,",
+        ",a",
+        "a,,b",
+        "a +",
+        "a and",
+        "a ; b",
+        "a | b",
+        "0..1",
+        "a *",
+        "a+b*",
+        "a matches"
+      ],
+      "patterns": [
+        {
+          "name": "source",
+          "template": "DB.[{name}] | where X==1",
+          "valid": false
+        },
+        {
+          "name": "filter",
+          "template": "T | where X.[{name}]==1",
+          "valid": false
+        },
+        {
+          "name": "extend",
+          "template": "T | extend Z=X.[{name}]",
+          "valid": false
+        }
+      ]
+    },
+    {
+      "name": "well formed index expressions",
+      "names": [
+        "*",
+        "a+b",
+        "a and b",
+        "iif(a,1,2)",
+        "dynamic([1,2])",
+        "a[0]",
+        "(a)",
+        "a == b",
+        "matches",
+        "a*",
+        "**",
+        "has*",
+        "*a"
+      ],
+      "patterns": [
+        {
+          "name": "source",
+          "template": "DB.[{name}] | where X==1",
+          "valid": true
+        },
+        {
+          "name": "filter",
+          "template": "T | where X.[{name}]==1",
+          "valid": true
+        },
+        {
+          "name": "extend",
+          "template": "T | extend Z=X.[{name}]",
+          "valid": true
+        }
+      ]
+    },
+    {
+      "name": "indexed table calls",
+      "names": [
+        "table(\"T\")[0]",
+        "table(\"T\").[abc]",
+        "table(\"T\")[\"a\"]",
+        "table(\"T\")[a[0]]"
+      ],
+      "patterns": [
+        {
+          "name": "source",
+          "template": "{name} | where X==1",
+          "valid": true
+        },
+        {
+          "name": "union",
+          "template": "U | union {name}",
+          "valid": true
+        },
+        {
+          "name": "join",
+          "template": "U | join ({name} | where X==1) on X",
+          "valid": true
+        }
+      ]
+    },
+    {
+      "name": "index expression controls",
+      "names": [
+        "a",
+        "1",
+        "1d",
+        "0x1",
+        "null",
+        "bool(true)",
+        "a in (1,2)",
+        "a between (1 .. 5)",
+        "a has_any (\"x\",\"y\")",
+        "strcat(\"a\",\"b\")",
+        "@\"x,y\"",
+        "\"a\"+\"b\"",
+        "a['x']",
+        "iif(a==1, 2, 3)",
+        "dynamic({\"a\":[1,2]})",
+        "toscalar(T | where X==1 | count)",
+        "1.2e-3",
+        "-1",
+        "a contains \"/*literal*/\"",
+        "a // comment\n + 1",
+        "a * 2",
+        "a + b * c",
+        "(a+b)",
+        "a !in (1,2)",
+        "a =~ \"x\"",
+        "1h / 1m",
+        "a[0]",
+        "a . b"
+      ],
+      "patterns": [
+        {
+          "name": "source",
+          "template": "DB.[{name}] | where X==1",
+          "valid": true
+        }
+      ]
+    },
+    {
+      "name": "standalone index reserved names",
+      "names": [
+        "and",
+        "as",
+        "asc",
+        "bagexpansion",
+        "between",
+        "by",
+        "contains",
+        "contains_cs",
+        "datascope",
+        "datatable",
+        "datetime",
+        "decimal",
+        "decodeblocks",
+        "desc",
+        "double",
+        "dynamic",
+        "endswith",
+        "endswith_cs",
+        "externaldata",
+        "find",
+        "first",
+        "has",
+        "has_all",
+        "has_any",
+        "has_cs",
+        "hasprefix",
+        "hasprefix_cs",
+        "hassuffix",
+        "hassuffix_cs",
+        "in",
+        "int",
+        "invoke",
+        "isfuzzy",
+        "last",
+        "long",
+        "materialize",
+        "of",
+        "or",
+        "others",
+        "print",
+        "project",
+        "real",
+        "sample",
+        "search",
+        "set",
+        "startswith",
+        "startswith_cs",
+        "string",
+        "timespan",
+        "to",
+        "toscalar",
+        "union",
+        "where",
+        "with_itemindex",
+        "with_match_id"
+      ],
+      "patterns": [
+        {
+          "name": "source",
+          "template": "DB.[{name}] | where X==1",
+          "valid": false
+        }
+      ]
+    },
+    {
+      "name": "standalone index allowed names",
+      "names": [
+        "access",
+        "alias",
+        "anti",
+        "bag_pack",
+        "bool",
+        "case",
+        "consume",
+        "count",
+        "declare",
+        "default",
+        "distinct",
+        "edges",
+        "evaluate",
+        "extend",
+        "facet",
+        "false",
+        "fork",
+        "from",
+        "full",
+        "fullouter",
+        "getschema",
+        "guid",
+        "iff",
+        "iif",
+        "inner",
+        "innerunique",
+        "join",
+        "kind",
+        "left",
+        "leftanti",
+        "leftouter",
+        "leftsemi",
+        "let",
+        "limit",
+        "lookup",
+        "make_list",
+        "make_set",
+        "matches",
+        "nodes",
+        "not",
+        "null",
+        "nulls",
+        "on",
+        "order",
+        "outer",
+        "output",
+        "pack",
+        "pack_all",
+        "pack_array",
+        "parse",
+        "partition",
+        "pattern",
+        "range",
+        "render",
+        "restrict",
+        "right",
+        "rightanti",
+        "rightouter",
+        "rightsemi",
+        "scan",
+        "semi",
+        "serialize",
+        "sort",
+        "step",
+        "summarize",
+        "take",
+        "top",
+        "true",
+        "typeof",
+        "view",
+        "with",
+        "withsource"
+      ],
+      "patterns": [
+        {
+          "name": "source",
+          "template": "DB.[{name}] | where X==1",
+          "valid": true
+        }
+      ]
+    },
+    {
+      "name": "adjacent index identifiers",
+      "names": [
+        "access",
+        "alias",
+        "and",
+        "anti",
+        "as",
+        "asc",
+        "bag_pack",
+        "bagexpansion",
+        "between",
+        "bool",
+        "by",
+        "case",
+        "consume",
+        "contains",
+        "contains_cs",
+        "count",
+        "datascope",
+        "datatable",
+        "datetime",
+        "decimal",
+        "declare",
+        "decodeblocks",
+        "default",
+        "desc",
+        "distinct",
+        "double",
+        "dynamic",
+        "edges",
+        "endswith",
+        "endswith_cs",
+        "evaluate",
+        "extend",
+        "externaldata",
+        "facet",
+        "false",
+        "find",
+        "first",
+        "fork",
+        "from",
+        "full",
+        "fullouter",
+        "getschema",
+        "guid",
+        "has",
+        "has_all",
+        "has_any",
+        "has_cs",
+        "hasprefix",
+        "hasprefix_cs",
+        "hassuffix",
+        "hassuffix_cs",
+        "iff",
+        "iif",
+        "in",
+        "inner",
+        "innerunique",
+        "int",
+        "invoke",
+        "isfuzzy",
+        "join",
+        "kind",
+        "last",
+        "left",
+        "leftanti",
+        "leftouter",
+        "leftsemi",
+        "let",
+        "limit",
+        "long",
+        "lookup",
+        "make_list",
+        "make_set",
+        "matches",
+        "materialize",
+        "nodes",
+        "not",
+        "null",
+        "nulls",
+        "of",
+        "on",
+        "or",
+        "order",
+        "others",
+        "outer",
+        "output",
+        "pack",
+        "pack_all",
+        "pack_array",
+        "parse",
+        "partition",
+        "pattern",
+        "print",
+        "project",
+        "range",
+        "real",
+        "render",
+        "restrict",
+        "right",
+        "rightanti",
+        "rightouter",
+        "rightsemi",
+        "sample",
+        "scan",
+        "search",
+        "semi",
+        "serialize",
+        "set",
+        "sort",
+        "startswith",
+        "startswith_cs",
+        "step",
+        "string",
+        "summarize",
+        "take",
+        "timespan",
+        "to",
+        "top",
+        "toscalar",
+        "true",
+        "typeof",
+        "union",
+        "view",
+        "where",
+        "with",
+        "with_itemindex",
+        "with_match_id",
+        "withsource"
+      ],
+      "patterns": [
+        {
+          "name": "source",
+          "template": "DB.[x {name}] | where X==1",
+          "valid": false
+        }
+      ]
+    },
+    {
+      "name": "reserved wildcard segments",
+      "names": [
+        "and",
+        "asc",
+        "bagexpansion",
+        "between",
+        "contains_cs",
+        "datascope",
+        "datetime",
+        "decimal",
+        "decodeblocks",
+        "desc",
+        "double",
+        "dynamic",
+        "endswith",
+        "endswith_cs",
+        "false",
+        "first",
+        "has_all",
+        "has_any",
+        "has_cs",
+        "hasprefix",
+        "hasprefix_cs",
+        "hassuffix",
+        "hassuffix_cs",
+        "int",
+        "isfuzzy",
+        "kind",
+        "last",
+        "long",
+        "or",
+        "others",
+        "project",
+        "real",
+        "startswith",
+        "startswith_cs",
+        "string",
+        "timespan",
+        "true",
+        "union",
+        "with_itemindex",
+        "with_match_id",
+        "withsource"
+      ],
+      "patterns": [
+        {
+          "name": "suffix",
+          "template": "DB.[{name}*] | where X==1",
+          "valid": false
+        },
+        {
+          "name": "prefix",
+          "template": "DB.[*{name}] | where X==1",
+          "valid": false
+        }
+      ]
+    },
+    {
+      "name": "allowed wildcard segments",
+      "names": [
+        "access",
+        "alias",
+        "anti",
+        "as",
+        "bag_pack",
+        "bool",
+        "by",
+        "case",
+        "consume",
+        "contains",
+        "count",
+        "datatable",
+        "declare",
+        "default",
+        "distinct",
+        "edges",
+        "evaluate",
+        "extend",
+        "externaldata",
+        "facet",
+        "find",
+        "fork",
+        "from",
+        "full",
+        "fullouter",
+        "getschema",
+        "guid",
+        "has",
+        "iff",
+        "iif",
+        "in",
+        "inner",
+        "innerunique",
+        "invoke",
+        "join",
+        "left",
+        "leftanti",
+        "leftouter",
+        "leftsemi",
+        "let",
+        "limit",
+        "lookup",
+        "make_list",
+        "make_set",
+        "matches",
+        "materialize",
+        "nodes",
+        "not",
+        "null",
+        "nulls",
+        "of",
+        "on",
+        "order",
+        "outer",
+        "output",
+        "pack",
+        "pack_all",
+        "pack_array",
+        "parse",
+        "partition",
+        "pattern",
+        "print",
+        "range",
+        "render",
+        "restrict",
+        "right",
+        "rightanti",
+        "rightouter",
+        "rightsemi",
+        "sample",
+        "scan",
+        "search",
+        "semi",
+        "serialize",
+        "set",
+        "sort",
+        "step",
+        "summarize",
+        "take",
+        "to",
+        "top",
+        "toscalar",
+        "typeof",
+        "view",
+        "where",
+        "with"
+      ],
+      "patterns": [
+        {
+          "name": "suffix",
+          "template": "DB.[{name}*] | where X==1",
+          "valid": true
+        },
+        {
+          "name": "prefix",
+          "template": "DB.[*{name}] | where X==1",
+          "valid": true
+        }
+      ]
+    },
+    {
+      "name": "duration token wildcard operands",
+      "names": [
+        "1d",
+        "1day",
+        "1days",
+        "1h",
+        "1hr",
+        "1hour",
+        "1hours",
+        "1m",
+        "1min",
+        "1minute",
+        "1minutes",
+        "1s",
+        "1sec",
+        "1second",
+        "1seconds",
+        "1ms",
+        "1millisecond",
+        "1milliseconds",
+        "1microsecond",
+        "1microseconds",
+        "1nanosecond",
+        "1nanoseconds",
+        "1tick",
+        "1ticks"
+      ],
+      "patterns": [
+        {
+          "name": "source",
+          "template": "DB.[{name}*] | where X==1",
+          "valid": false
+        }
+      ]
+    },
+    {
+      "name": "numeric identifier wildcard names",
+      "names": [
+        "1msec",
+        "1us",
+        "1usec",
+        "1ns",
+        "1nsec",
+        "1week",
+        "1weeks",
+        "1w"
+      ],
+      "patterns": [
+        {
+          "name": "source",
+          "template": "DB.[{name}*] | where X==1",
+          "valid": true
+        }
+      ]
+    },
+    {
+      "name": "nested malformed indexes",
+      "names": [
+        "a[b,c]",
+        "a[b+]",
+        "a[ ]"
+      ],
+      "patterns": [
+        {
+          "name": "source",
+          "template": "DB.[{name}] | where X==1",
+          "valid": false
+        }
+      ]
+    },
+    {
+      "name": "nested valid indexes",
+      "names": [
+        "a[iif(b,1,2)]",
+        "a[dynamic([1,2])]",
+        "a[b[0]]",
+        "dynamic([1,2])",
+        "pack_array(a,b)[0]"
+      ],
+      "patterns": [
+        {
+          "name": "source",
+          "template": "DB.[{name}] | where X==1",
+          "valid": true
         }
       ]
     }
