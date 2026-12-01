@@ -27,6 +27,7 @@ type FieldScope struct {
 	Mode          string   `json:"mode"`
 	ParentID      string   `json:"parent_id,omitempty"`
 	Source        string   `json:"source,omitempty"`
+	SourceKind    string   `json:"source_kind,omitempty"` // "let" identifies a declaration-local external input; see SourceDependency.
 	BindingIDs    []string `json:"binding_ids,omitempty"`
 	RemovedFields []string `json:"removed_fields,omitempty"`
 }
@@ -1116,7 +1117,7 @@ func cloneQueryDataflow(flow *QueryDataflow, budget *parseBudget) *QueryDataflow
 		for i, scope := range flow.Scopes {
 			budget.step()
 			budget.input(scope.Source)
-			budget.reserveMetadataStrings(0, scope.ID, scope.ParentID, scope.Mode, scope.Source)
+			budget.reserveMetadataStrings(0, scope.ID, scope.ParentID, scope.Mode, scope.Source, scope.SourceKind)
 			copy.Scopes[i] = scope
 			copy.Scopes[i].BindingIDs = cloneDataflowStrings(scope.BindingIDs, budget)
 			copy.Scopes[i].RemovedFields = cloneDataflowStrings(scope.RemovedFields, budget)

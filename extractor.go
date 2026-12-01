@@ -6761,7 +6761,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	}
 	lexerErrors := &errorListener{budget: budget}
 	stream := preflight(normalizedQuery, budget, true, lexerErrors)
-	if len(source.DeclarationNames) > 0 && !normalizedLetIndependenceProven(stream.GetAllTokens(), source.DeclarationNames, budget) {
+	if len(source.DeclarationNames) > 0 && !normalizedLetIndependenceProven(stream.GetAllTokens(), source.DeclarationNames, source.DeclarationSource, mappedSource, budget) {
 		sourceAbort("normalized let RHS has unresolved lexical dependencies")
 	}
 	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: stream, budget: budget})
@@ -6789,6 +6789,9 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 
 	// Walk the tree to extract conditions
 	owners := associateKQLSource(tree, mappedSource, budget)
+	if source.DeclarationSource != nil && (len(lexerErrors.errors) > 0 || len(parserErrors.errors) > 0 || !authenticatedLetTableSource(tree, owners, source.DeclarationSource, budget)) {
+		sourceAbort("let source does not own the authored leading table")
+	}
 	if diagnostic := validateKQLProjectReorders(tree, mappedSource, owners, stream.GetAllTokens(), len(lexerErrors.errors)+len(parserErrors.errors) > 0, budget); diagnostic != "" {
 		budget.reserveOutput(1)
 		errors := appendTemporary([]string(nil), budget, lexerErrors.errors...)

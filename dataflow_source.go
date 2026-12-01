@@ -61,7 +61,8 @@ type kqlSourceOwners struct {
 }
 
 type kqlExtractionSource struct {
-	DeclarationNames    map[string]bool // Optional local-analysis guard; immutable, request-owned.
+	DeclarationSource   *letSourceOccurrence // Exact authored leading source exemption; never inherited by children.
+	DeclarationNames    map[string]bool      // Optional local-analysis guard; immutable, request-owned.
 	OmitLetDeclarations bool
 	Authored            string
 	Mapped              *kqlMappedSource

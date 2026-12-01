@@ -6,6 +6,24 @@ import (
 	"github.com/antlr4-go/antlr/v4"
 )
 
+// LetSourceDependency connects a declaration-local input to an earlier lexical
+// binding. GraphOrdinal identifies the eventual result through plain aliases;
+// OutputScopeID is local to that result. This records structure, not evaluation.
+type LetSourceDependency struct {
+	DeclarationOrdinal int    `json:"declaration_ordinal"`
+	GraphOrdinal       int    `json:"graph_ordinal"`
+	Pipeline           int    `json:"pipeline"`
+	InputScopeID       string `json:"input_scope_id"`
+	OutputScopeID      string `json:"output_scope_id"`
+	SourceStart        int    `json:"source_start"` // Half-open byte offsets in LetStatements[Ordinal].Expression.
+	SourceEnd          int    `json:"source_end"`
+}
+
+type letSourceOccurrence struct {
+	Name, Text string
+	Span       kqlByteSpan
+}
+
 // LetDeclaration owns a local analysis of one authored let RHS. Ordinal is its
 // zero-based position in LetStatements, including scalar and unused bindings.
 // IDs and source spans in Result are local to the RHS, never to the root query.
@@ -13,25 +31,26 @@ import (
 // AliasOf identifies an earlier proven tabular declaration by ordinal. It records
 // authored binding identity, not execution reuse or copied local ownership.
 type LetDeclaration struct {
-	Ordinal    int          `json:"ordinal"`
-	AliasOf    *int         `json:"alias_of,omitempty"`
-	Name       string       `json:"name"`
-	Result     *ParseResult `json:"result,omitempty"`
-	Diagnostic string       `json:"diagnostic,omitempty"`
+	SourceDependency *LetSourceDependency `json:"source_dependency,omitempty"`
+	Ordinal          int                  `json:"ordinal"`
+	AliasOf          *int                 `json:"alias_of,omitempty"`
+	Name             string               `json:"name"`
+	Result           *ParseResult         `json:"result,omitempty"`
+	Diagnostic       string               `json:"diagnostic,omitempty"`
 }
 
 type SemanticLetDeclaration struct {
-	Ordinal    int            `json:"ordinal"`
-	AliasOf    *int           `json:"alias_of,omitempty"`
-	Name       string         `json:"name"`
-	Result     *SemanticQuery `json:"result,omitempty"`
-	Diagnostic string         `json:"diagnostic,omitempty"`
+	SourceDependency *LetSourceDependency `json:"source_dependency,omitempty"`
+	Ordinal          int                  `json:"ordinal"`
+	AliasOf          *int                 `json:"alias_of,omitempty"`
+	Name             string               `json:"name"`
+	Result           *SemanticQuery       `json:"result,omitempty"`
+	Diagnostic       string               `json:"diagnostic,omitempty"`
 }
 
-// Plain aliases link earlier proven tabular declarations. For local pipelines a
-// conservative lexical test rejects any identifier matching a declaration
-// (including forward, self, and column-name collisions), rather than
-// resolving it as a table.
+// Plain aliases and authenticated leading sources link earlier proven tabular
+// declarations. Every other declaration-name occurrence remains a conservative
+// lexical boundary, including forward, first self, and column-name collisions.
 func extractLetDeclarations(bindings []LetStatement, inherited map[string]bool, budget *parseBudget) []LetDeclaration {
 	if len(bindings) == 0 {
 		return nil
@@ -71,6 +90,7 @@ func extractLetDeclarations(bindings []LetStatement, inherited map[string]bool, 
 			aliasName, alias = plainLetAlias(binding.Expression, budget)
 		}
 		target, earlier := latest[aliasName]
+		previousOrdinal, previousExists := latest[binding.Name]
 		latest[binding.Name] = ordinal
 		if alias && earlier {
 			prior := result[target]
@@ -94,7 +114,7 @@ func extractLetDeclarations(bindings []LetStatement, inherited map[string]bool, 
 		expression := strings.TrimSpace(binding.Expression)
 		// Reject literal and non-identifier starts before lexing potentially
 		// large scalar/list declarations a second time.
-		candidate := len(expression) > 0 && (expression[0] >= 'A' && expression[0] <= 'Z' || expression[0] >= 'a' && expression[0] <= 'z' || expression[0] == '_')
+		candidate := len(expression) > 0 && (expression[0] >= 'A' && expression[0] <= 'Z' || expression[0] >= 'a' && expression[0] <= 'z' || expression[0] == '_' || expression[0] == '[')
 		if candidate {
 			end := 0
 			for end < len(expression) && isKQLIdentifierByte(expression[end]) {
@@ -120,6 +140,8 @@ func extractLetDeclarations(bindings []LetStatement, inherited map[string]bool, 
 			}
 		}
 		references := false
+		var sourceOccurrence *letSourceOccurrence
+		dependencyTarget := -1
 		if candidate {
 			budget.reserveWork(len(expression))
 			rawLexer := NewKQLLexer(&budgetCharStream{CharStream: antlr.NewInputStream(expression), budget: budget})
@@ -138,7 +160,24 @@ func extractLetDeclarations(bindings []LetStatement, inherited map[string]bool, 
 			}
 			first := nextSignificant()
 			second := nextSignificant()
-			candidate = first.GetTokenType() == KQLLexerIDENTIFIER && second.GetText() == "|"
+			candidate = (first.GetTokenType() == KQLLexerIDENTIFIER || first.GetTokenType() == KQLLexerQUOTED_IDENTIFIER) && second.GetText() == "|"
+			if candidate {
+				sourceName := first.GetText()
+				if first.GetTokenType() == KQLLexerQUOTED_IDENTIFIER {
+					sourceName, _ = decodedColumnName(sourceName, budget)
+				}
+				target, exists := latest[sourceName]
+				if sourceName == binding.Name {
+					target, exists = previousOrdinal, previousExists
+				}
+				if exists && target < ordinal && provenLetGraph(result, target, budget) >= 0 {
+					offset := strings.Index(binding.Expression, expression)
+					index := newKQLRuneByteIndex(expression, budget)
+					budget.reserveMetadataStrings(1, sourceName, first.GetText())
+					sourceOccurrence = &letSourceOccurrence{Name: sourceName, Text: first.GetText(), Span: kqlByteSpan{offset + index[first.GetStart()], offset + index[first.GetStop()+1]}}
+					dependencyTarget = target
+				}
+			}
 			if candidate {
 				for token := first; token.GetTokenType() != antlr.TokenEOF; token = nextSignificant() {
 					budget.step()
@@ -161,7 +200,7 @@ func extractLetDeclarations(bindings []LetStatement, inherited map[string]bool, 
 							name = token.GetText()
 						}
 					}
-					if name != "" && names[name] {
+					if name != "" && names[name] && (sourceOccurrence == nil || token != first) {
 						references = true
 					}
 				}
@@ -179,11 +218,21 @@ func extractLetDeclarations(bindings []LetStatement, inherited map[string]bool, 
 		case !candidate:
 			declaration.Diagnostic = "let-declaration: only independent identifier-led tabular pipelines are analyzed"
 		default:
-			local := extractIndependentLetRHS(binding.Expression, names, budget)
+			local := extractIndependentLetRHS(binding.Expression, names, sourceOccurrence, budget)
 			if local == nil || len(local.Errors) != 0 || local.Dataflow == nil {
 				declaration.Diagnostic = "let-declaration: RHS could not be analyzed independently"
 			} else {
-				declaration.Result = local
+				if sourceOccurrence != nil {
+					dependency := attachLetSourceDependency(local, result, dependencyTarget, sourceOccurrence, budget)
+					if dependency == nil {
+						declaration.Diagnostic = "let-declaration: source dependency ownership is unavailable"
+					} else {
+						declaration.SourceDependency = dependency
+						declaration.Result = local
+					}
+				} else {
+					declaration.Result = local
+				}
 			}
 		}
 		budget.reserveMetadataStrings(0, declaration.Diagnostic)
@@ -194,7 +243,7 @@ func extractLetDeclarations(bindings []LetStatement, inherited map[string]bool, 
 
 // Additive analysis must not turn an unsupported unused RHS into a root
 // failure. Resource limits and cancellation still abort the entire request.
-func extractIndependentLetRHS(expression string, names map[string]bool, budget *parseBudget) (result *ParseResult) {
+func extractIndependentLetRHS(expression string, names map[string]bool, source *letSourceOccurrence, budget *parseBudget) (result *ParseResult) {
 	defer func() {
 		if value := recover(); value != nil {
 			if failure, ok := value.(budgetAbort); ok && strings.HasPrefix(failure.err.Error(), "dataflow source unavailable:") {
@@ -204,7 +253,7 @@ func extractIndependentLetRHS(expression string, names map[string]bool, budget *
 			panic(value)
 		}
 	}()
-	return extractConditionsSource(kqlExtractionSource{Authored: expression, OmitLetDeclarations: true, DeclarationNames: names}, budget)
+	return extractConditionsSource(kqlExtractionSource{Authored: expression, OmitLetDeclarations: true, DeclarationNames: names, DeclarationSource: source}, budget)
 }
 
 // Match the lexer IDENTIFIER spelling exactly, while also admitting keyword
@@ -225,7 +274,7 @@ func singleTokenLetName(name string) bool {
 // Check the actual mapped-normalization output before graph construction. This
 // catches every synthetic identifier introduced by that pass rather than a list
 // of known renames. Child extractions repeat the check after their own pass.
-func normalizedLetIndependenceProven(tokens []antlr.Token, names map[string]bool, budget *parseBudget) bool {
+func normalizedLetIndependenceProven(tokens []antlr.Token, names map[string]bool, source *letSourceOccurrence, mapped *kqlMappedSource, budget *parseBudget) bool {
 	for _, token := range tokens {
 		budget.step()
 		if token.GetChannel() != antlr.TokenDefaultChannel || token.GetTokenType() == antlr.TokenEOF {
@@ -247,7 +296,7 @@ func normalizedLetIndependenceProven(tokens []antlr.Token, names map[string]bool
 				continue
 			}
 		}
-		if names[name] {
+		if names[name] && !exactLetSourceToken(token, source, mapped, budget) {
 			return false
 		}
 	}
@@ -340,4 +389,110 @@ func plainLetAlias(expression string, budget *parseBudget) (string, bool) {
 		return "", false
 	}
 	return name, true
+}
+
+// Only exact copied bytes of the authenticated leading source are exempt from
+// the normalized all-name check. Synthetic tokens sharing an origin fail closed.
+func exactLetSourceToken(token antlr.Token, source *letSourceOccurrence, mapped *kqlMappedSource, budget *parseBudget) bool {
+	if source == nil || mapped == nil || token.GetText() != source.Text {
+		return false
+	}
+	index := newKQLRuneByteIndex(mapped.Text, budget)
+	if token.GetStart() < 0 || token.GetStop()+1 >= len(index) {
+		return false
+	}
+	span := kqlByteSpan{index[token.GetStart()], index[token.GetStop()+1]}
+	at, originStart, originEnd := 0, -1, -1
+	for _, piece := range mapped.Pieces {
+		budget.step()
+		end := at + len(piece.Text)
+		if end > span.Start && at < span.End {
+			if !piece.Exact || piece.OccurrenceID < 0 {
+				return false
+			}
+			start := piece.Origin.Start + max(at, span.Start) - at
+			stop := piece.Origin.Start + min(end, span.End) - at
+			if originStart < 0 {
+				originStart = start
+			} else if start != originEnd {
+				return false
+			}
+			originEnd = stop
+		}
+		at = end
+		if at >= span.End {
+			break
+		}
+	}
+	return originStart == source.Span.Start && originEnd == source.Span.End
+}
+
+func provenLetGraph(declarations []LetDeclaration, ordinal int, budget *parseBudget) int {
+	for ordinal >= 0 && ordinal < len(declarations) {
+		budget.step()
+		declaration := declarations[ordinal]
+		if declaration.AliasOf != nil {
+			if *declaration.AliasOf >= ordinal {
+				return -1
+			}
+			ordinal = *declaration.AliasOf
+			continue
+		}
+		if declaration.Result != nil && declaration.Result.Dataflow != nil && declaration.Result.Dataflow.Complete {
+			return ordinal
+		}
+		return -1
+	}
+	return -1
+}
+
+func attachLetSourceDependency(local *ParseResult, declarations []LetDeclaration, target int, source *letSourceOccurrence, budget *parseBudget) *LetSourceDependency {
+	graph := provenLetGraph(declarations, target, budget)
+	if graph < 0 || local.Dataflow == nil || !local.Dataflow.Complete || len(local.Pipelines) != 1 || local.Pipelines[0].Source != source.Text || len(local.Joins) != 0 {
+		return nil
+	}
+	var input *FieldScope
+	for i := range local.Dataflow.Scopes {
+		budget.step()
+		scope := &local.Dataflow.Scopes[i]
+		if scope.Mode == "input" {
+			if input != nil || scope.Source != source.Text || scope.Pipeline != 0 {
+				return nil
+			}
+			input = scope
+		}
+	}
+	if input == nil {
+		return nil
+	}
+	output := declarations[graph].Result.Dataflow.OutputScopeID
+	if output == "" {
+		return nil
+	}
+	budget.reserveMetadataStrings(1, input.ID, output, "let")
+	input.SourceKind = "let"
+	local.DataSources = nil
+	return &LetSourceDependency{DeclarationOrdinal: target, GraphOrdinal: graph, Pipeline: input.Pipeline, InputScopeID: input.ID, OutputScopeID: output, SourceStart: source.Span.Start, SourceEnd: source.Span.End}
+}
+
+// Authenticate the native parser's actual source node against the authored span,
+// rather than trusting a coincidentally equal identifier elsewhere in the tree.
+func authenticatedLetTableSource(tree IQueryContext, owners *kqlSourceOwners, source *letSourceOccurrence, budget *parseBudget) bool {
+	if len(tree.AllStatement()) != 0 || tree.TabularExpression() == nil {
+		return false
+	}
+	tabular := tree.TabularExpression().TabularSource()
+	if tabular == nil || tabular.TableName() == nil || len(tabular.AllPostfixOperator()) != 0 {
+		return false
+	}
+	table := tabular.TableName()
+	if table.QualifiedTableName() != nil || table.DatabaseTableName() != nil || table.GetStart() != table.GetStop() {
+		return false
+	}
+	span, ok := owners.contextSpan(table)
+	if !ok {
+		return false
+	}
+	origin, ok := owners.authoredOrigin(span, budget)
+	return ok && origin == source.Span && exactLetSourceToken(table.GetStart(), source, owners.source, budget)
 }
