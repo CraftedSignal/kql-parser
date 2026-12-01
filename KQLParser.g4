@@ -2,6 +2,22 @@ parser grammar KQLParser;
 
 options { tokenVocab=KQLLexer; }
 
+@members {
+// This fixed-width check does not materialize arbitrary authored option text.
+// KQL keywords and the documented kind value are case-sensitive.
+func (p *KQLParser) makeSeriesNonemptyAhead() bool {
+    token := p.GetTokenStream().LT(1)
+    return token != nil && token.GetStop()-token.GetStart()+1 == len("nonempty") && token.GetText() == "nonempty"
+}
+
+// A bare kind=value followed by ON is an incomplete parameter, not an
+// aggregation alias. Actual aliases such as kind=count() remain available.
+func (p *KQLParser) makeSeriesMissingAggregationAhead() bool {
+    stream := p.GetTokenStream()
+    return stream.LA(1) == KQLParserKIND && stream.LA(2) == KQLParserASSIGN && stream.LA(4) == KQLParserON
+}
+}
+
 // =============================================================================
 // KQL (Kusto Query Language) Parser Grammar
 // Production-ready parser for Microsoft Sentinel / Azure Data Explorer queries
@@ -727,7 +743,7 @@ sampleDistinctOperator
 // -----------------------------------------------------------------------------
 
 makeSeriesOperator
-    : MAKE_SERIES makeSeriesItemList makeSeriesOnClause makeSeriesParams?
+    : MAKE_SERIES makeSeriesParams? makeSeriesItemList makeSeriesOnClause
     ;
 
 makeSeriesItemList
@@ -735,15 +751,15 @@ makeSeriesItemList
     ;
 
 makeSeriesItem
-    : identifier? ASSIGN? aggregationFunction (DEFAULT ASSIGN expression)?
+    : {!p.makeSeriesMissingAggregationAhead()}? identifier? ASSIGN? aggregationFunction (DEFAULT ASSIGN expression)?
     ;
 
 makeSeriesOnClause
-    : ON expression (FROM expression TO expression)? STEP expression (BY groupByList)?
+    : ON expression (FROM expression)? (TO expression)? STEP expression (BY groupByList)?
     ;
 
 makeSeriesParams
-    : KIND ASSIGN identifier
+    : KIND ASSIGN {p.makeSeriesNonemptyAhead()}? identifier
     ;
 
 // -----------------------------------------------------------------------------
