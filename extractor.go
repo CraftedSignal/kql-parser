@@ -7015,6 +7015,15 @@ func (e *conditionExtractor) ExitTabularOperator(ctx *TabularOperatorContext) {
 		return
 	}
 	e.operatorStages = e.operatorStages[:len(e.operatorStages)-1]
+	// find's inline project is parsed via an injected pipe, but both parser
+	// operators have the same authored find owner. Its projection metadata is
+	// still collected; it must not advance authored ordinals/operator counts.
+	if ctx.ProjectOperator() != nil && e.sourceOwners != nil {
+		e.budget.step()
+		if owner, ok := e.sourceOwners.Stages[ctx]; ok && e.sourceOwners.source.Occurrences[owner].Command == "find" {
+			return
+		}
+	}
 	e.currentStage++
 	if pipeline := e.currentPipeline(); pipeline >= 0 {
 		e.pipelines[pipeline].Operators++
