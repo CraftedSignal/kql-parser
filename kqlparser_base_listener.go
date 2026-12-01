@@ -398,6 +398,12 @@ func (s *BaseKQLParserListener) EnterTopOperator(ctx *TopOperatorContext) {}
 // ExitTopOperator is called when production topOperator is exited.
 func (s *BaseKQLParserListener) ExitTopOperator(ctx *TopOperatorContext) {}
 
+// EnterTopHittersOperator is called when production topHittersOperator is entered.
+func (s *BaseKQLParserListener) EnterTopHittersOperator(ctx *TopHittersOperatorContext) {}
+
+// ExitTopHittersOperator is called when production topHittersOperator is exited.
+func (s *BaseKQLParserListener) ExitTopHittersOperator(ctx *TopHittersOperatorContext) {}
+
 // EnterTopNestedOperator is called when production topNestedOperator is entered.
 func (s *BaseKQLParserListener) EnterTopNestedOperator(ctx *TopNestedOperatorContext) {}
 
