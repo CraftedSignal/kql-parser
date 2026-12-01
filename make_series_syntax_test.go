@@ -29,9 +29,9 @@ func TestMakeSeriesDocumentedSyntax(t *testing.T) {
 	} {
 		t.Run(stage, func(t *testing.T) {
 			q := `T | where A==1 | ` + stage + ` | where B==2`
-			if strings.Contains(stage, "from from to to step") {
+			if strings.Contains(stage, "from from to to step") || strings.Contains(stage, "kind=count()") {
 				if diagnostics := Validate(q); len(diagnostics) == 0 || !strings.Contains(strings.Join(diagnostics, " "), "reserved keyword") {
-					t.Fatalf("reserved bound not diagnosed: %v", diagnostics)
+					t.Fatalf("reserved name not diagnosed: %v", diagnostics)
 				}
 			} else {
 				assertReferenceCommentValidation(t, q, strings.Contains(stage, "/* option trivia */"))

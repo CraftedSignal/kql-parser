@@ -761,7 +761,7 @@ makeSeriesItemList
     ;
 
 makeSeriesItem
-    : {!p.makeSeriesMissingAggregationAhead()}? identifier? ASSIGN? aggregationFunction (DEFAULT ASSIGN expression)?
+    : {!p.makeSeriesMissingAggregationAhead()}? ((identifier | QUOTED_IDENTIFIER) ASSIGN)? aggregationFunction (DEFAULT ASSIGN expression)?
     ;
 
 makeSeriesOnClause
@@ -941,7 +941,7 @@ printArgList
     ;
 
 printArg
-    : identifier ASSIGN expression
+    : (identifier | QUOTED_IDENTIFIER) ASSIGN expression
     | expression
     ;
 

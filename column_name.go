@@ -158,6 +158,25 @@ func validateKQLColumnNames(tree antlr.Tree, source *kqlMappedSource, owners *kq
 				return "sample-distinct requires a nonempty quoted column name"
 			}
 		}
+		// These declarations use additive quoted terminals to preserve their
+		// generated Identifier accessors. Apply the same authored-name
+		// validation as every other column declaration.
+		var quoted antlr.TerminalNode
+		switch declaration := node.(type) {
+		case *MakeSeriesItemContext:
+			quoted = declaration.QUOTED_IDENTIFIER()
+		case *PrintArgContext:
+			quoted = declaration.QUOTED_IDENTIFIER()
+		}
+		if quoted != nil {
+			authored, found := owners.authoredToken(quoted.GetSymbol(), budget)
+			if !found {
+				return "column name source ownership unavailable"
+			}
+			if diagnostic := validateDeclaration(authored, node); diagnostic != "" {
+				return diagnostic
+			}
+		}
 		if name, ok := node.(*ColumnNameContext); ok {
 			if name.GetStart() == nil || name.GetStop() == nil || name.GetStart().GetTokenIndex() < 0 {
 				return "missing column name"

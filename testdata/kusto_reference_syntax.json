@@ -122,6 +122,61 @@
       "name": "reserved let reference",
       "query": "let where=1; T | where where==1",
       "valid": false
+    },
+    {
+      "name": "series invalid escape column declaration",
+      "query": "T | make-series ['bad\\q']=count() on X step 1",
+      "valid": false
+    },
+    {
+      "name": "series empty column declaration",
+      "query": "T | make-series ['']=count() on X step 1",
+      "valid": true
+    },
+    {
+      "name": "series compound column declaration",
+      "query": "T | make-series ['a' @'b']=count() on X step 1",
+      "valid": true
+    },
+    {
+      "name": "print invalid escape column declaration",
+      "query": "print ['bad\\q']=1",
+      "valid": false
+    },
+    {
+      "name": "print empty column declaration",
+      "query": "print ['']=1",
+      "valid": true
+    },
+    {
+      "name": "print compound column declaration",
+      "query": "print ['a' @'b']=1",
+      "valid": true
+    },
+    {
+      "name": "make-series quoted alias missing equals",
+      "query": "T | make-series ['project'] count() on X step 1",
+      "valid": false
+    },
+    {
+      "name": "make-series bare alias missing equals",
+      "query": "T | make-series foo count() on X step 1",
+      "valid": false
+    },
+    {
+      "name": "make-series missing alias",
+      "query": "T | make-series =count() on X step 1",
+      "valid": false
+    },
+    {
+      "name": "make-series valid bare alias",
+      "query": "T | make-series foo=count() on X step 1",
+      "valid": true
+    },
+    {
+      "name": "make-series unaliased",
+      "query": "T | make-series count() on X step 1",
+      "valid": true
     }
   ],
   "matrices": [
@@ -194,6 +249,186 @@
         {
           "name": "quoted member",
           "template": "T | where X['{name}']==1",
+          "valid": true
+        }
+      ]
+    },
+    {
+      "name": "reserved column declarations",
+      "names": [
+        "project",
+        "union",
+        "asc",
+        "desc",
+        "true",
+        "false",
+        "string",
+        "int",
+        "long",
+        "datetime",
+        "timespan",
+        "dynamic",
+        "real",
+        "double",
+        "decimal",
+        "kind"
+      ],
+      "patterns": [
+        {
+          "name": "extend",
+          "template": "T | extend {name}=1",
+          "valid": false
+        },
+        {
+          "name": "project",
+          "template": "T | project {name}=1",
+          "valid": false
+        },
+        {
+          "name": "rename",
+          "template": "T | project-rename {name}=X",
+          "valid": false
+        },
+        {
+          "name": "summarize",
+          "template": "T | summarize {name}=count()",
+          "valid": false
+        },
+        {
+          "name": "group alias",
+          "template": "T | summarize count() by {name}=X",
+          "valid": false
+        },
+        {
+          "name": "aggregation tuple",
+          "template": "T | summarize ({name},Y)=f(X)",
+          "valid": false
+        },
+        {
+          "name": "make-series",
+          "template": "T | make-series {name}=count() on X step 1",
+          "valid": false
+        },
+        {
+          "name": "print",
+          "template": "print {name}=1",
+          "valid": false
+        }
+      ]
+    },
+    {
+      "name": "allowed column declarations",
+      "names": [
+        "where",
+        "search",
+        "set",
+        "as",
+        "of",
+        "print",
+        "to"
+      ],
+      "patterns": [
+        {
+          "name": "extend",
+          "template": "T | extend {name}=1",
+          "valid": true
+        },
+        {
+          "name": "project",
+          "template": "T | project {name}=1",
+          "valid": true
+        },
+        {
+          "name": "rename",
+          "template": "T | project-rename {name}=X",
+          "valid": true
+        },
+        {
+          "name": "summarize",
+          "template": "T | summarize {name}=count()",
+          "valid": true
+        },
+        {
+          "name": "group alias",
+          "template": "T | summarize count() by {name}=X",
+          "valid": true
+        },
+        {
+          "name": "aggregation tuple",
+          "template": "T | summarize ({name},Y)=f(X)",
+          "valid": true
+        },
+        {
+          "name": "make-series",
+          "template": "T | make-series {name}=count() on X step 1",
+          "valid": true
+        },
+        {
+          "name": "print",
+          "template": "print {name}=1",
+          "valid": true
+        }
+      ]
+    },
+    {
+      "name": "quoted column declarations",
+      "names": [
+        "project",
+        "union",
+        "asc",
+        "desc",
+        "true",
+        "false",
+        "string",
+        "int",
+        "long",
+        "datetime",
+        "timespan",
+        "dynamic",
+        "real",
+        "double",
+        "decimal",
+        "kind"
+      ],
+      "patterns": [
+        {
+          "name": "extend",
+          "template": "T | extend ['{name}']=1",
+          "valid": true
+        },
+        {
+          "name": "project",
+          "template": "T | project ['{name}']=1",
+          "valid": true
+        },
+        {
+          "name": "rename",
+          "template": "T | project-rename ['{name}']=X",
+          "valid": true
+        },
+        {
+          "name": "summarize",
+          "template": "T | summarize ['{name}']=count()",
+          "valid": true
+        },
+        {
+          "name": "group alias",
+          "template": "T | summarize count() by ['{name}']=X",
+          "valid": true
+        },
+        {
+          "name": "aggregation tuple",
+          "template": "T | summarize (['{name}'],Y)=f(X)",
+          "valid": true
+        },
+        {
+          "name": "make-series",
+          "template": "T | make-series ['{name}']=count() on X step 1",
+          "valid": true
+        },
+        {
+          "name": "print",
+          "template": "print ['{name}']=1",
           "valid": true
         }
       ]
