@@ -199,3 +199,28 @@ func TestCollectionCallAliasMultipleMappedEdits(t *testing.T) {
 		}
 	}
 }
+
+func TestCollectionCallQualifiedPublicSource(t *testing.T) {
+	for _, expression := range []string{`database("D") . make_set(B)`, `database("D"). /* c */ make_set(B)`} {
+		stage := `extend X=` + expression
+		for _, r := range collectionCallResults(t, `T | `+stage+` | where X>1`) {
+			if len(r.Errors) > 0 || r.ExpressionIncomplete || r.ComputedExpressions["X"] != `database("D").make_set(B)` {
+				t.Fatalf("qualified identity changed: %+v", r)
+			}
+			if r.Dataflow == nil || !r.Dataflow.Complete || len(r.Dataflow.Bindings) != 1 || r.Dataflow.Bindings[0].Expression != expression || r.Dataflow.Stages[0].Source != stage {
+				t.Fatalf("qualified source changed: %+v", r.Dataflow)
+			}
+		}
+	}
+}
+
+func TestCollectionCallLongTriviaBudget(t *testing.T) {
+	comment := `/*` + strings.Repeat("a", 47000) + `*/`
+	for _, q := range []string{`T | summarize ` + comment + ` make_set(B) | where A==1`, `T | summarize X=make_set ` + comment + ` (B) | where X>1`} {
+		for _, r := range collectionCallResults(t, q) {
+			if len(r.Errors) > 0 {
+				t.Fatalf("linear trivia scan exhausted work: %v", r.Errors)
+			}
+		}
+	}
+}

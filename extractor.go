@@ -5840,11 +5840,11 @@ func normalizeCollectionCallAliases(query string, recorders ...*kqlSourceRecorde
 		}
 		// Qualification may contain trivia after its dot. Inspect only the
 		// adjacent masked trivia, never a preceding expression or pipeline.
-		previous := at
-		for previous > 0 && (syntax[previous-1] == 0 || isKQLSpaceByte(syntax[previous-1])) {
-			budget.step()
-			previous--
-		}
+		// Adjacent trivia spans are disjoint between call candidates. Together
+		// these scans are one input-bounded linear pass. Use the established
+		// chunked trivia charge rather than charging long comments per byte.
+		previous := len(strings.TrimRight(syntax[:at], "\x00 \t\r\n\f"))
+		chargeCommentTrivia(budget, at-previous)
 		if previous > 0 && syntax[previous-1] == '.' {
 			continue
 		}
@@ -5853,7 +5853,8 @@ func normalizeCollectionCallAliases(query string, recorders ...*kqlSourceRecorde
 		if end < len(query) && (isIdentChar(query[end]) || query[end] >= 0x80 || query[end] == '.') {
 			continue
 		}
-		open, ok := letHeaderTrivia(query, end, budget)
+		open, ok := letHeaderTrivia(query, end, nil)
+		chargeCommentTrivia(budget, open-end)
 		if !ok || open >= len(query) || query[open] != '(' {
 			continue
 		}
