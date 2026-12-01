@@ -546,11 +546,11 @@ kvPairList
     ;
 
 kvPair
-    : identifier COLON typeSpecifier
+    : (identifier | QUOTED_IDENTIFIER) COLON typeSpecifier
     ;
 
 parseKvParameters
-    : WITH LPAREN parseKvParam (COMMA parseKvParam)* RPAREN
+    : WITH LPAREN (parseKvParam (COMMA parseKvParam)*)? RPAREN
     ;
 
 parseKvParam
