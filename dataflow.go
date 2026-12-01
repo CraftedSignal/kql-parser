@@ -542,6 +542,13 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 				stage.Effect = "opaque"
 				break
 			}
+			// project-rename requires every source column to exist in its input.
+			// A closed projection or an earlier removal can prove that it does not;
+			// do not turn that invalid reference into a complete alias binding.
+			if b.lookupValue(input, oldName).Kind == "absent" {
+				stage.Effect = "opaque"
+				break
+			}
 			seen[newName] = true
 			seen[oldName] = true
 			oldSource, ok := b.owners.authoredContext(ids[1], b.budget)

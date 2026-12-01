@@ -686,3 +686,14 @@ existing input semantics. This follows Microsoft's
 [`range`](https://learn.microsoft.com/en-us/kusto/query/range-operator), and
 [`datatable`](https://learn.microsoft.com/en-us/kusto/query/datatable-operator)
 definitions; it does not add full generated-source schema support.
+
+### Release batching
+
+To merge changes without publishing a release immediately, include
+`[defer release]` in the head commit message pushed to `main` or `master` (for a
+squash merge, include it in the squash commit subject or body). Test, lint, and
+security validation still run; only the semantic release job is skipped. The
+marker is case-insensitive and applies to that push's head commit, not earlier
+commits in the same push. A later unmarked push runs semantic release normally,
+including deferred conventional commits since the last release tag. The marker
+does not cancel a release job from an earlier push.
