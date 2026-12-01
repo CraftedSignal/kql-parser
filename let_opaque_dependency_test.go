@@ -3,12 +3,17 @@ package kql
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 )
 
 func TestOpaqueLetDependencyCannotPublishCompleteExpression(t *testing.T) {
 	tests := []string{
+		`let count=T|where Y==2; let Rows=(count)[abc]; Rows|where X==1`,
+		`let count=T|where Y==2; let Rows=f(count); Rows|where X==1`,
+		`let count=T|where Y==2; let Rows=count.foo; Rows|where X==1`,
+
 		`let Hidden=T|where Y==2; let Rows=database("db").U|join ((Hidden)[abc]) on K; Rows|where X==1`,
 		`let Hidden=T|where Y==2; let Rows=database("db").U|lookup ((Hidden)[abc]) on K; Rows|where X==1`,
 		`let Hidden=T|where Y==2; let Rows=database("db").U|union (Hidden)[abc]; Rows|where X==1`,
@@ -24,6 +29,22 @@ func TestOpaqueLetDependencyCannotPublishCompleteExpression(t *testing.T) {
 		`let Hidden=T|where Y==2; let Rows=(Hidden)[abc]; U|join (Rows) on K|where X==1`,
 		`let Hidden=T|where Y==2; let Rows=(Hidden)[abc]; union Rows,U|where X==1`,
 	}
+	for _, name := range []string{"count", "where", "on", "by", "asc", "kind", "string", "true", "123", "123abc", "1m", "project-away"} {
+		for _, body := range []string{"(%s)[abc]", "f(%s)", "%s.foo"} {
+			// Bare numeric function arguments are literals, rather than names.
+			if (name == "123" || name == "1m" || name == "true") && body == "f(%s)" {
+				continue
+			}
+			tests = append(tests, "let ['"+name+"']=T|where Y==2; let Rows="+fmt.Sprintf(body, name)+"; Rows|where X==1")
+		}
+	}
+
+	for _, body := range []string{`database("db").U|join ((count)[abc]) on K`, `database("db").U|lookup ((count)[abc]) on K`, `database("db").U|union (count)[abc]`} {
+		tests = append(tests, "let count=T|where Y==2; let Rows="+body+"; Rows|where X==1")
+	}
+
+	tests = append(tests, `let ['_123abc']=T|where Y==2; let Rows=(123abc)[x]; Rows|where X==1`)
+
 	for _, query := range tests {
 		t.Run(query, func(t *testing.T) {
 			result := ExtractConditions(query)
@@ -75,6 +96,29 @@ func TestOpaqueLetDependencyOnlyAffectsReachableBindings(t *testing.T) {
 		`let N=2; let Names=dynamic(["a","b"]); U|where X==N and Name in (Names)`,
 		`let Rows=U; let Alias=materialize(Rows); Alias|where X==1`,
 	}
+	for _, name := range []string{"count", "123", "1m", "true", "project-away"} {
+		for _, body := range []string{`datatable(X:string)["VALUE"]`, `database("db").VALUE`, `other.VALUE`, `VALUE(1)`, `f("VALUE")`} {
+			tests = append(tests, "let ['"+name+"']=T|where Y==2; let Rows="+strings.ReplaceAll(body, "VALUE", name)+"; Rows|where X==1")
+		}
+	}
+	for _, body := range []string{"f(123)", "f(1m)", "f(true)", "f(null)", "f((123))[abc]", "(U|count)[abc]", "(U|project-away A)[abc]"} {
+		tests = append(tests, "let ['123']=T|where Y==2; let ['1m']=T|where Y==2; let ['true']=T|where Y==2; let ['null']=T|where Y==2; let count=T|where Y==2; let ['project-away']=T|where Y==2; let Rows="+body+"; Rows|where X==1")
+	}
+
+	for _, test := range []struct{ name, body string }{
+		{"on", "(U|join V on K)[abc]"},
+		{"by", "(U|summarize N=count() by K)[abc]"},
+		{"asc", "(U|sort by K asc)[abc]"},
+		{"kind", "(U|join kind=inner V on K)[abc]"},
+		{"string", "f(typeof(string))"},
+	} {
+		tests = append(tests, "let ['"+test.name+"']=T|where Y==2; let Rows="+test.body+"; Rows|where X==1")
+	}
+
+	tests = append(tests, "let Rows="+strings.Repeat("(", 12)+"U"+strings.Repeat("|extend K=1", 50)+strings.Repeat(")", 12)+"[abc]; Rows|where X==1")
+	tests = append(tests, "let ['extend']=T|where Y==2; let Rows="+strings.Repeat("(", 12)+"U"+strings.Repeat("|extend K=1", 50)+strings.Repeat(")", 12)+"[abc]; Rows|where X==1")
+	tests = append(tests, `let abc=T|where Y==2; let Rows=(123abc)[x]; Rows|where X==1`)
+
 	for _, query := range tests {
 		t.Run(query, func(t *testing.T) {
 			result := ExtractConditions(query)
@@ -128,4 +172,74 @@ func TestFilteredIndexedLetRetainsExplicitUnownedCandidate(t *testing.T) {
 	if result.Dataflow == nil || result.Dataflow.Complete {
 		t.Fatalf("indexed output claimed complete lineage: %+v", result.Dataflow)
 	}
+}
+
+func TestOpaqueLetSyntaxProbesDoNotMultiplyTokenBudget(t *testing.T) {
+	for _, base := range []string{"U|summarize X=count() by K", "(U|summarize X=count() by K)[abc]"} {
+		nested := base
+		for i := 0; i < 12; i++ {
+			nested = "(" + nested + ")" + strings.Repeat("|extend K=1", 4)
+		}
+		for _, body := range []string{nested, "U" + strings.Repeat("|extend K=1", 70) + "|summarize X=count() by K"} {
+			query := "let ['by']=T|where Y==2; let Rows=(" + body + ")[abc]; Rows|where X==1"
+			result := ExtractConditions(query)
+			if !containsConditionField(result.Conditions, "X") {
+				t.Fatalf("optional proof prevented root extraction: %+v", result)
+			}
+
+			for _, err := range result.Errors {
+				if strings.Contains(err, "parser limit exceeded") {
+					t.Fatalf("optional probes exhausted budget: %s", err)
+				}
+			}
+			if result.ExpressionIncomplete {
+				t.Fatalf("proven syntax tainted root: %+v", result)
+			}
+
+			if result.ExpressionIncomplete && (result.Expression != nil || !containsString(result.Errors, portableLetPredicateScopeNote)) {
+				t.Fatalf("inconsistent uncertainty: %+v", result)
+			}
+		}
+	}
+}
+
+func TestOpaqueLetSyntaxProofPreservesAuthoredTokenIndices(t *testing.T) {
+	budget, cancel := newParseBudget(context.Background(), defaultParseLimits())
+	defer cancel()
+	stream := preflight(`(U|join V on K)[abc]`, budget, false, &errorListener{budget: budget})
+	tokens := stream.GetAllTokens()
+	indices := make([]int, len(tokens))
+	candidates := make(map[int]bool)
+	onOffset := -1
+	for at, token := range tokens {
+		indices[at] = token.GetTokenIndex()
+		if token.GetText() == "on" {
+			candidates[at] = true
+			onOffset = token.GetStart()
+		}
+	}
+	beforeTokens := budget.tokens
+	syntax := opaqueLetSyntaxTokens(tokens, candidates, budget)
+	if budget.tokens != beforeTokens {
+		t.Fatal("syntax proof charged authored tokens twice")
+	}
+	if !syntax[onOffset] {
+		t.Fatal("join syntax role was not proven")
+	}
+	for at, token := range tokens {
+		if token.GetTokenIndex() != indices[at] {
+			t.Fatalf("syntax proof mutated token %d index: got %d want %d", at, token.GetTokenIndex(), indices[at])
+		}
+	}
+	limits := defaultParseLimits()
+	limits.maxWork = 500
+	limited, cancelLimited := newParseBudget(context.Background(), limits)
+	defer cancelLimited()
+	if result := opaqueLetSyntaxTokens(tokens, candidates, limited); result != nil {
+		t.Fatalf("capped proof leaked partial syntax evidence: %v", result)
+	}
+	if limited.work == 0 || limited.work > limits.maxWork/8 {
+		t.Fatalf("proof escaped its work cap: %d", limited.work)
+	}
+
 }
