@@ -37,7 +37,7 @@ func TestJoinKindAliasesNeverRewriteScalarIdentifiers(t *testing.T) {
 
 func TestJoinKindAliasHeadersRetainAuthoredSource(t *testing.T) {
 	for _, tc := range []struct{ alias, canonical string }{{"leftantisemi", "leftanti"}, {"rightantisemi", "rightanti"}, {"leftsemijoin", "leftsemi"}, {"rightsemijoin", "rightsemi"}} {
-		for _, header := range []string{`kind=` + tc.alias + ` `, `/* before */ kind /* name */ = /* value */ ` + tc.alias + ` `, "kind\t=\n" + tc.alias + " // body\n ", `hint.strategy=broadcast kind=` + tc.alias + ` `, `hint.shufflekey=K kind=` + tc.alias + ` `, `hint.remote=auto hint.strategy=shuffle kind=` + tc.alias + ` `, `kind=` + tc.alias + ` hint.strategy=broadcast `, `hint.strategy=broadcast /* header */ kind=` + tc.alias + ` `} {
+		for _, header := range []string{`kind=` + tc.alias + ` `, `/* before */ kind /* name */ = /* value */ ` + tc.alias + ` `, "kind\t=\n" + tc.alias + " // body\n ", `hint.strategy=broadcast kind=` + tc.alias + ` `, `hint.shufflekey=K kind=` + tc.alias + ` `, `hint.shufflekey=['Column'] kind=` + tc.alias + ` `, `hint.strategy="broadcast" kind=` + tc.alias + ` `, `hint.strategy=(broadcast) kind=` + tc.alias + ` `, `HINT.strategy=broadcast kind=` + tc.alias + ` `, `hint.remote=auto hint.strategy=shuffle kind=` + tc.alias + ` `, `kind=` + tc.alias + ` hint.strategy=broadcast `, `hint.strategy=broadcast /* header */ kind=` + tc.alias + ` `} {
 			stage := `join ` + header + `(U | where B==1) on K`
 			q := `T | ` + stage + ` | where A==2`
 			for _, value := range []any{ExtractConditions(q), ExtractConditionsContext(context.Background(), q), AnalyzeQuery(q), AnalyzeQueryContext(context.Background(), q)} {
@@ -207,6 +207,9 @@ func TestJoinKindAliasHintNestedAndDecoys(t *testing.T) {
 	for _, q := range []string{
 		`T | join hint.strategy=broadcast U | project kind=leftantisemi`,
 		`T | join hint.strategy==broadcast kind=leftantisemi (U) on K`,
+		`T | join hint.strategy=(broadcast | project kind=leftantisemi) (U) on K`,
+		`T | join hint.strategy="kind=leftantisemi" U on K`,
+		`T | join hint.strategy=(broadcast kind=leftantisemi (U) on K`,
 		`T | join hint.strategy=broadcastValue kind=leftantisemiValue (U) on K`,
 	} {
 		if got := normalizeJoinKindAliases(q); got != q {

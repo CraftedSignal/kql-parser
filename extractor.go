@@ -5852,9 +5852,9 @@ func normalizeJoinKindAliases(query string, recorders ...*kqlSourceRecorder) str
 		}
 		kind, ok := letHeaderTrivia(query, from, budget)
 		// Hints before kind were accepted before alias normalization became
-		// scoped. Skip only complete bare hint assignments in this header;
+		// scoped. Skip only complete hint assignments in this header;
 		// never search through the RHS table or a scalar expression for kind.
-		for ok && kind+5 <= len(query) && query[kind:kind+5] == "hint." {
+		for ok && kind+5 <= len(query) && syntax[kind:kind+5] == "hint." {
 			nameEnd := kind + 5
 			for nameEnd < len(query) && isIdentChar(query[nameEnd]) {
 				budget.step()
@@ -5867,9 +5867,41 @@ func normalizeJoinKindAliases(query string, recorders ...*kqlSourceRecorder) str
 			}
 			value, valid := letHeaderTrivia(query, eq+1, budget)
 			end := value
-			for valid && end < len(query) && (isIdentChar(query[end]) || query[end] >= 0x80 || query[end] == '.') {
-				budget.step()
+			switch {
+			case !valid || value >= len(query):
+				valid = false
+			case query[value] == '[':
+				end, _, valid = columnNameSpan(query, value, budget)
+			case isStringLiteralStart(query, value):
+				end = stringLiteralEnd(query, value)
+				valid = end > value
+				if valid {
+					budget.reserveWork(end - value)
+				}
+			case query[value] == '(':
+				depth := 1
 				end++
+				for end < len(query) && depth > 0 {
+					budget.step()
+					switch syntax[end] {
+					case '(':
+						depth++
+					case ')':
+						depth--
+					case '|', ';':
+						valid = false
+					}
+					if !valid {
+						break
+					}
+					end++
+				}
+				valid = valid && depth == 0
+			default:
+				for end < len(query) && (isIdentChar(query[end]) || query[end] >= 0x80 || query[end] == '.') {
+					budget.step()
+					end++
+				}
 			}
 			if !valid || end == value || end < len(query) && !isKQLSpaceByte(query[end]) && !strings.HasPrefix(query[end:], "/*") && !strings.HasPrefix(query[end:], "//") {
 				ok = false
