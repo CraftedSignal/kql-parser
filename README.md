@@ -480,6 +480,15 @@ dataflow stage source text are unchanged, and opaque union schema diagnostics
 remain independent of source inventory. Metadata and cooperative work budgets
 apply to the pattern inventory and semantic copies as well.
 
+Collection aggregation spelling recovery (`make_set`/`make_list` to the parser's
+legacy aliases) recognizes only complete, unqualified built-in call names, with
+whitespace or comments allowed before `(`. Longer or case-distinct user-defined
+function names retain their authored identity in `ComputedExpressions`, including
+inside child pipelines. String literals, quoted identities and comments remain
+unchanged; authored dataflow stage and binding sources retain their original text.
+See Microsoft's [user-defined functions](https://learn.microsoft.com/en-us/kusto/query/functions/user-defined-functions)
+and [make_set aliases](https://learn.microsoft.com/en-us/kusto/query/make-set-aggregation-function).
+
 Join-kind alias normalization applies only to complete values in actual join
 headers, with lexical trivia allowed around `kind` and `=`. Scalar assignments
 such as `extend kind=leftantisemiValue` retain their exact column identity in
