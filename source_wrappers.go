@@ -126,23 +126,83 @@ func sourceWrappers(query string, tokens []antlr.Token, budget *parseBudget) []s
 func provenTabularSource(text string, budget *parseBudget) bool {
 	budget.reserveWork(len(text))
 	text = stripOuterParens(strings.TrimSpace(stripKQLComments(text)))
-	if len(splitTopLevelPipeSegments(text)) > 1 {
-		return true
-	}
+	segments := splitTopLevelPipeSegments(text)
+	head := stripOuterParens(strings.TrimSpace(segments[0]))
 	for _, keyword := range []string{"union", "search", "find", "range", "print", "datatable", "externaldata"} {
-		if hasSourceOperatorPrefix(text, keyword) {
+		if hasSourceOperatorPrefix(head, keyword) {
 			return true
 		}
 	}
+	// A pipeline establishes a tabular query role independently of its head's
+	// supported selector spelling (including grouped and indexed expressions).
+	// Keep source extraction responsible for those existing shapes.
+	if len(segments) > 1 {
+		return true
+	}
 	for _, name := range []string{"materialize", "table", "database", "cluster", "workspace", "app"} {
-		if strings.HasPrefix(text, name) {
-			at, ok := letHeaderTrivia(text, len(name), budget)
-			if ok && at < len(text) && text[at] == '(' {
-				return true
+		if strings.HasPrefix(head, name) {
+			at, ok := letHeaderTrivia(head, len(name), budget)
+			if ok && at < len(head) && head[at] == '(' {
+				return completeSourceOperand(head, budget)
 			}
 		}
 	}
 	return false
+}
+
+// Consume a whole source expression, rather than recognizing a call prefix.
+// This proves a syntactic source role only; it cannot resolve server types.
+func completeSourceOperand(text string, budget *parseBudget) bool {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return false
+	}
+	if end, indexed := indexedSource(text, budget); indexed {
+		return strings.TrimSpace(text[end:]) == ""
+	}
+	at := 0
+	for {
+		budget.step()
+		if at >= len(text) {
+			return false
+		}
+		if text[at] == '[' {
+			end, _, ok := columnNameSpan(text, at, budget)
+			return ok && strings.TrimSpace(text[end:]) == ""
+		}
+		if !isIdentStart(text[at]) && text[at] != '*' {
+			return false
+		}
+		for at < len(text) && (isIdentChar(text[at]) || text[at] == '*') {
+			budget.step()
+			at++
+		}
+		var ok bool
+		at, ok = letHeaderTrivia(text, at, budget)
+		if !ok {
+			return false
+		}
+		if at < len(text) && text[at] == '(' {
+			close := findKQLMatchingParen(text, at, budget)
+			if close < 0 {
+				return false
+			}
+			at, ok = letHeaderTrivia(text, close+1, budget)
+			if !ok {
+				return false
+			}
+		}
+		if at == len(text) {
+			return true
+		}
+		if text[at] != '.' {
+			return false
+		}
+		at, ok = letHeaderTrivia(text, at+1, budget)
+		if !ok {
+			return false
+		}
+	}
 }
 
 func (s *sourcePatternScan) exactSelector(text string, offset int) {
@@ -161,7 +221,7 @@ func (s *sourcePatternScan) exactSelector(text string, offset int) {
 }
 
 func (s *sourcePatternScan) wrapperExactSources(letNames map[string]bool) []string {
-	if len(s.wrappers) == 0 {
+	if len(s.wrappers) == 0 && len(s.aliases) == 0 {
 		return nil
 	}
 	s.collectExact = true
