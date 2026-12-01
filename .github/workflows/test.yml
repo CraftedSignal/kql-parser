@@ -13,8 +13,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: test
+  coverage:
+    name: coverage
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -25,7 +25,7 @@ jobs:
         id: vars
         run: |
           goVersion=$(grep '^FROM go' .github/go/Dockerfile | cut -d ' ' -f 2 | cut -d ':' -f 2)
-          echo "go_version=${goVersion}" >> $GITHUB_OUTPUT
+          echo "go_version=${goVersion}" >> "$GITHUB_OUTPUT"
           echo "Using Go version ${goVersion}"
 
       - name: Set up Go
@@ -45,14 +45,38 @@ jobs:
       - name: Run full tests with coverage
         run: go test -v -count=1 -timeout=10m -coverprofile=coverage.out ./...
 
-      - name: Run short tests with race detection
-        run: go test -short -race -count=1 -timeout=5m ./...
-
       - name: Upload coverage
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5
         with:
           files: ./coverage.out
           fail_ci_if_error: false
+
+  race:
+    name: race
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Get Go version
+        id: vars
+        run: |
+          goVersion=$(grep '^FROM go' .github/go/Dockerfile | cut -d ' ' -f 2 | cut -d ':' -f 2)
+          echo "go_version=${goVersion}" >> "$GITHUB_OUTPUT"
+          echo "Using Go version ${goVersion}"
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: ${{ steps.vars.outputs.go_version }}
+          cache: false
+
+      - name: Download Go modules
+        run: go mod download
+
+      - name: Run short tests with race detection
+        run: go test -short -race -count=1 -timeout=5m ./...
 
   generated-corpus:
     name: generated corpus
@@ -84,3 +108,23 @@ jobs:
 
       - name: Vet generator
         run: go vet ./...
+
+  # Keep the protected status stable and fail closed for failed, skipped, or
+  # cancelled validation jobs, including the generated corpus check.
+  test:
+    name: test
+    needs: [coverage, race, generated-corpus]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify every validation job succeeded
+        env:
+          COVERAGE_RESULT: ${{ needs.coverage.result }}
+          RACE_RESULT: ${{ needs.race.result }}
+          GENERATED_CORPUS_RESULT: ${{ needs.generated-corpus.result }}
+        run: |
+          if [ "$COVERAGE_RESULT" != success ] || [ "$RACE_RESULT" != success ] || [ "$GENERATED_CORPUS_RESULT" != success ]; then
+            printf 'Validation failed: coverage=%s race=%s generated-corpus=%s\n' "$COVERAGE_RESULT" "$RACE_RESULT" "$GENERATED_CORPUS_RESULT"
+            exit 1
+          fi
