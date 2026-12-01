@@ -3,6 +3,25 @@ parser grammar KQLParser;
 options { tokenVocab=KQLLexer; }
 
 @members {
+// Only contextual branch bodies inherit their input rowset. Ordinary sources
+// and scalar parentheses must continue to require a tabular source.
+func (p *KQLParser) implicitInputAhead() bool {
+    ctx := p.GetParserRuleContext()
+    if ctx == nil { return false }
+    switch ctx.GetParent().(type) {
+    case *ForkBranchContext, *FacetOperatorContext, *MvApplyOperatorContext:
+        return isKQLImplicitInputOperatorText(p.GetTokenStream().LT(1).GetText())
+    }
+    return false
+}
+
+// filter is a WHERE alias only in a tabular-operator position. Keeping it an
+// identifier token preserves scalar calls and columns named filter.
+func (p *KQLParser) filterOperatorAhead() bool {
+    token := p.GetTokenStream().LT(1)
+    return token.GetTokenType() == KQLParserIDENTIFIER && token.GetText() == "filter"
+}
+
 // This fixed-width check does not materialize arbitrary authored option text.
 // KQL keywords and the documented kind value are case-sensitive.
 func (p *KQLParser) makeSeriesNonemptyAhead() bool {
@@ -101,7 +120,8 @@ patternParam
 // -----------------------------------------------------------------------------
 
 tabularExpression
-    : tabularSource (PIPE tabularOperator)*
+    : {p.implicitInputAhead()}? implicitInputOperators
+    | {!p.implicitInputAhead()}? tabularSource (PIPE tabularOperator)*
     ;
 
 tabularSource
@@ -194,6 +214,7 @@ tabularOperator
 
 whereOperator
     : WHERE expression
+    | {p.filterOperatorAhead()}? IDENTIFIER expression
     ;
 
 // -----------------------------------------------------------------------------
@@ -638,7 +659,7 @@ mvApplyItem
     ;
 
 mvApplyOnClause
-    : ON identifierList
+    : ON identifierList?
     ;
 
 // -----------------------------------------------------------------------------
@@ -1232,4 +1253,9 @@ expressionList
 // accessors. Modern assignments own no terminator; their step owns it.
 scanStepAssignments
     : identifier ASSIGN expression (COMMA identifier ASSIGN expression)*
+    ;
+
+// An operator pipeline is a distinct alternative, never a fabricated table.
+implicitInputOperators
+    : tabularOperator (PIPE tabularOperator)*
     ;

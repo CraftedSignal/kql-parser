@@ -892,6 +892,7 @@ func appendNestedKQLInventory(src *kqlMappedSource, query string, span kqlByteSp
 			parentJoin := parentStage > 0 && kqlSourceParentIsJoin(src, parentStage, budget) && !kqlJoinHasOnBefore(query, span.Start, at, budget)
 			parentUnion := parentStage > 0 && strings.EqualFold(src.Occurrences[parentStage].Command, "union")
 			nestedUnionOperator := parentUnion && isKQLLeadingOperatorAfterTrivia(query, body.Start, body.End, budget)
+			implicitInput := parentStage > 0 && kqlImplicitInputCommand(src.Occurrences[parentStage].Command) && isKQLImplicitInputOperator(query, body.Start, body.End, budget)
 			if pipe < 0 && parentJoin && isKQLFullyParenthesized(query, body, budget) {
 				// Keep the span consumed by the join's tabular expression as a
 				// query owner, including its redundant wrapper. The recursive scan
@@ -904,7 +905,7 @@ func appendNestedKQLInventory(src *kqlMappedSource, query string, span kqlByteSp
 				at = close - 1
 				continue
 			}
-			if pipe < 0 && parentStage != 0 && !parentJoin && !nestedUnionOperator {
+			if pipe < 0 && parentStage != 0 && !parentJoin && !nestedUnionOperator && !implicitInput {
 				scan(body.Start, body.End)
 				at = close - 1
 				continue
@@ -928,7 +929,7 @@ func appendNestedKQLInventory(src *kqlMappedSource, query string, span kqlByteSp
 					}
 				}
 				if i == body.End || query[i] == '|' && level == 0 {
-					if stageStart != body.Start || isKQLLeadingOperator(query, stageStart, i) {
+					if stageStart != body.Start || implicitInput || isKQLLeadingOperator(query, stageStart, i) {
 						appendKQLStageInventory(src, query, stageStart, i, ordinal, queryID, budget)
 						ordinal++
 					}
@@ -1173,4 +1174,32 @@ func newKQLRuneByteIndex(text string, budget *parseBudget) []int {
 	}
 	index = append(index, len(text))
 	return index
+}
+
+// These parent operators have bodies that inherit a rowset instead of naming a
+// source. Classification here only inventories spans; the grammar validates them.
+func kqlImplicitInputCommand(command string) bool {
+	switch command {
+	case "fork", "facet", "mv-apply":
+		return true
+	}
+	return false
+}
+
+func isKQLImplicitInputOperator(query string, lo, hi int, budget *parseBudget) bool {
+	lo = skipKQLSourceTrivia(query, lo, hi, budget)
+	end := lo
+	for end < hi && (isIdentChar(query[end]) || query[end] == '-') {
+		budget.step()
+		end++
+	}
+	return isKQLImplicitInputOperatorText(query[lo:end])
+}
+
+func isKQLImplicitInputOperatorText(text string) bool {
+	switch text {
+	case "as", "where", "filter", "search", "project", "project-away", "project-keep", "project-rename", "project-reorder", "extend", "summarize", "sort", "order", "top", "top-hitters", "top-nested", "take", "limit", "distinct", "count", "join", "union", "lookup", "parse", "parse-where", "parse-kv", "mv-expand", "mv-apply", "evaluate", "facet", "fork", "partition", "scan", "serialize", "sample", "sample-distinct", "make-series", "find", "getschema", "render", "consume", "invoke":
+		return true
+	}
+	return false
 }

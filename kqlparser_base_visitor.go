@@ -762,3 +762,7 @@ func (v *BaseKQLParserVisitor) VisitExpressionList(ctx *ExpressionListContext) i
 func (v *BaseKQLParserVisitor) VisitScanStepAssignments(ctx *ScanStepAssignmentsContext) interface{} {
 	return v.VisitChildren(ctx)
 }
+
+func (v *BaseKQLParserVisitor) VisitImplicitInputOperators(ctx *ImplicitInputOperatorsContext) interface{} {
+	return v.VisitChildren(ctx)
+}

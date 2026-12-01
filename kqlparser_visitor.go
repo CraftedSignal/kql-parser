@@ -573,4 +573,7 @@ type KQLParserVisitor interface {
 
 	// Visit a parse tree produced by KQLParser#scanStepAssignments.
 	VisitScanStepAssignments(ctx *ScanStepAssignmentsContext) interface{}
+
+	// Visit a parse tree produced by KQLParser#implicitInputOperators.
+	VisitImplicitInputOperators(ctx *ImplicitInputOperatorsContext) interface{}
 }

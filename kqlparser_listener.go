@@ -574,6 +574,9 @@ type KQLParserListener interface {
 	// EnterScanStepAssignments is called when entering the scanStepAssignments production.
 	EnterScanStepAssignments(c *ScanStepAssignmentsContext)
 
+	// EnterImplicitInputOperators is called when entering the implicitInputOperators production.
+	EnterImplicitInputOperators(c *ImplicitInputOperatorsContext)
+
 	// ExitQuery is called when exiting the query production.
 	ExitQuery(c *QueryContext)
 
@@ -1140,4 +1143,7 @@ type KQLParserListener interface {
 
 	// ExitScanStepAssignments is called when exiting the scanStepAssignments production.
 	ExitScanStepAssignments(c *ScanStepAssignmentsContext)
+
+	// ExitImplicitInputOperators is called when exiting the implicitInputOperators production.
+	ExitImplicitInputOperators(c *ImplicitInputOperatorsContext)
 }
