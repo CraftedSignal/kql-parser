@@ -1,3 +1,11 @@
+# Quoted sample-distinct columns
+
+`sample-distinct` accepts documented bracket-quoted column names and retains
+opaque output dataflow. `SampleDistinctOperatorContext.Identifier()` remains
+available and returns nil for quoted names; use the added `QUOTED_IDENTIFIER()`
+accessor for them. Custom implementations of the generated
+`ISampleDistinctOperatorContext` interface must implement that accessor.
+
 # Scalar filter predicates
 
 `parse-kv` now accepts empty `with ()` and bracket-quoted key names. It remains
