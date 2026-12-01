@@ -3,6 +3,7 @@ package kql
 import (
 	"encoding/json"
 	"os"
+	"reflect"
 	"testing"
 )
 
@@ -15,9 +16,10 @@ func TestKustoReferenceSourceBindings(t *testing.T) {
 	}
 	var fixture struct {
 		Cases []struct {
-			Name    string   `json:"name"`
-			Query   string   `json:"query"`
-			Sources []string `json:"sources"`
+			Name        string     `json:"name"`
+			Query       string     `json:"query"`
+			Sources     []string   `json:"sources"`
+			JoinSources [][]string `json:"join_sources"`
 		} `json:"cases"`
 	}
 	if err := json.Unmarshal(data, &fixture); err != nil {
@@ -27,6 +29,18 @@ func TestKustoReferenceSourceBindings(t *testing.T) {
 		t.Fatal("no reference binding cases")
 	}
 	for _, tc := range fixture.Cases {
-		t.Run(tc.Name, func(t *testing.T) { assertShortSourceAPIs(t, tc.Query, tc.Sources) })
+		t.Run(tc.Name, func(t *testing.T) {
+			assertShortSourceAPIs(t, tc.Query, tc.Sources)
+			if tc.JoinSources != nil {
+				extracted, semantic := ExtractConditions(tc.Query), AnalyzeQuery(tc.Query)
+				for i, want := range tc.JoinSources {
+					for name, got := range map[string][]string{"extract": extracted.Joins[i].Subsearch.DataSources, "semantic": semantic.Joins[i].Subquery.DataSources} {
+						if len(got) != len(want) || len(want) > 0 && !reflect.DeepEqual(got, want) {
+							t.Errorf("%s child%d=%v want %v", name, i, got, want)
+						}
+					}
+				}
+			}
+		})
 	}
 }

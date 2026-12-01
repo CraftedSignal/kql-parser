@@ -27,7 +27,7 @@ type FieldScope struct {
 	Mode          string   `json:"mode"`
 	ParentID      string   `json:"parent_id,omitempty"`
 	Source        string   `json:"source,omitempty"`
-	SourceKind    string   `json:"source_kind,omitempty"` // "let" identifies a declaration-local external input; see SourceDependency.
+	SourceKind    string   `json:"source_kind,omitempty"` // "let" identifies a declaration-local dependency; "as" an unresolved lexical pipeline alias.
 	BindingIDs    []string `json:"binding_ids,omitempty"`
 	RemovedFields []string `json:"removed_fields,omitempty"`
 }
@@ -88,6 +88,7 @@ type kqlDataflowBuilder struct {
 	extractor       *conditionExtractor
 	owners          *kqlSourceOwners
 	budget          *parseBudget
+	aliasInputs     map[int]bool
 	opaqueInputs    map[int]bool
 	current         map[int]string
 	stageByPosition map[dataflowOperatorInfo]int
@@ -100,7 +101,12 @@ type kqlDataflowBuilder struct {
 
 func buildKQLDataflow(tree antlr.Tree, owners *kqlSourceOwners, extractor *conditionExtractor, budget *parseBudget) *QueryDataflow {
 	budget.reserveMetadata(1, 0)
-	b := &kqlDataflowBuilder{flow: &QueryDataflow{Complete: true}, extractor: extractor, owners: owners, budget: budget, current: make(map[int]string), opaqueInputs: make(map[int]bool), stageByPosition: make(map[dataflowOperatorInfo]int), stageBySearch: make(map[ISearchOperatorContext]int), stageByOwner: make(map[int]int), tombstones: make(map[int]bool), ownerPipeline: make(map[int]int), lastPipeStage: make(map[int]int)}
+	b := &kqlDataflowBuilder{flow: &QueryDataflow{Complete: true}, extractor: extractor, owners: owners, budget: budget, current: make(map[int]string), opaqueInputs: make(map[int]bool), aliasInputs: make(map[int]bool), stageByPosition: make(map[dataflowOperatorInfo]int), stageBySearch: make(map[ISearchOperatorContext]int), stageByOwner: make(map[int]int), tombstones: make(map[int]bool), ownerPipeline: make(map[int]int), lastPipeStage: make(map[int]int)}
+	for pipeline := range extractor.sourceAliasPipelines {
+		budget.step()
+		budget.reserveMetadata(1, 0)
+		b.aliasInputs[pipeline] = true
+	}
 	b.indexAggregationOwners()
 	b.ownerPipeline[owners.source.SelectedOwnerID] = extractor.queryPipeline
 	var walk func(antlr.Tree)
@@ -111,6 +117,10 @@ func buildKQLDataflow(tree antlr.Tree, owners *kqlSourceOwners, extractor *condi
 			pipeline, local := extractor.dataflowPipelines[query]
 			if mapped && local {
 				b.ownerPipeline[owner] = pipeline
+				if source := query.TabularSource(); source != nil && source.TableName() != nil && len(source.AllPostfixOperator()) == 0 && extractor.isAuthoredAsSource(source.TableName()) {
+					budget.reserveMetadata(1, 0)
+					b.aliasInputs[pipeline] = true
+				}
 				if b.generatedSource(query.TabularSource(), pipeline) {
 					budget.reserveMetadata(1, 0)
 					b.opaqueInputs[pipeline] = true
@@ -295,7 +305,7 @@ func (b *kqlDataflowBuilder) inputScope(pipeline int) string {
 		}
 	}
 	mode := "input"
-	opaque := b.opaqueInputs[pipeline]
+	opaque := b.opaqueInputs[pipeline] || b.aliasInputs[pipeline]
 	if !opaque && pipeline >= 0 && pipeline < len(b.extractor.pipelines) && b.extractor.pipelines[pipeline].Operator == "union" {
 		if _, _, call := unqualifiedSourceCall(source, b.budget); call && qualifiedDataSource(source, nil, b.budget) == "" {
 			opaque = true
@@ -317,6 +327,10 @@ func (b *kqlDataflowBuilder) inputScope(pipeline int) string {
 		b.flow.Diagnostics = append(b.flow.Diagnostics, DataflowDiagnostic{Code: "unsupported_source_dataflow", Message: "source columns or lineage are unrepresented"})
 	}
 	id := b.scope(pipeline, mode, "", source, nil, nil)
+	if b.aliasInputs[pipeline] {
+		b.budget.reserveMetadataStrings(0, "as")
+		b.flow.Scopes[len(b.flow.Scopes)-1].SourceKind = "as"
+	}
 	b.current[pipeline] = id
 	return id
 }

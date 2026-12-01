@@ -11,6 +11,21 @@ type sourceAliasBinding struct {
 	start, end int
 }
 
+// inheritedSourceAliases clips bindings already visible at the child boundary
+// into that child's authored coordinate space. Later bindings are rescanned in
+// the child; expired function-local bindings cannot escape their body.
+func inheritedSourceAliases(bindings []sourceAliasBinding, span kqlByteSpan, budget *parseBudget) []sourceAliasBinding {
+	var inherited []sourceAliasBinding
+	for _, binding := range bindings {
+		budget.step()
+		if binding.start <= span.Start && binding.end > span.Start {
+			budget.reserveMetadataStrings(1, binding.name)
+			inherited = append(inherited, sourceAliasBinding{name: binding.name, start: 0, end: min(binding.end, span.End) - span.Start})
+		}
+	}
+	return inherited
+}
+
 // Kusto's as names become visible in token order, including across nested
 // tabular parentheses and subsequent statements. Function bodies (braces)
 // isolate their declarations. These are inventory bindings, not schema proof.

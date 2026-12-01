@@ -30,6 +30,10 @@ type sourcePatternScan struct {
 }
 
 func authoredDataSourcePatterns(query string, budget *parseBudget, tokenLists ...[]antlr.Token) *sourcePatternScan {
+	return authoredDataSourcePatternsWithAliases(query, budget, nil, tokenLists...)
+}
+
+func authoredDataSourcePatternsWithAliases(query string, budget *parseBudget, inherited []sourceAliasBinding, tokenLists ...[]antlr.Token) *sourcePatternScan {
 	budget.step()
 	scan := &sourcePatternScan{text: query, original: query, patternSpans: map[kqlByteSpan]bool{}, seen: map[kqlByteSpan]bool{}, patternSeen: map[string]bool{}, budget: budget}
 	var tokens []antlr.Token
@@ -40,6 +44,11 @@ func authoredDataSourcePatterns(query string, budget *parseBudget, tokenLists ..
 	}
 	if len(tokens) > 0 {
 		scan.aliases = sourceAliasBindings(query, tokens, budget)
+	}
+	for _, binding := range inherited {
+		budget.step()
+		budget.reserveMetadataStrings(1, binding.name)
+		scan.aliases = append(scan.aliases, binding)
 	}
 	// Most IOC queries contain no wildcard, table(), bracketed selectors, or
 	// tabular wrappers.

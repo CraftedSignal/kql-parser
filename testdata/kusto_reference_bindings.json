@@ -278,10 +278,10 @@
       ]
     },
     {
-      "name": "quoted-materialized-['源 U']",
-      "query": "T | as hint.materialized=true ['源 U'] | join (['源 U']) on X",
-      "probe": "['源 U']) on X",
-      "symbol": "源 U",
+      "name": "quoted-materialized-['\u6e90 U']",
+      "query": "T | as hint.materialized=true ['\u6e90 U'] | join (['\u6e90 U']) on X",
+      "probe": "['\u6e90 U']) on X",
+      "symbol": "\u6e90 U",
       "alias": true,
       "sources": [
         "T"
@@ -446,6 +446,100 @@
       "alias": true,
       "sources": [
         "T"
+      ]
+    },
+    {
+      "name": "join-child-outer-alias",
+      "query": "T | as U | join (U | where X==\"a\") on X",
+      "probe": "U | where",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ],
+      "join_sources": [
+        []
+      ]
+    },
+    {
+      "name": "nested-join-outer-alias",
+      "query": "T | as U | join (V | join (U) on X) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T",
+        "V"
+      ],
+      "join_sources": [
+        [
+          "V"
+        ]
+      ]
+    },
+    {
+      "name": "join-child-earlier-sibling-alias",
+      "query": "T | join (V | as U) on X | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T",
+        "V"
+      ],
+      "join_sources": [
+        [
+          "V"
+        ],
+        []
+      ]
+    },
+    {
+      "name": "join-child-later-alias-not-visible",
+      "query": "T | join (U) on X | as U",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": false,
+      "sources": [
+        "T",
+        "U"
+      ],
+      "join_sources": [
+        [
+          "U"
+        ]
+      ]
+    },
+    {
+      "name": "join-child-union-alias",
+      "query": "T | as U | join (union U, V) on X",
+      "probe": "U, V",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T",
+        "V"
+      ],
+      "join_sources": [
+        [
+          "V"
+        ]
+      ]
+    },
+    {
+      "name": "join-child-pipeline-union-alias",
+      "query": "T | as U | join (V | union U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T",
+        "V"
+      ],
+      "join_sources": [
+        [
+          "V"
+        ]
       ]
     }
   ]
