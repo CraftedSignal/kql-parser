@@ -26,6 +26,7 @@ func defaultParseLimits() parseLimits {
 }
 
 type parseBudget struct {
+	includeLetDeclarations       bool
 	ctx                          context.Context
 	limits                       parseLimits
 	work, tokens, output         int

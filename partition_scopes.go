@@ -392,7 +392,7 @@ func partitionMembershipNumericToken(tokenType int) bool {
 	}
 }
 
-func extractPartitionPredicateScopes(candidates []kqlPartitionPredicateCandidate, dataflow *QueryDataflow, budget *parseBudget) []PartitionPredicateScope {
+func extractPartitionPredicateScopes(candidates []kqlPartitionPredicateCandidate, dataflow *QueryDataflow, budget *parseBudget, declarationNames map[string]bool) []PartitionPredicateScope {
 	if len(candidates) == 0 || dataflow == nil {
 		return nil
 	}
@@ -429,7 +429,7 @@ func extractPartitionPredicateScopes(candidates []kqlPartitionPredicateCandidate
 			continue
 		}
 		childQuery := sourceName + " | " + body
-		child := extractConditionsSource(kqlExtractionSource{Authored: childQuery}, budget)
+		child := extractConditionsSource(kqlExtractionSource{Authored: childQuery, DeclarationNames: declarationNames}, budget)
 		if child == nil {
 			continue
 		}

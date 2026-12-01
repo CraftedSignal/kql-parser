@@ -63,6 +63,7 @@ type ParseResult struct {
 	PartitionPredicateScopes []PartitionPredicateScope `json:"partition_predicate_scopes,omitempty"`
 	DataSources              []string                  `json:"data_sources,omitempty"`         // Bounded authored physical-source inventory; ordinary let RHSs are included even if unused or shadowed. Not runtime-resolved.
 	DataSourcePatterns       []string                  `json:"data_source_patterns,omitempty"` // Authored wildcard source selectors; not resolved physical tables
+	LetDeclarations          []LetDeclaration          `json:"let_declarations,omitempty"`
 	LetStatements            []LetStatement            `json:"let_statements,omitempty"`       // KQL let variable definitions
 	ComputedFields           map[string]string         `json:"computed_fields,omitempty"`      // Map of computed field name -> source field (from extend)
 	ComputedExpressions      map[string]string         `json:"computed_expressions,omitempty"` // Map of computed field name -> source expression
@@ -174,6 +175,7 @@ var kqlKeywords = map[string]bool{
 
 // conditionExtractor walks the parse tree to extract conditions
 type conditionExtractor struct {
+	declarationNames    map[string]bool
 	budget              *parseBudget
 	dataflowOperators   map[*TabularOperatorContext]dataflowOperatorInfo
 	dataflowPipelines   map[*TabularExpressionContext]int
@@ -6686,7 +6688,23 @@ func ExtractConditionsContext(ctx context.Context, query string) *ParseResult {
 	return extractConditionsContext(ctx, query, defaultParseLimits())
 }
 
-func extractConditionsContext(ctx context.Context, query string, limits parseLimits) (result *ParseResult) {
+// ExtractConditionsWithDeclarations opts into bounded declaration-local analysis.
+// Unsupported RHSs retain an explicit diagnostic; dependency composition is not
+// implied. Additional work and metadata share this call's normal parser limits.
+func ExtractConditionsWithDeclarations(query string) *ParseResult {
+	return ExtractConditionsWithDeclarationsContext(context.Background(), query)
+}
+
+// ExtractConditionsWithDeclarationsContext also applies caller cancellation.
+func ExtractConditionsWithDeclarationsContext(ctx context.Context, query string) *ParseResult {
+	return extractConditionsContextOptions(ctx, query, defaultParseLimits(), true)
+}
+
+func extractConditionsContext(ctx context.Context, query string, limits parseLimits) *ParseResult {
+	return extractConditionsContextOptions(ctx, query, limits, false)
+}
+
+func extractConditionsContextOptions(ctx context.Context, query string, limits parseLimits, declarations bool) (result *ParseResult) {
 	defer func() {
 		if value := recover(); value != nil {
 			result = &ParseResult{Conditions: []Condition{}, Commands: []string{}, Errors: []string{parseFailure(value).Error()}}
@@ -6694,6 +6712,7 @@ func extractConditionsContext(ctx context.Context, query string, limits parseLim
 	}()
 	budget, cancel := newParseBudget(ctx, limits)
 	defer cancel()
+	budget.includeLetDeclarations = declarations
 	return extractConditionsInternal(query, budget)
 }
 
@@ -6742,6 +6761,9 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	}
 	lexerErrors := &errorListener{budget: budget}
 	stream := preflight(normalizedQuery, budget, true, lexerErrors)
+	if len(source.DeclarationNames) > 0 && !normalizedLetIndependenceProven(stream.GetAllTokens(), source.DeclarationNames, budget) {
+		sourceAbort("normalized let RHS has unresolved lexical dependencies")
+	}
 	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: stream, budget: budget})
 
 	// Remove default error listener and add our own
@@ -6807,6 +6829,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		typed:               normalization.typed,
 		subqueryMarkers:     normalization.subqueryOffsets,
 	}
+	extractor.declarationNames = source.DeclarationNames
 	letStatements := extractLetStatements(query, budget)
 	extractor.ambiguousLets = ambiguousLetBindings(letStatements, source.AmbiguousLets, budget)
 	var partitionPredicateCandidates []kqlPartitionPredicateCandidate
@@ -7118,7 +7141,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	// instead of replacing it with those fabricated exact table names.
 	budget.outputSize(len(conditions))
 	budget.check()
-	partitionPredicateScopes := extractPartitionPredicateScopes(partitionPredicateCandidates, dataflow, budget)
+	partitionPredicateScopes := extractPartitionPredicateScopes(partitionPredicateCandidates, dataflow, budget, source.DeclarationNames)
 
 	result = &ParseResult{
 		Dataflow:                 dataflow,
@@ -7143,6 +7166,9 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		Errors:                   allErrors,
 	}
 	finalizeDataflow(result, budget)
+	if budget != nil && budget.includeLetDeclarations && !source.OmitLetDeclarations {
+		result.LetDeclarations = extractLetDeclarations(letStatements, source.LexicalLets, budget)
+	}
 	return result
 }
 
@@ -7237,6 +7263,7 @@ func (e *conditionExtractor) extractTabularExpressionSource(ctx ITabularExpressi
 				finishKQLRecorded(child.Mapped.Text, reinserted, recorder)
 			}
 		}
+		child.DeclarationNames = e.declarationNames
 		child.LexicalLets = e.letNames
 		child.AmbiguousLets = e.ambiguousLets
 		return child, true
