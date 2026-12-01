@@ -167,7 +167,7 @@ func TestCollectionCallAliasLexicalBoundaries(t *testing.T) {
 		`T | extend X=café_make_set(B)`, `T | extend X=make_setβ(B)`,
 		`T | extend X=custommake_set(B)`, `T | extend X=make_list_suffix(B)`,
 		`T | extend X=Make_set(B)`, `T | extend X=MAKE_LIST(B)`,
-		`T | extend X=database("D").make_set(B)`, `T | extend X=['make_set'](B)`,
+		`T | extend X=database("D").make_set(B)`, `T | extend X=database("D"). /* qualified */ make_set(B)`, `T | extend X=['make_set'](B)`,
 		`T /* make_set(B) */ | extend X=B // make_list(B)`,
 		`T | extend X="make_set(B)"`, `T | extend X=@"make_list(B)"`,
 		`T | extend X=make_set`, `T | extend X=make_list + (B)`,

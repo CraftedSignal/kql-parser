@@ -5838,6 +5838,16 @@ func normalizeCollectionCallAliases(query string, recorders ...*kqlSourceRecorde
 		if name == "" || at > 0 && (isIdentChar(query[at-1]) || query[at-1] >= 0x80 || query[at-1] == '.') {
 			continue
 		}
+		// Qualification may contain trivia after its dot. Inspect only the
+		// adjacent masked trivia, never a preceding expression or pipeline.
+		previous := at
+		for previous > 0 && (syntax[previous-1] == 0 || isKQLSpaceByte(syntax[previous-1])) {
+			budget.step()
+			previous--
+		}
+		if previous > 0 && syntax[previous-1] == '.' {
+			continue
+		}
 		end := at + len(name)
 		from = end
 		if end < len(query) && (isIdentChar(query[end]) || query[end] >= 0x80 || query[end] == '.') {
