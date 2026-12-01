@@ -6,7 +6,7 @@ import "github.com/antlr4-go/antlr/v4"
 // authored order within each public list and keep the two qualified sides paired.
 type joinConditionKeys struct{ common, left, right []string }
 
-func collectJoinConditionKeys(ctx IJoinConditionContext, budget *parseBudget) (joinConditionKeys, bool) {
+func collectJoinConditionKeys(ctx IJoinConditionContext, budget *parseBudget, identities ...func(antlr.Tree) (string, bool)) (joinConditionKeys, bool) {
 	var keys joinConditionKeys
 	if ctx == nil || ctx.Expression() != nil {
 		return keys, false
@@ -24,14 +24,41 @@ func collectJoinConditionKeys(ctx IJoinConditionContext, budget *parseBudget) (j
 			}
 			return true
 		}
-		identifiers := attribute.AllIdentifier()
-		if len(attribute.AllDOLLAR()) == 2 && len(identifiers) == 2 {
-			left, right := identifiers[0].GetText(), identifiers[1].GetText()
+		var names [2]string
+		count := 0
+		for _, child := range attribute.GetChildren() {
+			budget.step()
+			isName := false
+			switch name := child.(type) {
+			case IIdentifierContext:
+				isName = true
+			case antlr.TerminalNode:
+				isName = name.GetSymbol().GetTokenType() == KQLLexerQUOTED_IDENTIFIER
+			}
+			if !isName {
+				continue
+			}
+			if count == len(names) {
+				return false
+			}
+			identity := func(node antlr.Tree) (string, bool) { return nativeJoinKeyIdentity(node, budget) }
+			if len(identities) > 0 {
+				identity = identities[0]
+			}
+			name, valid := identity(child)
+			if !valid {
+				return false
+			}
+			names[count] = name
+			count++
+		}
+		if len(attribute.AllDOLLAR()) == 2 && count == 2 {
+			left, right := names[0], names[1]
 			budget.reserveMetadataStrings(2, left, right)
 			keys.left = append(keys.left, left)
 			keys.right = append(keys.right, right)
-		} else if len(attribute.AllDOLLAR()) == 0 && len(identifiers) == 1 {
-			name := identifiers[0].GetText()
+		} else if len(attribute.AllDOLLAR()) == 0 && count == 1 {
+			name := names[0]
 			budget.reserveMetadataStrings(1, name)
 			keys.common = append(keys.common, name)
 		} else {

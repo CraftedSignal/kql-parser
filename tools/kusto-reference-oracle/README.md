@@ -25,3 +25,8 @@ independently of schema-dependent binding diagnostics. For example, `(X and Y)`
 has common-column key roles and binds with Boolean X/Y, while the paired string
 schema reports KS106. Go preserves those roles without validating operand types.
 The Boolean/string pairs prevent treating a type error as unsupported syntax.
+
+Quoted join-key controls cover common names, qualified pairs, grouping, Unicode,
+escaped/compound string names, and trivia. The nested query control is shared with
+Go ownership tests. Native grammar tests also bypass normalization; public API
+checks require decoded names and scoped source/predicate preservation.

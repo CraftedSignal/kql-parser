@@ -28,6 +28,18 @@ for (const test of fixture.cases) {
     console.error(`${test.condition}: syntax=${syntax.length}, diagnostics=${diagnostics}`);
   }
 }
+// Nested ownership controls use the same schema and native binder.
+for (const test of fixture.queries || []) {
+  const schema = test.schema ? fixture.schemas[test.schema] : fixture.schema;
+  if (!schema) throw new Error(`unknown schema: ${test.schema}`);
+  const code = Kusto.Language.KustoCode.ParseAndAnalyze(schema + test.query);
+  const syntax = Bridge.toArray(code.GetSyntaxDiagnostics());
+  const diagnostics = Bridge.toArray(code.GetDiagnostics()).map(d => d.Code);
+  if (syntax.length || JSON.stringify(diagnostics) !== JSON.stringify(test.diagnostics)) {
+    failures++;
+    console.error(`${test.query}: syntax=${syntax.length}, diagnostics=${diagnostics}`);
+  }
+}
 if (!fixture.cases.length) throw new Error('no join condition cases');
 if (failures) process.exitCode = 1;
-else console.log(`Reference agrees on ${fixture.cases.length} join condition syntax and semantic controls (${metadata.name} ${metadata.version}).`);
+else console.log(`Reference agrees on ${fixture.cases.length + (fixture.queries || []).length} join condition syntax and semantic controls (${metadata.name} ${metadata.version}).`);
