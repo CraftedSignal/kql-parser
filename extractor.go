@@ -6075,6 +6075,14 @@ func normalizeMaterializeCalls(query string, recorders ...*kqlSourceRecorder) st
 }
 
 func replaceAllOutsideStrings(query, old, new string, recorders ...*kqlSourceRecorder) string {
+	if old == "" || !strings.Contains(query, old) {
+		return query
+	}
+	// Use the same literal/comment protection as the other normalizers. Keep a
+	// monotonic cursor over protected bytes so overlapping candidate matches do
+	// not rescan long spans.
+	protected := protectedKQLBytes(query, nil)
+	protectedAt := 0
 	var b strings.Builder
 	b.Grow(len(query))
 	lastCopied := 0
@@ -6082,9 +6090,17 @@ func replaceAllOutsideStrings(query, old, new string, recorders ...*kqlSourceRec
 	searchFrom := 0
 	var matches []kqlByteSpan
 	for {
-		idx := indexOutsideStrings(query, old, searchFrom, false)
-		if idx == -1 {
+		relative := strings.Index(query[searchFrom:], old)
+		if relative == -1 {
 			break
+		}
+		idx := searchFrom + relative
+		for protectedAt < len(query) && (protectedAt < idx || !protected[protectedAt]) {
+			protectedAt++
+		}
+		if protectedAt < idx+len(old) {
+			searchFrom = idx + 1
+			continue
 		}
 		b.WriteString(query[lastCopied:idx])
 		b.WriteString(new)
