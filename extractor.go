@@ -6055,6 +6055,7 @@ func renameFieldWord(query, word, replacement string, recorders ...*kqlSourceRec
 	b.Grow(len(query) + 32) // allow some growth for replacements
 	lastCopied := 0
 	changed := false
+	var syntax string
 
 	// Scan through the query looking for the word
 	i := 0
@@ -6074,6 +6075,16 @@ func renameFieldWord(query, word, replacement string, recorders ...*kqlSourceRec
 				query[afterIdx] == '[' || query[afterIdx] == '<' || query[afterIdx] == '>'
 
 			if prevOk && afterOk {
+				// Build the shared lexical view only when a possible field was
+				// found. Literals, quoted identities and comments are data, not
+				// reserved identifiers, even when they contain whole words.
+				if syntax == "" {
+					syntax = kqlSyntaxView(query, recorders...)
+				}
+				if syntax[i] == 0 {
+					i = afterIdx
+					continue
+				}
 				b.WriteString(query[lastCopied:i])
 				b.WriteString(replacement)
 				if recorder != nil {
