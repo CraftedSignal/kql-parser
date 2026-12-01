@@ -10596,9 +10596,13 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, bud
 			segments := splitTopLevelPipeSegments(cleaned)
 			text = strings.Join(segments[1:], "|")
 		}
+		// A qualified physical source is not a local binding, but later
+		// operators can still contain opaque references to declarations.
+		segments := splitTopLevelPipeSegments(text)
 		for _, scope := range []string{"table", "database", "cluster", "workspace", "app"} {
-			if hasKQLSourceOperatorPrefix(strings.TrimSpace(text), scope, budget) && qualifiedDataSource(text, nil, budget) != "" {
-				return false
+			if hasKQLSourceOperatorPrefix(strings.TrimSpace(segments[0]), scope, budget) && qualifiedDataSource(segments[0], nil, budget) != "" {
+				text = strings.Join(segments[1:], "|")
+				break
 			}
 		}
 		stream := preflight(text, budget, false, &errorListener{budget: budget})
