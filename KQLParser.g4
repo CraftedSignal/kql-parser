@@ -572,7 +572,7 @@ mvExpandKind
 
 mvExpandParams
     : BAG_EXPANSION ASSIGN identifier
-    | WITH_ITEMINDEX ASSIGN identifier
+    | WITH_ITEMINDEX ASSIGN (identifier | QUOTED_IDENTIFIER)
     ;
 
 
@@ -582,7 +582,7 @@ mvExpandItemList
 
 mvExpandItem
     : expression (TO TYPEOF LPAREN typeSpecifier RPAREN)?
-    | identifier ASSIGN expression (TO TYPEOF LPAREN typeSpecifier RPAREN)?
+    | (identifier | QUOTED_IDENTIFIER) ASSIGN expression (TO TYPEOF LPAREN typeSpecifier RPAREN)?
     ;
 
 limitClause
