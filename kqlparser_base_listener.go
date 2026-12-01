@@ -1143,3 +1143,9 @@ func (s *BaseKQLParserListener) EnterExpressionList(ctx *ExpressionListContext) 
 
 // ExitExpressionList is called when production expressionList is exited.
 func (s *BaseKQLParserListener) ExitExpressionList(ctx *ExpressionListContext) {}
+
+// EnterScanStepAssignments is called when production scanStepAssignments is entered.
+func (s *BaseKQLParserListener) EnterScanStepAssignments(ctx *ScanStepAssignmentsContext) {}
+
+// ExitScanStepAssignments is called when production scanStepAssignments is exited.
+func (s *BaseKQLParserListener) ExitScanStepAssignments(ctx *ScanStepAssignmentsContext) {}

@@ -16,6 +16,15 @@ func (p *KQLParser) makeSeriesMissingAggregationAhead() bool {
     stream := p.GetTokenStream()
     return stream.LA(1) == KQLParserKIND && stream.LA(2) == KQLParserASSIGN && stream.LA(4) == KQLParserON
 }
+
+func (p *KQLParser) scanOutputAhead() bool {
+    token := p.GetTokenStream().LT(1)
+    if token == nil || token.GetStop()-token.GetStart()+1 > 4 { return false }
+    switch token.GetText() { case "all", "last", "none": return true }
+    return false
+}
+
+
 }
 
 // =============================================================================
@@ -703,11 +712,12 @@ scanDeclareItem
     ;
 
 scanStepList
-    : scanStep (COMMA scanStep)*
+    : scanStep (COMMA? scanStep)*
     ;
 
 scanStep
-    : STEP identifier (OUTPUT ASSIGN identifier)? COLON expression ARROW LBRACE scanAction+ RBRACE
+    : STEP identifier (OUTPUT ASSIGN {p.scanOutputAhead()}? (identifier | LAST))? COLON expression
+      (SEMICOLON | ARROW (scanStepAssignments SEMICOLON | LBRACE scanAction+ RBRACE))
     ;
 
 
@@ -1206,4 +1216,10 @@ identifierList
 
 expressionList
     : expression (COMMA expression)*
+    ;
+
+// Appended to preserve existing public rule indexes and the legacy ScanAction
+// accessors. Modern assignments own no terminator; their step owns it.
+scanStepAssignments
+    : identifier ASSIGN expression (COMMA identifier ASSIGN expression)*
     ;

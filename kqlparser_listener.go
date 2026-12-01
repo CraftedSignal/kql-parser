@@ -568,6 +568,9 @@ type KQLParserListener interface {
 	// EnterExpressionList is called when entering the expressionList production.
 	EnterExpressionList(c *ExpressionListContext)
 
+	// EnterScanStepAssignments is called when entering the scanStepAssignments production.
+	EnterScanStepAssignments(c *ScanStepAssignmentsContext)
+
 	// ExitQuery is called when exiting the query production.
 	ExitQuery(c *QueryContext)
 
@@ -1128,4 +1131,7 @@ type KQLParserListener interface {
 
 	// ExitExpressionList is called when exiting the expressionList production.
 	ExitExpressionList(c *ExpressionListContext)
+
+	// ExitScanStepAssignments is called when exiting the scanStepAssignments production.
+	ExitScanStepAssignments(c *ScanStepAssignmentsContext)
 }
