@@ -1,0 +1,151 @@
+{
+  "reference_package": "@kusto/language-service-next",
+  "reference_version": "12.4.1",
+  "cases": [
+    {
+      "name": "simple",
+      "query": "T | as U | where X in ((U | project X))",
+      "probe": "U | project X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "materialized-true",
+      "query": "T | as hint.materialized=true U | where X in ((U | project X))",
+      "probe": "U | project X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "materialized-false",
+      "query": "T | as hint.materialized=false U | where X in ((U | project X))",
+      "probe": "U | project X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "materialized-True",
+      "query": "T | as hint.materialized=True U | where X in ((U | project X))",
+      "probe": "U | project X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "materialized-False",
+      "query": "T | as hint.materialized=False U | where X in ((U | project X))",
+      "probe": "U | project X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "materialized-TRUE",
+      "query": "T | as hint.materialized=TRUE U | where X in ((U | project X))",
+      "probe": "U | project X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "materialized-FALSE",
+      "query": "T | as hint.materialized=FALSE U | where X in ((U | project X))",
+      "probe": "U | project X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "declaration-after-use",
+      "query": "T | where X in ((U | project X)) | as U",
+      "probe": "U | project X",
+      "symbol": "U",
+      "alias": false,
+      "sources": [
+        "T",
+        "U"
+      ]
+    },
+    {
+      "name": "join-nested-binding",
+      "query": "T | join (V | as U) on X | where X in ((U | project X))",
+      "probe": "U | project X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T",
+        "V"
+      ]
+    },
+    {
+      "name": "union-next-branch",
+      "query": "union (T | as U), (U | project X)",
+      "probe": "U | project X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "union-earlier-branch",
+      "query": "union (U | project X), (T | as U)",
+      "probe": "U | project X",
+      "symbol": "U",
+      "alias": false,
+      "sources": [
+        "U",
+        "T"
+      ]
+    },
+    {
+      "name": "function-isolation",
+      "query": "let F=(){V | as U}; T | where X in ((U | project X))",
+      "probe": "U | project X",
+      "symbol": "U",
+      "alias": false,
+      "sources": [
+        "T",
+        "U"
+      ]
+    },
+    {
+      "name": "case-sensitive",
+      "query": "T | as U | where X in ((u | project X))",
+      "probe": "u | project X",
+      "symbol": "u",
+      "alias": false,
+      "sources": [
+        "T",
+        "u"
+      ]
+    },
+    {
+      "name": "materialized-whitespace",
+      "query": "T | as hint.materialized = true U | where X in ((U | project X))",
+      "probe": "U | project X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    }
+  ]
+}

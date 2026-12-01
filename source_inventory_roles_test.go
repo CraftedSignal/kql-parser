@@ -90,3 +90,54 @@ func TestSourceInventoryAliasBudgetAndCancellation(t *testing.T) {
 	tokens := searchTokens(metadataQuery, nil)
 	func() { defer requireBudgetAbort(t, "metadata"); sourceAliasBindings(metadataQuery, tokens, budget) }()
 }
+
+func TestSourceInventoryMaterializedHintBooleanSpellings(t *testing.T) {
+	for _, literal := range []string{"true", "false", "True", "False", "TRUE", "FALSE"} {
+		for _, hint := range []string{"hint.materialized=" + literal + " U", "hint.materialized /* c */ =\n" + literal + " /* c */ U"} {
+			query := "T | as " + hint + " | join (U) on X"
+			t.Run(hint, func(t *testing.T) {
+				for api, r := range namedPredicateParseAPIs(query) {
+					if !reflect.DeepEqual(r.DataSources, []string{"T"}) {
+						t.Errorf("%s sources=%v", api, r.DataSources)
+					}
+				}
+				for api, r := range namedPredicateSemanticAPIs(query) {
+					if !reflect.DeepEqual(r.DataSources, []string{"T"}) {
+						t.Errorf("%s sources=%v", api, r.DataSources)
+					}
+				}
+			})
+		}
+	}
+}
+
+// Run directly on the full lexer stream as well as the public API's bounded
+// preflight stream; do not broaden boolean or hint spelling through recovery.
+func TestSourceInventoryMaterializedHintFullLexer(t *testing.T) {
+	for _, hint := range []string{
+		"hint.materialized=true", "hint.materialized=False", "hint.materialized=TRUE",
+		"hint./* c */materialized /* c */ = // c\n FALSE",
+	} {
+		query := "T | as " + hint + " ['源 U'] | join (['源 U']) on X"
+		bindings := sourceAliasBindings(query, searchTokens(query, nil), nil)
+		if len(bindings) != 1 || bindings[0].name != "源 U" {
+			t.Errorf("%s: %+v", hint, bindings)
+		}
+	}
+	for _, hint := range []string{
+		"hint.materialized=tRuE", "hint.materialized=fAlSe", "hint.materialized=TRUEvalue",
+		"hint.materialized=FALSE1", "hint.materialized=1", "hint.materialized='true'",
+		"Hint.materialized=true", "hint.Materialized=true", "hint.materializedx=true",
+		"hint.materialized==true", "hint.materialized=", "hint.materialized=true false",
+	} {
+		query := "T | as " + hint + " U | join (U) on X"
+		if bindings := sourceAliasBindings(query, searchTokens(query, nil), nil); len(bindings) != 0 {
+			t.Errorf("%s: %+v", hint, bindings)
+		}
+		for api, r := range namedPredicateParseAPIs(query) {
+			if !reflect.DeepEqual(r.DataSources, []string{"T", "U"}) {
+				t.Errorf("%s %s: sources=%v", api, hint, r.DataSources)
+			}
+		}
+	}
+}
