@@ -41,6 +41,10 @@ func TestLetDeclarationLocalResultsAndUncertainty(t *testing.T) {
 			if d.Result.Conditions[0].Field != "X" {
 				t.Fatalf("lost identical condition: %+v", d)
 			}
+		} else if i == 2 {
+			if d.AliasOf == nil || *d.AliasOf != 1 || d.Result != nil || d.Diagnostic != "" {
+				t.Fatalf("alias identity: %+v", d)
+			}
 		} else if d.Result != nil || d.Diagnostic == "" {
 			t.Fatalf("unsupported declaration falsely analyzed: %+v", d)
 		}

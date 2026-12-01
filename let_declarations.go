@@ -10,9 +10,11 @@ import (
 // zero-based position in LetStatements, including scalar and unused bindings.
 // IDs and source spans in Result are local to the RHS, never to the root query.
 // Unsupported declarations have no Result; Diagnostic explains the boundary.
-// No dependency, execution, or reachability relationship is implied.
+// AliasOf identifies an earlier proven tabular declaration by ordinal. It records
+// authored binding identity, not execution reuse or copied local ownership.
 type LetDeclaration struct {
 	Ordinal    int          `json:"ordinal"`
+	AliasOf    *int         `json:"alias_of,omitempty"`
 	Name       string       `json:"name"`
 	Result     *ParseResult `json:"result,omitempty"`
 	Diagnostic string       `json:"diagnostic,omitempty"`
@@ -20,12 +22,13 @@ type LetDeclaration struct {
 
 type SemanticLetDeclaration struct {
 	Ordinal    int            `json:"ordinal"`
+	AliasOf    *int           `json:"alias_of,omitempty"`
 	Name       string         `json:"name"`
 	Result     *SemanticQuery `json:"result,omitempty"`
 	Diagnostic string         `json:"diagnostic,omitempty"`
 }
 
-// Only independent identifier-led pipelines are currently proven safe. A
+// Plain aliases link earlier proven tabular declarations. For local pipelines a
 // conservative lexical test rejects any identifier matching a declaration
 // (including forward, self, and column-name collisions), rather than
 // resolving it as a table.
@@ -55,10 +58,30 @@ func extractLetDeclarations(bindings []LetStatement, inherited map[string]bool, 
 			unsafeNames = true
 		}
 	}
+	budget.reserveMetadata(len(bindings), 0)
+	latest := make(map[string]int, len(bindings))
 	for ordinal, binding := range bindings {
 		budget.step()
 		budget.reserveMetadataStrings(0, binding.Name)
 		declaration := LetDeclaration{Ordinal: ordinal, Name: binding.Name}
+		// Resolve before installing this declaration: a rebinding sees the
+		// previous value, while a first self-reference has no earlier target.
+		aliasName, alias := "", false
+		if !unsafeNames {
+			aliasName, alias = plainLetAlias(binding.Expression, budget)
+		}
+		target, earlier := latest[aliasName]
+		latest[binding.Name] = ordinal
+		if alias && earlier {
+			prior := result[target]
+			if prior.AliasOf != nil || prior.Result != nil && prior.Result.Dataflow != nil && prior.Result.Dataflow.Complete {
+				budget.reserveMetadata(1, 0)
+				declaration.AliasOf = new(int)
+				*declaration.AliasOf = target
+				result = append(result, declaration)
+				continue
+			}
+		}
 		// Composite names can span tokens; numeric identifiers can normalize
 		// to an underscore-digit name. Neither environment admits a sound
 		// token-local independence test, even for an unquoted reference.
@@ -229,4 +252,92 @@ func normalizedLetIndependenceProven(tokens []antlr.Token, names map[string]bool
 		}
 	}
 	return true
+}
+
+// plainLetAlias proves an authored source consists only of a single identifier
+// enclosed in balanced parentheses and trivia. No normalization is involved.
+// Stop at the first other construct, so scalar payloads and pipelines are not
+// scanned again. Only successful candidates undergo native grammar validation.
+func plainLetAlias(expression string, budget *parseBudget) (string, bool) {
+	budget.check()
+	at, ok := letHeaderTrivia(expression, 0, budget)
+	if !ok {
+		return "", false
+	}
+	depth := 0
+	for at < len(expression) && expression[at] == '(' {
+		budget.step()
+		depth++
+		at, ok = letHeaderTrivia(expression, at+1, budget)
+		if !ok {
+			return "", false
+		}
+	}
+	if at >= len(expression) {
+		return "", false
+	}
+	start := at
+	name := ""
+	if expression[at] == '[' {
+		end, _, valid := columnNameSpan(expression, at, budget)
+		if !valid {
+			return "", false
+		}
+		name, ok = decodedColumnName(expression[at:end], budget)
+		if !ok {
+			return "", false
+		}
+		at = end
+	} else {
+		if !isIdentStart(expression[at]) {
+			return "", false
+		}
+		for at < len(expression) && isIdentChar(expression[at]) {
+			budget.step()
+			at++
+		}
+		name = expression[start:at]
+	}
+	at, ok = letHeaderTrivia(expression, at, budget)
+	if !ok {
+		return "", false
+	}
+	for depth > 0 && at < len(expression) && expression[at] == ')' {
+		budget.step()
+		depth--
+		at, ok = letHeaderTrivia(expression, at+1, budget)
+		if !ok {
+			return "", false
+		}
+	}
+	if name == "" || depth != 0 || at != len(expression) {
+		return "", false
+	}
+	budget.reserveWork(len(expression))
+	errors := &errorListener{budget: budget}
+	// Native source parsing is separate from the normalized/portable ASTs.
+	stream := preflight(expression, budget, true, errors)
+	// Query grammar permits boolean tokens as table names, but a let RHS
+	// interprets them as scalar literals. Quoted identifiers are single tokens
+	// and retain their decoded name even when it spells a literal keyword.
+	for _, token := range stream.GetAllTokens() {
+		budget.step()
+		switch token.GetTokenType() {
+		case KQLLexerTRUE, KQLLexerFALSE, KQLLexerNULL,
+			KQLLexerSTRING_LITERAL, KQLLexerVERBATIM_STRING, KQLLexerMULTILINE_STRING,
+			KQLLexerINT_NUMBER, KQLLexerLONG_NUMBER, KQLLexerREAL_NUMBER,
+			KQLLexerDECIMAL_NUMBER, KQLLexerHEX_NUMBER, KQLLexerDATETIME_LITERAL,
+			KQLLexerTIMESPAN_LITERAL, KQLLexerTIMESPAN_SHORT, KQLLexerGUID_LITERAL,
+			KQLLexerDYNAMIC_LITERAL:
+			return "", false
+		}
+	}
+	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: stream, budget: budget})
+	parser.RemoveErrorListeners()
+	parser.AddErrorListener(errors)
+	tree := parser.Query()
+	if len(errors.errors) != 0 || tree.TabularExpression() == nil || len(tree.AllStatement()) != 0 {
+		return "", false
+	}
+	return name, true
 }

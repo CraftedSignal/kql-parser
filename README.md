@@ -257,7 +257,8 @@ resource behavior and do not populate this additional model. Opted-in calls add
 declaration-local ownership without changing root selection or the existing
 portable let conditions and incompleteness diagnostics.
 Each entry has a zero-based `Ordinal` matching `LetStatements`, a `Name`, and
-either a local `Result` or an explicit `Diagnostic`. Entries include unused and
+either a local `Result`, an `AliasOf` target ordinal (`alias_of` in JSON), or an
+explicit `Diagnostic`. Entries include unused and
 shadowed declarations, so identical predicates in different declarations retain
 separate conditions, Boolean trees, and graphs. `AnalyzeQueryWithDeclarations`
 exposes semantic local results; JSON retains both forms.
@@ -271,6 +272,19 @@ Inspect the local graph's `Complete`, warnings, and expression uncertainty as
 usual. A local result does not establish a dependency edge to the root or another
 declaration, reachability, runtime source identity, or end-to-end completeness.
 
+Plain aliases, including parenthesized and quoted identifier references, record
+an `AliasOf` edge to the latest earlier declaration with the same exact-case
+decoded name. The target must have a complete local tabular graph or itself be
+a proven alias. Each edge preserves the immediate target ordinal, including
+zero; chains are not flattened. Native authored syntax proves these aliases
+without reusing normalized or portable ASTs. An alias has no copied `Result`: it
+records binding identity and does not assert runtime evaluation reuse. Forward
+references, first self-references, scalar/list/UDF targets, and opaque or
+normalization-ambiguous forms remain explicitly diagnosed. A rebinding can
+refer to a previously proven declaration with its own name. Bare boolean and
+null literal spellings never become alias references; quoted identifiers such
+as `['true']` can refer to a proven declaration with that decoded name.
+
 Conservative lexical scans check both authored RHS tokens and the actual mapped
 normalization output before graph construction. Any declaration-name collision,
 including identifiers introduced by normalization, prevents a local result.
@@ -279,7 +293,7 @@ own normalization passes. This covers inherited, forward, self, quoted,
 shadowed, nested-join, and column-name collisions without assuming a fixed list
 of generated placeholders. These entries explicitly report unsupported local
 analysis or lexical dependencies.
-Scalar/list inheritance, aliases, bare ambiguous values, UDFs, constructor-led
+Scalar/list inheritance, bare ambiguous values, UDFs, constructor-led
 sources such as `materialize`, and operator-first sources such as `union` do not
 currently receive local results. Unsupported forms keep their authored
 `LetStatements`; root extraction retains its existing constant/list behavior.
