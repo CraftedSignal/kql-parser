@@ -75,7 +75,7 @@ func TestLetDeclarationLocalResultsAndUncertainty(t *testing.T) {
 
 func TestLetDeclarationLexicalReferencesNeverBecomePhysicalSources(t *testing.T) {
 	for _, rhs := range []string{
-		`A | where X == 1`, `["A"] | where X == 1`, `T | join (A | where X == 1) on K`,
+		`T | join (A | where X == 1) on K`,
 		`T | extend X = f(A)`, `T | where X in (A)`, `T /* trivia */ | join ( /* x */ A) on K`,
 	} {
 		t.Run(rhs, func(t *testing.T) {

@@ -263,14 +263,31 @@ shadowed declarations, so identical predicates in different declarations retain
 separate conditions, Boolean trees, and graphs. `AnalyzeQueryWithDeclarations`
 exposes semantic local results; JSON retains both forms.
 
-Currently local results are available only for independent pipelines beginning
-with an ordinary unquoted identifier followed by `|`. This includes supported
+Local results are available for independent pipelines beginning
+with an ordinary or simply quoted identifier followed by `|`. This includes supported
 native joins and their recursively owned RHS results. Every graph ID, condition
 index, pipeline number, and source span in a local result belongs to that RHS;
 source spans are relative to the RHS string in `LetStatements[Ordinal].Expression`.
 Inspect the local graph's `Complete`, warnings, and expression uncertainty as
-usual. A local result does not establish a dependency edge to the root or another
-declaration, reachability, runtime source identity, or end-to-end completeness.
+usual. A local result does not establish root reachability, runtime source identity,
+execution reuse, or end-to-end completeness.
+
+A proven simple leading let source also retains its own local result. For example,
+`let A=T|where Y==1; let B=A|where X==1; B` gives B only its `X` condition and
+local graph, plus `SourceDependency` (`source_dependency` in JSON). The dependency
+records the latest earlier exact-case binding in `DeclarationOrdinal`, the
+immediate source's local `Pipeline` and `InputScopeID`, and the target graph's
+`GraphOrdinal` and `OutputScopeID`. An alias source preserves the immediate alias
+ordinal while identifying the eventual graph separately. `SourceStart` and
+`SourceEnd` are a half-open byte span in that declaration's authored RHS string.
+The local input scope has `SourceKind: "let"`; its `Source` remains authored, and
+the let name is excluded from that local result's physical `DataSources` inventory.
+Local field bindings remain inputs to the local graph; target schema and predicates
+are not copied or combined. `Complete` describes local graph coverage only.
+Source identity must survive normalization as exact authored bytes. Any other
+occurrence of any declaration name, including a field name, remains unsupported.
+Forward, first self, scalar, function, qualified, join, union, and opaque dependent
+sources fail closed with a diagnostic.
 
 Plain aliases, including parenthesized and quoted identifier references, record
 an `AliasOf` edge to the latest earlier declaration with the same exact-case
@@ -286,8 +303,8 @@ null literal spellings never become alias references; quoted identifiers such
 as `['true']` can refer to a proven declaration with that decoded name.
 
 Conservative lexical scans check both authored RHS tokens and the actual mapped
-normalization output before graph construction. Any declaration-name collision,
-including identifiers introduced by normalization, prevents a local result.
+normalization output before graph construction. Except for the authenticated leading source occurrence, any declaration-name
+collision, including identifiers introduced by normalization, prevents a local result.
 Recursive join and partition-body extraction carry the same guard through their
 own normalization passes. This covers inherited, forward, self, quoted,
 shadowed, nested-join, and column-name collisions without assuming a fixed list
