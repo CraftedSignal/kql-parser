@@ -676,6 +676,12 @@ func normalizeBudgetedMetadata(query string, strict bool, budget *parseBudget, m
 		budget.input(normalized)
 	}
 
+	// Join side qualifiers name columns, rather than dynamic property access.
+	// Keep their quoted terminals away from generic bracket rewrites while
+	// retaining exact authored token ownership.
+	normalized = normalizeJoinQuotedSelectorTrivia(normalized, budget, kqlRecorder(metadata, budget))
+	budget.input(normalized)
+
 	// Normalize dot-bracket pattern: obj.[0] -> obj[0], obj.["key"] -> obj["key"]
 	// This unusual KQL syntax isn't handled by our grammar
 	if metadata != nil {
@@ -7242,7 +7248,7 @@ func (e *conditionExtractor) EnterJoinOperator(ctx *JoinOperatorContext) {
 
 	// Publish key roles only when the entire ON condition is a recognized
 	// conjunction. Generic expression fallbacks must not certify partial keys.
-	if keys, ok := collectJoinConditionKeys(ctx.JoinCondition(), e.budget); ok && joinConditionSyntaxIntact(ctx.JoinCondition(), e.budget) {
+	if keys, ok := collectJoinConditionKeys(ctx.JoinCondition(), e.budget, e.joinKeyIdentity); ok && joinConditionSyntaxIntact(ctx.JoinCondition(), e.budget) {
 		info.JoinFields, info.LeftFields, info.RightFields = keys.common, keys.left, keys.right
 	} else {
 		const diagnostic = "join condition key roles are unsupported; no complete join metadata can be published"

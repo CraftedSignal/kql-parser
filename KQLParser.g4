@@ -510,8 +510,8 @@ joinCondition
     ;
 
 joinAttribute
-    : identifier
-    | DOLLAR LEFT DOT identifier EQ DOLLAR RIGHT DOT identifier
+    : (identifier | QUOTED_IDENTIFIER)
+    | DOLLAR LEFT DOT (identifier | QUOTED_IDENTIFIER) EQ DOLLAR RIGHT DOT (identifier | QUOTED_IDENTIFIER)
     | LPAREN joinAttribute (AND joinAttribute)* RPAREN
     ;
 

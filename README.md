@@ -1031,3 +1031,10 @@ this does not certify the operand types required by a concrete schema. Unsupport
 metadata. Local ON recovery also suppresses keys, while an unrelated later syntax
 error preserves an independently parsed join's keys. This handling does not add
 schema-dependent join validation.
+
+Join keys also accept bracket-quoted column identifiers, including mixed
+`$left.['A A'] == $right.B` pairs and grouped conjunctions. Key lists contain
+decoded column names and preserve authored order. Their source mapping remains
+independent of dynamic property selectors in child filters. Unsupported bracket
+expressions or malformed ON clauses report diagnostics without publishing keys;
+this support does not validate column types or schema existence.

@@ -442,9 +442,161 @@
     {
       "condition": "($left.A == $right.B) and ($left.C == $right.D",
       "syntax": false
+    },
+    {
+      "condition": "['X X']",
+      "schema": "quoted",
+      "syntax": true,
+      "diagnostics": [],
+      "keys": true,
+      "common": [
+        "X X"
+      ],
+      "left": [],
+      "right": []
+    },
+    {
+      "condition": "$left.['A A'] == $right.['B B']",
+      "schema": "quoted",
+      "syntax": true,
+      "diagnostics": [],
+      "keys": true,
+      "common": [],
+      "left": [
+        "A A"
+      ],
+      "right": [
+        "B B"
+      ]
+    },
+    {
+      "condition": "(['X X']) and (($left.['A A'] == $right.['B B']))",
+      "schema": "quoted",
+      "syntax": true,
+      "diagnostics": [],
+      "keys": true,
+      "common": [
+        "X X"
+      ],
+      "left": [
+        "A A"
+      ],
+      "right": [
+        "B B"
+      ]
+    },
+    {
+      "condition": "['X X'], $left.A == $right.['B B'], ['X X'], $left.['源 A'] == $right.B",
+      "schema": "quoted",
+      "syntax": true,
+      "diagnostics": [],
+      "keys": true,
+      "common": [
+        "X X",
+        "X X"
+      ],
+      "left": [
+        "A",
+        "源 A"
+      ],
+      "right": [
+        "B B",
+        "B"
+      ]
+    },
+    {
+      "condition": "$left.['A' ' A'] == $right.[@'B B']",
+      "schema": "quoted",
+      "syntax": true,
+      "diagnostics": [],
+      "keys": true,
+      "common": [],
+      "left": [
+        "A A"
+      ],
+      "right": [
+        "B B"
+      ]
+    },
+    {
+      "condition": "$left.['A\\u0020A'] == $right.['B B']",
+      "schema": "quoted",
+      "syntax": true,
+      "diagnostics": [],
+      "keys": true,
+      "common": [],
+      "left": [
+        "A A"
+      ],
+      "right": [
+        "B B"
+      ]
+    },
+    {
+      "condition": "$left. // left column\n ['A A'] == $right. ['B B']",
+      "schema": "quoted",
+      "syntax": true,
+      "diagnostics": [],
+      "keys": true,
+      "common": [],
+      "left": [
+        "A A"
+      ],
+      "right": [
+        "B B"
+      ]
+    },
+    {
+      "condition": "$left.['A A'] != $right.['B B']",
+      "schema": "quoted",
+      "syntax": true,
+      "diagnostics": [
+        "KS182"
+      ]
+    },
+    {
+      "condition": "$right.['B B'] == $left.['A A']",
+      "schema": "quoted",
+      "syntax": true,
+      "diagnostics": [
+        "KS183",
+        "KS183"
+      ]
+    },
+    {
+      "condition": "$left.['A A'] == $right.['B B'] or ['X X']",
+      "schema": "quoted",
+      "syntax": true,
+      "diagnostics": [
+        "KS182",
+        "KS106"
+      ]
+    },
+    {
+      "condition": "($left.['A A'] == $right.['B B']",
+      "schema": "quoted",
+      "syntax": false
+    },
+    {
+      "condition": "$left.['A A'] ==",
+      "schema": "quoted",
+      "syntax": false
+    },
+    {
+      "condition": "['X X'], ()",
+      "schema": "quoted",
+      "syntax": false
     }
   ],
   "schemas": {
-    "booleans": "let T=datatable(X:bool,Y:bool,A:string,C:string,Before:long,After:long)[true,false,\"a\",\"c\",1,3]; let V=datatable(X:bool,Y:bool,B:string,D:string,Child:long)[true,false,\"b\",\"d\",2]; "
-  }
+    "booleans": "let T=datatable(X:bool,Y:bool,A:string,C:string,Before:long,After:long)[true,false,\"a\",\"c\",1,3]; let V=datatable(X:bool,Y:bool,B:string,D:string,Child:long)[true,false,\"b\",\"d\",2]; ",
+    "quoted": "let T=datatable(['X X']:string,['A A']:string,A:string,['源 A']:string,Before:long,After:long)[\"x\",\"a\",\"a\",\"u\",1,3]; let V=datatable(['X X']:string,['B B']:string,['A A']:string,B:string,Child:long)[\"x\",\"b\",\"a\",\"b\",2]; let W=datatable(['X X']:string,['B B']:string,Child:long)[\"x\",\"b\",2]; "
+  },
+  "queries": [
+    {
+      "schema": "quoted",
+      "query": "T | join (V | join (W | where Child == 2) on ($left.['A A'] == $right.['B B'])) on ['X X'] | where After == 3",
+      "diagnostics": []
+    }
+  ]
 }
