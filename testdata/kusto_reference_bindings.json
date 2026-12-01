@@ -541,6 +541,287 @@
           "V"
         ]
       ]
+    },
+    {
+      "name": "mv-apply-leading-as",
+      "query": "T | mv-apply Z=dynamic([1]) on (as U | project X) | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ],
+      "join_sources": [
+        []
+      ]
+    },
+    {
+      "name": "mv-apply-later-as",
+      "query": "T | mv-apply Z=dynamic([1]) on (project X | as U) | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ],
+      "join_sources": [
+        []
+      ]
+    },
+    {
+      "name": "mv-apply-as-nested-child",
+      "query": "T | mv-apply Z=dynamic([1]) on (as U | project X) | join (V | join (U) on X) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T",
+        "V"
+      ],
+      "join_sources": [
+        [
+          "V"
+        ]
+      ]
+    },
+    {
+      "name": "mv-apply-nested-body",
+      "query": "T | mv-apply Z=dynamic([1]) on (mv-apply Q=dynamic([1]) on (as U | project X)) | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ],
+      "join_sources": [
+        []
+      ]
+    },
+    {
+      "name": "mv-apply-as-after-use",
+      "query": "T | join (U) on X | mv-apply Z=dynamic([1]) on (as U | project X)",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": false,
+      "sources": [
+        "T",
+        "U"
+      ],
+      "join_sources": [
+        [
+          "U"
+        ]
+      ]
+    },
+    {
+      "name": "partition-isolates-as U | project X",
+      "query": "T | partition by X (as U | project X) | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": false,
+      "sources": [
+        "T",
+        "U"
+      ],
+      "join_sources": [
+        [
+          "U"
+        ]
+      ]
+    },
+    {
+      "name": "partition-isolates-project X | as U",
+      "query": "T | partition by X (project X | as U) | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": false,
+      "sources": [
+        "T",
+        "U"
+      ],
+      "join_sources": [
+        [
+          "U"
+        ]
+      ]
+    },
+    {
+      "name": "partition-isolates-where X==\"a\" | as U",
+      "query": "T | partition by X (where X==\"a\" | as U) | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": false,
+      "sources": [
+        "T",
+        "U"
+      ],
+      "join_sources": [
+        [
+          "U"
+        ]
+      ]
+    },
+    {
+      "name": "partition-retains-outer-alias",
+      "query": "T | as U | partition by X (project X | as U) | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ],
+      "join_sources": [
+        []
+      ]
+    },
+    {
+      "name": "fork-leading-as-sibling",
+      "query": "T | fork (as U | project X) (where X in ((U | project X)))",
+      "probe": "U | project X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ],
+      "binding_only": true
+    },
+    {
+      "name": "fork-later-as-sibling",
+      "query": "T | fork (project X | as U) (where X in ((U | project X)))",
+      "probe": "U | project X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ],
+      "binding_only": true
+    },
+    {
+      "name": "fork-earlier-sibling",
+      "query": "T | fork (where X in ((U | project X))) (project X | as U)",
+      "probe": "U | project X",
+      "symbol": "U",
+      "alias": false,
+      "sources": [
+        "T",
+        "U"
+      ],
+      "binding_only": true
+    },
+    {
+      "name": "fork-exports-as U | project X",
+      "query": "T | fork (as U | project X) (project X) | union U",
+      "probe": "U",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ],
+      "binding_only": true
+    },
+    {
+      "name": "facet-exports-as U | project X",
+      "query": "T | facet by X with (as U | project X) | union U",
+      "probe": "U",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ],
+      "binding_only": true
+    },
+    {
+      "name": "fork-exports-project X | as U",
+      "query": "T | fork (project X | as U) (project X) | union U",
+      "probe": "U",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ],
+      "binding_only": true
+    },
+    {
+      "name": "facet-exports-project X | as U",
+      "query": "T | facet by X with (project X | as U) | union U",
+      "probe": "U",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ],
+      "binding_only": true
+    },
+    {
+      "name": "facet-leading-as-inner",
+      "query": "T | facet by X with (as U | where X in ((U | project X)))",
+      "probe": "U | project X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ],
+      "binding_only": true
+    },
+    {
+      "name": "facet-as-after-use",
+      "query": "T | facet by X with (where X in ((U | project X)) | as U)",
+      "probe": "U | project X",
+      "symbol": "U",
+      "alias": false,
+      "sources": [
+        "T",
+        "U"
+      ],
+      "binding_only": true
+    },
+    {
+      "name": "mv-apply-function-isolation",
+      "query": "let F=(){T | mv-apply Z=dynamic([1]) on (as U | project X)}; V | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": false,
+      "sources": [
+        "V",
+        "U"
+      ],
+      "join_sources": [
+        [
+          "U"
+        ]
+      ]
+    },
+    {
+      "name": "partition-isolates-nested-mv-apply",
+      "query": "T | partition by X (mv-apply Z=dynamic([1]) on (as U | project X)) | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": false,
+      "sources": [
+        "T",
+        "U"
+      ],
+      "join_sources": [
+        [
+          "U"
+        ]
+      ]
+    },
+    {
+      "name": "partition-quoted-key-isolation",
+      "query": "T | partition by ['X'] (project X | as U) | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": false,
+      "sources": [
+        "T",
+        "U"
+      ],
+      "join_sources": [
+        [
+          "U"
+        ]
+      ]
     }
   ]
 }

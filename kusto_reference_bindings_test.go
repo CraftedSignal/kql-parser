@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -17,6 +18,9 @@ func TestKustoReferenceSourceBindings(t *testing.T) {
 	var fixture struct {
 		Cases []struct {
 			Name        string     `json:"name"`
+			BindingOnly bool       `json:"binding_only"`
+			Probe       string     `json:"probe"`
+			Alias       bool       `json:"alias"`
 			Query       string     `json:"query"`
 			Sources     []string   `json:"sources"`
 			JoinSources [][]string `json:"join_sources"`
@@ -30,6 +34,21 @@ func TestKustoReferenceSourceBindings(t *testing.T) {
 	}
 	for _, tc := range fixture.Cases {
 		t.Run(tc.Name, func(t *testing.T) {
+			if tc.BindingOnly {
+				// These official-valid fork/facet bodies still have independent
+				// parser normalization limitations. Test the scope classifier
+				// against the same oracle without claiming public syntax parity.
+				at := strings.LastIndex(tc.Query, tc.Probe)
+				if at < 0 {
+					t.Fatal("missing scope probe")
+				}
+				scan := &sourcePatternScan{aliases: sourceAliasBindings(tc.Query, searchTokens(tc.Query, nil), nil)}
+				_, alias := scan.aliasSelector(tc.Query[at:], at)
+				if alias != tc.Alias {
+					t.Fatalf("binding-only alias=%t want %t", alias, tc.Alias)
+				}
+				return
+			}
 			assertShortSourceAPIs(t, tc.Query, tc.Sources)
 			if tc.JoinSources != nil {
 				extracted, semantic := ExtractConditions(tc.Query), AnalyzeQuery(tc.Query)
