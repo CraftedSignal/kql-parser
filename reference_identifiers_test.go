@@ -17,3 +17,16 @@ func TestValidateManyQuotedKeywordMembers(t *testing.T) {
 		t.Fatalf("valid query rejected: %v", errors)
 	}
 }
+
+func TestValidateManyQuotedTableNames(t *testing.T) {
+	// Resolving source-map ownership for many quoted path components must scale
+	// with the query rather than scanning all source pieces for each component.
+	names := make([]string, 150)
+	for i := range names {
+		names[i] = `DB.['where']`
+	}
+	query := `T | union ` + strings.Join(names, `, `)
+	if errors := Validate(query); len(errors) != 0 {
+		t.Fatalf("valid query rejected: %v", errors)
+	}
+}

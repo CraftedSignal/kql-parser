@@ -36,8 +36,139 @@ func reservedDeclarationColumn(column IColumnNameContext) bool {
 	return column != nil && column.Identifier() != nil && isReservedColumnDeclaration(column.Identifier().GetText())
 }
 
-func reservedScalarReferenceDiagnostic(tree antlr.Tree, source *kqlMappedSource, budget *parseBudget) string {
+// A let header is removed during normalization, including headers inside let
+// function bodies. Check authored tokens at statement boundaries before that
+// information is lost. Comments and strings cannot introduce token boundaries.
+func reservedLetDeclaration(tokens []antlr.Token, budget *parseBudget) bool {
+	previous := antlr.TokenEOF
+	var candidate antlr.Token
+	pending := 0
+	for _, token := range tokens {
+		budget.step()
+		if token.GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		kind := token.GetTokenType()
+		switch pending {
+		case 1:
+			candidate = token
+			pending = 2
+		case 2:
+			if kind == KQLLexerASSIGN && candidate.GetTokenType() != KQLLexerQUOTED_IDENTIFIER &&
+				(isReservedScalarReference(candidate.GetText()) || isReservedColumnDeclaration(candidate.GetText())) {
+				return true
+			}
+			pending = 0
+		}
+		if kind == KQLLexerLET && (previous == antlr.TokenEOF || previous == KQLLexerSEMICOLON || previous == KQLLexerLBRACE) {
+			pending = 1
+		}
+		previous = kind
+	}
+	return false
+}
+
+func isBooleanKeyword(name string) bool { return name == "true" || name == "false" }
+
+// Only apply source-name rules to contexts represented in the reference
+// matrix. Other tableName users have their own contextual grammar.
+func isCheckedTableSource(node *TableNameContext) bool {
+	switch node.GetParent().(type) {
+	case *TabularSourceContext, *UnionTableContext, *JoinOperatorContext, *LookupOperatorContext:
+		return true
+	default:
+		return false
+	}
+}
+
+// A bracket rewrite may map several normalized path components to the same
+// original span. Lex the complete authored path once to recover which exact
+// component was quoted; checking each rewritten token's span is ambiguous.
+func sourceComponentQuotes(authored string, count int, budget *parseBudget) ([3]bool, bool) {
+	var quoted [3]bool
+	if count < 2 || count > len(quoted) {
+		return quoted, false
+	}
+	errors := &errorListener{budget: budget}
+	stream := preflight(authored, budget, false, errors)
+	if len(errors.errors) != 0 {
+		return quoted, false
+	}
+	wantName, index := true, 0
+	for _, token := range stream.GetAllTokens() {
+		budget.step()
+		if token.GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		kind := token.GetTokenType()
+		if kind == antlr.TokenEOF {
+			break
+		}
+		if wantName {
+			if kind == KQLLexerDOT || index >= count {
+				return quoted, false
+			}
+			quoted[index] = kind == KQLLexerQUOTED_IDENTIFIER
+			index++
+		} else if kind != KQLLexerDOT {
+			return quoted, false
+		}
+		wantName = !wantName
+	}
+	return quoted, index == count && !wantName
+}
+
+// A later bracket rewrite can include the preceding postfix operator in the
+// same mapped span. If the span begins at a dot, inspect the next authored
+// token rather than assuming its trailing bracket belongs to this operator.
+func authoredPostfixQuoted(authored string, budget *parseBudget) (bool, bool) {
+	text := strings.TrimSpace(authored)
+	if !strings.HasPrefix(text, ".") && !strings.HasPrefix(text, "?.") {
+		return strings.HasSuffix(text, "]"), true
+	}
+	listener := &errorListener{budget: budget}
+	stream := preflight(text, budget, false, listener)
+	if len(listener.errors) != 0 {
+		return false, false
+	}
+	seen := 0
+	for _, token := range stream.GetAllTokens() {
+		budget.step()
+		if token.GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		if token.GetTokenType() == antlr.TokenEOF {
+			break
+		}
+		if seen == 0 {
+			if token.GetTokenType() != KQLLexerDOT && token.GetTokenType() != KQLLexerQUESTIONDOT {
+				return false, false
+			}
+			seen++
+			continue
+		}
+		return token.GetTokenType() == KQLLexerQUOTED_IDENTIFIER, true
+	}
+	return false, false
+}
+
+func reservedIdentifierDiagnostic(tree antlr.Tree, source *kqlMappedSource, budget *parseBudget) string {
 	var owners *kqlSourceOwners
+	authoredSource := func(ctx antlr.ParserRuleContext) (string, bool) {
+		if owners == nil {
+			owners = &kqlSourceOwners{source: source, runeBytes: newKQLRuneByteIndex(source.Text, budget)}
+			owners.pieceOffsets = make([]int, len(source.Pieces)+1)
+			for i, piece := range source.Pieces {
+				budget.step()
+				owners.pieceOffsets[i+1] = owners.pieceOffsets[i] + len(piece.Text)
+			}
+		}
+		return owners.authoredContext(ctx, budget)
+	}
+	authoredQuoted := func(ctx antlr.ParserRuleContext) (bool, bool) {
+		authored, ok := authoredSource(ctx)
+		return strings.HasSuffix(strings.TrimSpace(authored), "]"), ok
+	}
 	var walk func(antlr.Tree) string
 	walk = func(tree antlr.Tree) string {
 		if tree == nil {
@@ -45,6 +176,57 @@ func reservedScalarReferenceDiagnostic(tree antlr.Tree, source *kqlMappedSource,
 		}
 		budget.step()
 		switch node := tree.(type) {
+		case *TableNameContext:
+			if isCheckedTableSource(node) && node.Identifier() != nil {
+				name := node.Identifier().GetText()
+				_, bare := node.GetParent().(*TabularSourceContext)
+				_, union := node.GetParent().(*UnionTableContext)
+				if (isReservedScalarReference(name) && (!bare || name != "project")) || (union && isBooleanKeyword(name)) {
+					return "reserved keyword table name requires quoting"
+				}
+			}
+		case *QualifiedTableNameContext:
+			parent, ok := node.GetParent().(*TableNameContext)
+			if ok && isCheckedTableSource(parent) && node.Identifier() != nil {
+				name := node.Identifier().GetText()
+				if isReservedScalarReference(name) || isBooleanKeyword(name) {
+					quoted, ok := authoredQuoted(node.Identifier())
+					if !ok {
+						return "unable to verify table name spelling"
+					}
+					if !quoted {
+						return "reserved keyword table name requires quoting"
+					}
+				}
+			}
+		case *DatabaseTableNameContext:
+			parent, ok := node.GetParent().(*TableNameContext)
+			if ok && isCheckedTableSource(parent) {
+				identifiers := node.AllIdentifier()
+				var quoted [3]bool
+				resolved := false
+				for i, identifier := range identifiers {
+					budget.step()
+					name := identifier.GetText()
+					if isReservedScalarReference(name) || (i > 0 && isBooleanKeyword(name)) {
+						if !resolved {
+							authored, found := authoredSource(node)
+							if !found {
+								return "unable to verify table name spelling"
+							}
+							var valid bool
+							quoted, valid = sourceComponentQuotes(authored, len(identifiers), budget)
+							if !valid {
+								return "unable to verify table name spelling"
+							}
+							resolved = true
+						}
+						if !quoted[i] {
+							return "reserved keyword table name requires quoting"
+						}
+					}
+				}
+			}
 		case *ColumnNameContext:
 			reserved := reservedDeclarationColumn(node)
 			if reserved {
@@ -84,19 +266,15 @@ func reservedScalarReferenceDiagnostic(tree antlr.Tree, source *kqlMappedSource,
 			if identifier := node.Identifier(); identifier != nil && isReservedScalarReference(identifier.GetText()) {
 				// Bracket access is normalized to a dot access. Recover its authored
 				// spelling before deciding whether the member was quoted.
-				if owners == nil {
-					owners = &kqlSourceOwners{source: source, runeBytes: newKQLRuneByteIndex(source.Text, budget)}
-					owners.pieceOffsets = make([]int, len(source.Pieces)+1)
-					for i, piece := range source.Pieces {
-						budget.step()
-						owners.pieceOffsets[i+1] = owners.pieceOffsets[i] + len(piece.Text)
-					}
-				}
-				authored, ok := owners.authoredContext(node, budget)
+				authored, ok := authoredSource(node)
 				if !ok {
 					return "unable to verify keyword reference spelling"
 				}
-				if !strings.HasSuffix(strings.TrimSpace(authored), "]") {
+				quoted, ok := authoredPostfixQuoted(authored, budget)
+				if !ok {
+					return "unable to verify keyword reference spelling"
+				}
+				if !quoted {
 					return "reserved keyword reference requires quoting"
 				}
 			}

@@ -177,6 +177,91 @@
       "name": "make-series unaliased",
       "query": "T | make-series count() on X step 1",
       "valid": true
+    },
+    {
+      "name": "project accepted as bare source",
+      "query": "project | where X==1",
+      "valid": true
+    },
+    {
+      "name": "nested reserved let",
+      "query": "let F=(){ let where=1; 42 }; T | where X==1",
+      "valid": false
+    },
+    {
+      "name": "nested quoted let",
+      "query": "let F=(){ let ['where']=1; 42 }; T | where X==1",
+      "valid": true
+    },
+    {
+      "name": "nested let field",
+      "query": "let F=(){ T | where let==1 }; T | where X==1",
+      "valid": true
+    },
+    {
+      "name": "second reserved let",
+      "query": "let A=1; // hi\nlet where=2; T | where X==1",
+      "valid": false
+    },
+    {
+      "name": "let in comment",
+      "query": "let A=1; // let where=2;\n T | where let==1",
+      "valid": true
+    },
+    {
+      "name": "let in dynamic string",
+      "query": "let A=dynamic({\"let where=1\": 1}); T | where let==1",
+      "valid": true
+    },
+    {
+      "name": "reserved first with quoted suffix",
+      "query": "where.['foo'] | where X==1",
+      "valid": false
+    },
+    {
+      "name": "same reserved name in first and quoted suffix",
+      "query": "where.['where'] | where X==1",
+      "valid": false
+    },
+    {
+      "name": "reserved middle with same quoted suffix",
+      "query": "DB.where.['where'] | where X==1",
+      "valid": false
+    },
+    {
+      "name": "bare member followed by same quoted member",
+      "query": "T | where X.where['where']==1",
+      "valid": false
+    },
+    {
+      "name": "bare member followed by quoted member",
+      "query": "T | where X.where['other']==1",
+      "valid": false
+    },
+    {
+      "name": "quoted member followed by bare member",
+      "query": "T | where X['where'].where==1",
+      "valid": false
+    },
+    {
+      "name": "repeated quoted member",
+      "query": "T | where X['where']['where']==1",
+      "valid": true
+    },
+    {
+      "name": "nested bare member followed by quoted member",
+      "query": "T | where X.foo.where['where']==1",
+      "valid": false
+    },
+    {
+      "name": "quoted prefix bare and quoted member",
+      "query": "T | where X['foo'].where['where']==1",
+      "valid": false
+    },
+    {
+      "name": "quoted member after dotted prefix",
+      "query": "T | where X.foo.['where']==1",
+      "valid": true
     }
   ],
   "matrices": [
@@ -429,6 +514,289 @@
         {
           "name": "print",
           "template": "print ['{name}']=1",
+          "valid": true
+        }
+      ]
+    },
+    {
+      "name": "reserved bare sources",
+      "names": [
+        "where",
+        "union",
+        "search",
+        "set",
+        "as",
+        "by",
+        "of",
+        "print",
+        "asc",
+        "desc",
+        "string",
+        "int",
+        "long",
+        "datetime",
+        "timespan",
+        "dynamic",
+        "real",
+        "double",
+        "decimal",
+        "to"
+      ],
+      "patterns": [
+        {
+          "name": "root",
+          "template": "{name} | where X==1",
+          "valid": false
+        },
+        {
+          "name": "nested",
+          "template": "T | join ({name} | where X==1) on X",
+          "valid": false
+        }
+      ]
+    },
+    {
+      "name": "reserved joined sources",
+      "names": [
+        "where",
+        "project",
+        "union",
+        "search",
+        "set",
+        "as",
+        "by",
+        "of",
+        "print",
+        "asc",
+        "desc",
+        "string",
+        "int",
+        "long",
+        "datetime",
+        "timespan",
+        "dynamic",
+        "real",
+        "double",
+        "decimal",
+        "to"
+      ],
+      "patterns": [
+        {
+          "name": "join",
+          "template": "T | join {name} on X",
+          "valid": false
+        },
+        {
+          "name": "lookup",
+          "template": "T | lookup {name} on X",
+          "valid": false
+        },
+        {
+          "name": "first qualifier",
+          "template": "{name}.Table | where X==1",
+          "valid": false
+        }
+      ]
+    },
+    {
+      "name": "reserved qualified sources",
+      "names": [
+        "where",
+        "project",
+        "union",
+        "search",
+        "set",
+        "as",
+        "by",
+        "of",
+        "print",
+        "asc",
+        "desc",
+        "string",
+        "int",
+        "long",
+        "datetime",
+        "timespan",
+        "dynamic",
+        "real",
+        "double",
+        "decimal",
+        "to",
+        "true",
+        "false"
+      ],
+      "patterns": [
+        {
+          "name": "union",
+          "template": "T | union {name}",
+          "valid": false
+        },
+        {
+          "name": "qualified",
+          "template": "database(\"db\").{name} | where X==1",
+          "valid": false
+        },
+        {
+          "name": "final qualifier",
+          "template": "DB.{name} | where X==1",
+          "valid": false
+        }
+      ]
+    },
+    {
+      "name": "reserved let declarations",
+      "names": [
+        "where",
+        "project",
+        "union",
+        "search",
+        "set",
+        "as",
+        "by",
+        "of",
+        "print",
+        "asc",
+        "desc",
+        "string",
+        "int",
+        "long",
+        "datetime",
+        "timespan",
+        "dynamic",
+        "real",
+        "double",
+        "decimal",
+        "to",
+        "true",
+        "false",
+        "kind"
+      ],
+      "patterns": [
+        {
+          "name": "let",
+          "template": "let {name}=1; T | where X==1",
+          "valid": false
+        }
+      ]
+    },
+    {
+      "name": "quoted source and let names",
+      "names": [
+        "where",
+        "project",
+        "union",
+        "search",
+        "set",
+        "as",
+        "by",
+        "of",
+        "print",
+        "asc",
+        "desc",
+        "string",
+        "int",
+        "long",
+        "datetime",
+        "timespan",
+        "dynamic",
+        "real",
+        "double",
+        "decimal",
+        "to",
+        "true",
+        "false",
+        "kind"
+      ],
+      "patterns": [
+        {
+          "name": "root",
+          "template": "['{name}'] | where X==1",
+          "valid": true
+        },
+        {
+          "name": "union",
+          "template": "T | union ['{name}']",
+          "valid": true
+        },
+        {
+          "name": "join",
+          "template": "T | join ['{name}'] on X",
+          "valid": true
+        },
+        {
+          "name": "qualified",
+          "template": "database('db').['{name}'] | where X==1",
+          "valid": true
+        },
+        {
+          "name": "let",
+          "template": "let ['{name}']=1; T | where X==1",
+          "valid": true
+        }
+      ]
+    },
+    {
+      "name": "allowed source keywords",
+      "names": [
+        "true",
+        "false",
+        "kind"
+      ],
+      "patterns": [
+        {
+          "name": "root",
+          "template": "{name} | where X==1",
+          "valid": true
+        },
+        {
+          "name": "join",
+          "template": "T | join {name} on X",
+          "valid": true
+        }
+      ]
+    },
+    {
+      "name": "quoted dotted source components",
+      "names": [
+        "where",
+        "project",
+        "union",
+        "search",
+        "set",
+        "as",
+        "by",
+        "of",
+        "print",
+        "asc",
+        "desc",
+        "string",
+        "int",
+        "long",
+        "datetime",
+        "timespan",
+        "dynamic",
+        "real",
+        "double",
+        "decimal",
+        "to",
+        "true",
+        "false",
+        "kind"
+      ],
+      "patterns": [
+        {
+          "name": "last",
+          "template": "DB.['{name}'] | where X==1",
+          "valid": true
+        },
+        {
+          "name": "middle",
+          "template": "DB.['{name}'].Table | where X==1",
+          "valid": true
+        },
+        {
+          "name": "last triple",
+          "template": "DB.Schema.['{name}'] | where X==1",
           "valid": true
         }
       ]

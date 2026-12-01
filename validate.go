@@ -45,6 +45,10 @@ func validateContext(ctx context.Context, query string, limits parseLimits) (err
 			return []string{"block comments are not valid Kusto syntax; use // comments"}
 		}
 	}
+	if reservedLetDeclaration(rawStream.GetAllTokens(), budget) {
+		budget.reserveOutput(1)
+		return []string{"reserved keyword let declaration requires quoting"}
+	}
 	normalization := &kqlNormalizationMetadata{mapped: newKQLMappedSource(query, budget), selectorPreflight: selectorInventory}
 	normalized := normalizeBudgetedMetadata(query, true, budget, normalization)
 	listener := &errorListener{budget: budget}
@@ -59,7 +63,7 @@ func validateContext(ctx context.Context, query string, limits parseLimits) (err
 		return []string{"query must contain at least one tabular expression statement"}
 	}
 	if len(listener.errors) == 0 {
-		if diagnostic := reservedScalarReferenceDiagnostic(tree, normalization.mapped, budget); diagnostic != "" {
+		if diagnostic := reservedIdentifierDiagnostic(tree, normalization.mapped, budget); diagnostic != "" {
 			budget.reserveOutput(1)
 			return []string{diagnostic}
 		}
