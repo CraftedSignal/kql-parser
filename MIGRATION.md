@@ -163,3 +163,15 @@ unknown input dependencies remain unknown. Extraction/analysis still preserve
 valid queries without parse errors. The input-event-type proof excludes search,
 including persisted pre-fix graphs marked as complete preserving filters. Use
 where/filter-only proofs or treat the event type as unknown.
+
+## Authored parse stages in pipeline metadata
+
+`Pipeline.Operators` and the public `PipeStage` ordinals now include authored
+`parse` and `parse-where` operators. These operators were previously removed
+before pipeline indexing, which could assign later filters to an earlier stage.
+The dataflow stage keeps the authored command and source and remains opaque;
+this change does not claim parsed-column bindings. `parse-where` continues to
+make whole-query predicate extraction incomplete because it filters rows that
+fail to match. Consumers persisting stage coordinates should account for the
+corrected ordinal/count when upgrading. Parser-only normalization text is not
+published as a query command or source.
