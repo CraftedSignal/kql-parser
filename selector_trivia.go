@@ -12,8 +12,10 @@ import (
 // second source scan when no separated selector can reach normalization.
 type kqlSelectorPreflight struct {
 	previous             antlr.Token
+	beforePrevious       antlr.Token
 	possible             bool
 	dottedSourcePossible bool
+	emptyIndex           bool
 }
 
 func (inventory *kqlSelectorPreflight) observe(token antlr.Token, budget *parseBudget) {
@@ -22,6 +24,9 @@ func (inventory *kqlSelectorPreflight) observe(token antlr.Token, budget *parseB
 	}
 	kind := token.GetTokenType()
 	previous := inventory.previous
+	if !inventory.emptyIndex && emptyIndexToken(token, previous, inventory.beforePrevious, budget) {
+		inventory.emptyIndex = true
+	}
 	if kind == KQLLexerERROR_CHAR {
 		inventory.possible = true
 		inventory.dottedSourcePossible = true
@@ -39,7 +44,7 @@ func (inventory *kqlSelectorPreflight) observe(token antlr.Token, budget *parseB
 			}
 		}
 	}
-	inventory.previous = token
+	inventory.beforePrevious, inventory.previous = inventory.previous, token
 }
 
 // normalizeFilterSelectorTrivia joins a separated quoted selector to a scalar

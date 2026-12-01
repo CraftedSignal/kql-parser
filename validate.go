@@ -45,6 +45,10 @@ func validateContext(ctx context.Context, query string, limits parseLimits) (err
 			return []string{"block comments are not valid Kusto syntax; use // comments"}
 		}
 	}
+	if selectorInventory.emptyIndex {
+		budget.reserveOutput(1)
+		return []string{"empty index expression"}
+	}
 	if reservedLetDeclaration(rawStream.GetAllTokens(), budget) {
 		budget.reserveOutput(1)
 		return []string{"reserved keyword let declaration requires quoting"}

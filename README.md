@@ -262,10 +262,11 @@ implement the added accessor. See [Microsoft's sample-distinct reference](https:
 must implement the added accessor. Generated source and series output lineage
 remain opaque.
 
-Unscoped dotted expressions with bracket-quoted components are accepted in source
-position. Without schema information they can be dynamic property accesses,
-so extraction does not claim their final component as a physical table and
-marks their input lineage opaque. A standalone ambiguous expression is
+Unscoped indexed source expressions, including dotted expressions with
+bracket-quoted components, can be dynamic property accesses. Without schema
+information extraction does not claim their components as physical tables and
+marks their input lineage opaque, including through `let` aliases and
+`materialize(...)`. A standalone ambiguous expression is
 diagnosed as an invalid bare table source. The generated `DatabaseTableName` context
 retains its identifier accessors and adds `AllQUOTED_IDENTIFIER` and
 `QUOTED_IDENTIFIER`; custom implementations must provide those accessors.

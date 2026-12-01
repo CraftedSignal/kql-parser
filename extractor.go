@@ -210,6 +210,7 @@ type conditionExtractor struct {
 	searchOrder         []ISearchOperatorContext
 	inSearch            int
 	letNames            map[string]bool
+	ambiguousLets       map[string]bool
 	membership          *membershipProtection
 	typed               *typedProtection
 	subqueryMarkers     []int // Rune offsets of synthetic unresolved IN-subquery literals
@@ -6754,6 +6755,10 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	budget.input(query)
 	selectorInventory := &kqlSelectorPreflight{}
 	rawStream := preflight(query, budget, false, nil, selectorInventory)
+	if selectorInventory.emptyIndex {
+		budget.reserveOutput(1)
+		return &ParseResult{Conditions: []Condition{}, Errors: []string{"empty index expression"}}
+	}
 	unionHeaderScan := &kqlSourceRecorder{Budget: budget}
 	if hasMalformedUnionParameters(scanUnionParameterSpans(query, unionHeaderScan)) {
 		budget.reserveOutput(1)
@@ -6848,6 +6853,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		subqueryMarkers:     normalization.subqueryOffsets,
 	}
 	letStatements := extractLetStatements(query, budget)
+	extractor.ambiguousLets = ambiguousLetBindings(letStatements, source.AmbiguousLets, budget)
 	var partitionPredicateCandidates []kqlPartitionPredicateCandidate
 	if source.Mapped == nil && len(letStatements) == 0 {
 		partitionPredicateCandidates = authoredPartitionPredicateCandidates(query, rawStream.GetAllTokens(), budget)
@@ -7277,6 +7283,7 @@ func (e *conditionExtractor) extractTabularExpressionSource(ctx ITabularExpressi
 			}
 		}
 		child.LexicalLets = e.letNames
+		child.AmbiguousLets = e.ambiguousLets
 		return child, true
 	}
 	return kqlExtractionSource{}, false
@@ -9519,6 +9526,11 @@ func skipLeadingKQLComments(text string, budget *parseBudget) string {
 func leadingDataSource(statement string, letNames map[string]bool, budgets ...*parseBudget) string {
 	budget := suppliedBudget(budgets)
 	statement = strings.TrimSpace(statement)
+	if strings.Contains(statement, "[") {
+		if _, ok := indexedSource(statement, budget); ok {
+			return ""
+		}
+	}
 	if strings.Contains(statement, "[") && strings.Contains(statement, ".") {
 		if _, ok := dottedQuotedSource(statement, budget); ok {
 			return ""
