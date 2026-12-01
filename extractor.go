@@ -2629,23 +2629,32 @@ func normalizeDistinctColumns(query string, recorders ...*kqlSourceRecorder) str
 
 		// Find the end of the distinct clause (next pipe, newline, or end)
 		endPos := len(query)
+		columnEnd := distinctStart
 		for i := distinctStart; i < len(query); i++ {
 			if query[i] == '|' || query[i] == '\n' {
 				endPos = i
 				break
 			}
+			if !isKQLSpaceByte(query[i]) {
+				columnEnd = i + 1
+			}
 		}
 
 		// Process the column list
-		columnPart := query[distinctStart:endPos]
+		// Whitespace immediately before the pipe/newline belongs to the
+		// surrounding query owner, not necessarily this distinct stage (for
+		// example, a distinct nested in toscalar()). Keep that trivia outside
+		// the replacement span so source provenance stays within the operator.
+		columnPart := query[distinctStart:columnEnd]
 		normalizedCols := normalizeDistinctColumnList(columnPart)
 		if recorder != nil && normalizedCols != columnPart {
-			recorder.Replace(distinctStart, endPos, normalizedCols, "normalizeDistinctColumns")
+			recorder.Replace(distinctStart, columnEnd, normalizedCols, "normalizeDistinctColumns")
 		}
 
 		// Write everything up to distinctStart, then the normalized columns
 		b.WriteString(query[lastCopied:distinctStart])
 		b.WriteString(normalizedCols)
+		b.WriteString(query[columnEnd:endPos])
 		lastCopied = endPos
 		// Adjust searchFrom relative to what's been written vs original
 		// Since we're searching lowerQuery (original), we need to advance past endPos
