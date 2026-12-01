@@ -214,6 +214,7 @@ type conditionExtractor struct {
 	typed               *typedProtection
 	subqueryMarkers     []int // Rune offsets of synthetic unresolved IN-subquery literals
 	unsupportedSubquery bool
+	scalarScopedFilter  bool // a separately collected filter belongs to toscalar input
 	emptyColumnStages   map[*TabularOperatorContext]bool
 	originalQuery       string // normalized query text for extracting subexpressions
 }
@@ -6646,7 +6647,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 	}
 	unionExpressionIncomplete := len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && hasUnionBranchFilters(tree, budget)
-	expressionIncomplete := findInputExpressionIncomplete || partitionExpressionIncomplete || parseWhereExpressionIncomplete || mvApplyExpressionIncomplete || forkFacetExpressionIncomplete || len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && (unionExpressionIncomplete || letExpressionIncomplete)
+	expressionIncomplete := extractor.scalarScopedFilter || findInputExpressionIncomplete || partitionExpressionIncomplete || parseWhereExpressionIncomplete || mvApplyExpressionIncomplete || forkFacetExpressionIncomplete || len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && (unionExpressionIncomplete || letExpressionIncomplete)
 	var expressionFragments []*ConditionExpression
 	if expressionIncomplete {
 		expression = nil
@@ -6703,11 +6704,18 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 				warning = mvApplyExpressionIncompleteNote
 			}
 		}
+		if warning == "" && extractor.scalarScopedFilter {
+			warning = scalarScopedFilterNote
+		}
 		if warning == "" && findInputExpressionIncomplete {
 			warning = findInputExpressionIncompleteNote
 		}
 		budget.reserveMetadataStrings(1, warning)
 		dataflowWarnings = append(dataflowWarnings, warning)
+		if extractor.scalarScopedFilter && warning != scalarScopedFilterNote {
+			budget.reserveMetadataStrings(1, scalarScopedFilterNote)
+			dataflowWarnings = append(dataflowWarnings, scalarScopedFilterNote)
+		}
 		if findInputExpressionIncomplete && warning != findInputExpressionIncompleteNote {
 			budget.reserveMetadataStrings(1, findInputExpressionIncompleteNote)
 			dataflowWarnings = append(dataflowWarnings, findInputExpressionIncompleteNote)
@@ -9224,6 +9232,8 @@ func findMatchingParen(s string, open int) int {
 // extractPortableConditions extracts translatable conditions from KQL shapes
 // that parse successfully but do not produce portable predicates in the tree walker.
 const portableLetPredicateScopeNote = "portable predicate extraction skipped let-scoped filters because their source pipeline ownership is unavailable"
+const scalarScopedFilterNote = "boolean-expression: scalar subquery filters belong to a separate pipeline, so no complete expression can be published"
+
 const parseWhereExpressionIncompleteNote = "boolean-expression: parse-where can filter rows whose pattern does not match, so no complete expression can be published"
 const mvApplyExpressionIncompleteNote = "boolean-expression: mv-apply on-clause filters can remove rows but are not represented, so no complete expression can be published"
 

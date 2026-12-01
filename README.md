@@ -131,6 +131,14 @@ and grain. `Dataflow.Complete` describes represented pipeline stage and field
 lineage under this graph model; it is not a general query-equivalence signal
 or a guarantee that rows, multiplicity, order, or grain are preserved.
 
+A separately extracted `toscalar` input filter belongs to the scalar query,
+not the surrounding pipeline. When such a filter is present, `Expression` is
+withheld and `ExpressionIncomplete` is true; filter-local
+`ExpressionFragments` and pipeline provenance remain available. This is a
+compatibility change from the earlier combined expression. A `toscalar` inside
+an otherwise represented `where` predicate remains part of that scalar
+predicate.
+
 `top-nested` output lineage remains opaque. Filters following the operator
 remain in the Boolean expression even when its expressions contain quoted
 parentheses or comment markers. An unmatched boundary is reported rather than
