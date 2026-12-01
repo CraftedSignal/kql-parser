@@ -295,6 +295,11 @@ func (b *kqlDataflowBuilder) inputScope(pipeline int) string {
 	}
 	mode := "input"
 	opaque := b.opaqueInputs[pipeline]
+	if !opaque && pipeline >= 0 && pipeline < len(b.extractor.pipelines) && b.extractor.pipelines[pipeline].Operator == "union" {
+		if _, _, call := unqualifiedSourceCall(source, b.budget); call && qualifiedDataSource(source, nil, b.budget) == "" {
+			opaque = true
+		}
+	}
 	if !opaque && strings.ContainsAny(source, "[.") {
 		_, opaque = indexedSource(source, b.budget)
 		if !opaque && strings.Contains(source, ".") {
