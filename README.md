@@ -67,6 +67,14 @@ decoding share the request's work/input/cancellation bounds. Datasource-name
 case policy remains a separate compatibility behavior. See Microsoft's
 [let-name syntax and scope](https://learn.microsoft.com/en-us/kusto/query/let-statement).
 
+Lookup RHS normalization recognizes `union` at tabular operator positions, not
+inside table or column names such as `UnionEvents` or `unionKey`. These ordinary
+RHS pipelines retain their authored source and child stages; genuine union
+inputs retain conservative opaque lookup handling. This corrects source and
+stage metadata without promoting lookup-child filters into outer row predicates.
+See Microsoft's [lookup syntax](https://learn.microsoft.com/en-us/kusto/query/lookup-operator)
+and [union syntax](https://learn.microsoft.com/en-us/kusto/query/union-operator).
+
 OR grouping and `DeduplicateConditions` now distinguish case-sensitive column
 names, right-hand field references, stages, and pipelines. Literal equality to
 `"*"` is retained. The dedup helper keeps only the latest stage for each exact

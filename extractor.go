@@ -2214,6 +2214,68 @@ func stripReturnTypeAnnotations(query string, recorders ...*kqlSourceRecorder) s
 	return result
 }
 
+// lookupContainsUnionOperator scans the syntax-masked RHS. Parentheses inherit
+// tabular ownership only at a source position or as join/lookup inputs; scalar
+// parentheses (for example project (union)) cannot introduce an operator.
+func lookupContainsUnionOperator(s string, budget *parseBudget) bool {
+	type scope struct{ tabular, start, inputs bool }
+	current := scope{tabular: true, start: true}
+	var parents []scope
+	for i := 0; i < len(s); {
+		budget.step()
+		c := s[i]
+		if c == 0 || c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+			i++
+			continue
+		}
+		switch c {
+		case '(':
+			childTabular := current.tabular && (current.start || current.inputs)
+			current.start = false
+			parents = appendTemporary(parents, budget, current)
+			current = scope{tabular: childTabular, start: childTabular}
+			i++
+			continue
+		case ')':
+			if len(parents) > 0 {
+				current = parents[len(parents)-1]
+				parents = parents[:len(parents)-1]
+			}
+			i++
+			continue
+		case '|':
+			if current.tabular {
+				current.start = true
+				current.inputs = false
+			}
+			i++
+			continue
+		}
+		if isIdentChar(c) || c >= 0x80 {
+			start := i
+			for i < len(s) && (isIdentChar(s[i]) || s[i] >= 0x80) {
+				budget.step()
+				i++
+			}
+			word := s[start:i]
+			if current.tabular && current.start {
+				if word == "union" {
+					return true
+				}
+				current.inputs = word == "join" || word == "lookup" || word == "materialize"
+			}
+			if word == "on" {
+				current.inputs = false
+			}
+			current.start = false
+			continue
+		}
+		current.start = false
+		i++
+	}
+	return false
+}
+
 // normalizeLookupSubquery simplifies complex expressions inside lookup subqueries
 // lookup (union T1, T2) -> lookup (LookupTable)
 // The grammar only supports simple table references inside lookup
@@ -2284,9 +2346,13 @@ func normalizeLookupSubquery(query string, recorders ...*kqlSourceRecorder) stri
 			break
 		}
 
-		// Check if content contains "union"
+		// Only a tabular union operator requires this opaque replacement.
 		content := lowerQuery[parenStart+1 : parenEnd-1]
-		if strings.Contains(content, "union") {
+		var budget *parseBudget
+		if recorder != nil {
+			budget = recorder.Budget
+		}
+		if lookupContainsUnionOperator(content, budget) {
 			// Replace entire (union ...) with (LookupTable)
 			// Keep the parens: copy up to parenStart+1, write "LookupTable", skip to parenEnd-1
 			b.WriteString(query[lastCopied : parenStart+1])
