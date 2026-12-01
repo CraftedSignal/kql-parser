@@ -68,17 +68,26 @@ func sourceAliasBindings(query string, tokens []antlr.Token, budget *parseBudget
 			}
 			budget.reserveWork(positions[hi] - positions[lo])
 			text := strings.TrimSpace(stripKQLComments(query[positions[lo]:positions[hi]]))
-			if strings.HasPrefix(text, "hint.materialized") {
-				text = strings.TrimSpace(text[len("hint.materialized"):])
-				if !strings.HasPrefix(text, "=") {
+			if strings.HasPrefix(text, "hint.") {
+				// Use the original lexer tokens so boolean spellings and identifier
+				// boundaries stay identical to the shared language lexer.
+				var hint [4]antlr.Token
+				n := 0
+				for j := i + 1; j < end && n < len(hint); j++ {
+					budget.step()
+					if tokens[j].GetChannel() == antlr.TokenDefaultChannel {
+						hint[n] = tokens[j]
+						n++
+					}
+				}
+				if n != len(hint) || hint[0].GetTokenType() != KQLLexerHINT_DOT ||
+					hint[1].GetText() != "materialized" || hint[2].GetTokenType() != KQLLexerASSIGN ||
+					(hint[3].GetTokenType() != KQLLexerTRUE && hint[3].GetTokenType() != KQLLexerFALSE) {
 					break
 				}
-				text = strings.TrimSpace(text[1:])
-				parts := strings.Fields(text)
-				if len(parts) < 2 || (parts[0] != "true" && parts[0] != "false") {
-					break
-				}
-				text = strings.TrimSpace(text[len(parts[0]):])
+				aliasStart := positions[hint[3].GetStop()+1]
+				budget.reserveWork(positions[hi] - aliasStart)
+				text = strings.TrimSpace(stripKQLComments(query[aliasStart:positions[hi]]))
 			}
 			name := text
 			if strings.HasPrefix(name, "[") {
