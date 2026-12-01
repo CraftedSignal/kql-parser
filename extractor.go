@@ -2317,9 +2317,9 @@ func normalizeLookupSubquery(query string, recorders ...*kqlSourceRecorder) stri
 	return result
 }
 
-// stripMvApplySubquery removes entire mv-apply statements that have on (subquery)
-// | mv-apply x = col on (subquery) -> (removed entirely)
-// The mv-apply with subquery isn't needed for condition extraction
+// stripMvApplySubquery hides on-clause bodies from outer condition extraction.
+// With source ownership, a mapped placeholder preserves the authored stage;
+// without it, the legacy normalization removes the entire operator.
 func stripMvApplySubquery(query string, recorders ...*kqlSourceRecorder) string {
 	lowerQuery := kqlSyntaxView(query, recorders...)
 	var b strings.Builder
@@ -2330,6 +2330,38 @@ func stripMvApplySubquery(query string, recorders ...*kqlSourceRecorder) string 
 	var recorder *kqlSourceRecorder
 	if len(recorders) > 0 && recorders[0] != nil && recorders[0].Source.Text == query {
 		recorder = recorders[0]
+	}
+
+	pieceIndex, pieceStart := 0, 0
+	// Edits are discovered in source order. Advance through the source pieces
+	// once rather than restarting an owner lookup for every mv-apply stage.
+	stageOwner := func(start, end int) (int, bool) {
+		checkedKQLSpan(kqlByteSpan{start, end}, recorder.Source.Text)
+		pieces := recorder.Source.Pieces
+		for pieceIndex < len(pieces) && pieceStart+len(pieces[pieceIndex].Text) <= start {
+			recorder.Budget.step()
+			pieceStart += len(pieces[pieceIndex].Text)
+			pieceIndex++
+		}
+		owner, at := -1, pieceStart
+		for i := pieceIndex; i < len(pieces) && at < end; i++ {
+			recorder.Budget.step()
+			piece := pieces[i]
+			next := at + len(piece.Text)
+			if next > start {
+				id := piece.OccurrenceID
+				for id >= 0 && id < len(recorder.Source.Occurrences) && recorder.Source.Occurrences[id].Kind != "stage" {
+					recorder.Budget.step()
+					id = recorder.Source.Occurrences[id].ParentID
+				}
+				if id < 0 || owner >= 0 && owner != id {
+					return 0, false
+				}
+				owner = id
+			}
+			at = next
+		}
+		return owner, owner >= 0
 	}
 
 	for {
@@ -2392,11 +2424,23 @@ func stripMvApplySubquery(query string, recorders ...*kqlSourceRecorder) string 
 			break
 		}
 
-		// Remove entire mv-apply statement from "| mv-apply" to closing paren
+		// Keep an inventoried operator as an opaque parser-only stage, so later
+		// stages retain their authored ordinals. The mapped owner restores the
+		// actual command and source in public dataflow; child predicates remain
+		// governed by the existing mv-apply completeness check.
+		placeholder := false
 		if recorder != nil {
-			recorder.Replace(idx, parenEnd, "", "stripMvApplySubquery")
+			if owner, ok := stageOwner(idx+2, idx+2+len("mv-apply")); ok {
+				recorder.ReplaceOwned(idx, parenEnd, "| take 0 ", "normalizeMvApplyStage", owner)
+				placeholder = true
+			} else {
+				recorder.Replace(idx, parenEnd, "", "stripMvApplySubquery")
+			}
 		}
 		b.WriteString(query[lastCopied:idx])
+		if placeholder {
+			b.WriteString("| take 0 ")
+		}
 		lastCopied = parenEnd
 		searchFrom = parenEnd
 		changed = true

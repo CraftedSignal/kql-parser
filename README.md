@@ -98,6 +98,11 @@ Within that `on` body, detection follows nested tabular inputs and nested
 pipeline is conservatively handled the same way as the existing `where` case,
 even though its filter may affect only the scalar computation rather than
 outer rows; this can overstate `ExpressionIncomplete` for that shape.
+The opaque `mv-apply` stage retains its authored source and pipeline position;
+later stages and conditions count it in `PipeStage` and pipeline operator counts.
+Previously, normalization could omit it from those counts and assign the same
+stage number to the removed operator and a later stage. The subquery itself
+remains unmodeled, and its predicates are not published as outer conditions.
 
 `find in (...)` inputs may contain query expressions, as documented in
 [Microsoft's find syntax](https://learn.microsoft.com/en-us/kusto/query/find-operator).
