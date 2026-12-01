@@ -248,6 +248,80 @@ func TestDataflowProjectAndRenameScopes(t *testing.T) {
 	}
 }
 
+func TestDataflowRenameFromProvenAbsentFieldIsOpaque(t *testing.T) {
+	for _, query := range []string{
+		`T | project x=source | project-rename y=missing | where y=="v"`,
+		`T | project-away missing | project-rename y=missing | where y=="v"`,
+		`T | project x=source | project-rename y=x | project-rename z=missing | where z=="v"`,
+	} {
+		for _, analyze := range []struct {
+			name string
+			call func(string) (errs []string, complete bool, stages []DataflowStage, bindings []FieldBinding, conditions []Condition)
+		}{
+			{
+				name: "extract",
+				call: func(query string) ([]string, bool, []DataflowStage, []FieldBinding, []Condition) {
+					result := ExtractConditions(query)
+					return result.Errors, result.Dataflow != nil && result.Dataflow.Complete, result.Dataflow.Stages, result.Dataflow.Bindings, result.Conditions
+				},
+			},
+			{
+				name: "analyze",
+				call: func(query string) ([]string, bool, []DataflowStage, []FieldBinding, []Condition) {
+					result := AnalyzeQuery(query)
+					return result.Errors, result.Dataflow != nil && result.Dataflow.Complete, result.Dataflow.Stages, result.Dataflow.Bindings, result.Conditions
+				},
+			},
+		} {
+			t.Run(analyze.name+"/"+query, func(t *testing.T) {
+				errs, complete, stages, bindings, conditions := analyze.call(query)
+				if len(errs) != 0 || complete || len(stages) < 3 || stages[len(stages)-2].Effect != "opaque" || len(stages[len(stages)-2].BindingIDs) != 0 || len(conditions) != 1 || conditions[0].FieldBinding == nil || conditions[0].FieldBinding.Kind != "unknown" {
+					t.Fatalf("rename from a proven-absent field must fail closed: errors=%v complete=%v stages=%+v bindings=%+v conditions=%+v", errs, complete, stages, bindings, conditions)
+				}
+				for _, binding := range bindings {
+					if binding.StageID == stages[len(stages)-2].ID {
+						t.Fatalf("opaque invalid rename leaked an alias binding: %+v", binding)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestDataflowRenameUnknownInputAndCascadingAliasesRemainSupported(t *testing.T) {
+	for _, query := range []string{
+		`T | project-rename y=x | where y=="v"`,
+		`T | project x=source | project-rename y=x | project-rename z=y | where z=="v"`,
+	} {
+		for _, analyze := range []struct {
+			name string
+			call func(string) (errs []string, complete bool, stages []DataflowStage, bindings []FieldBinding, conditions []Condition)
+		}{
+			{
+				name: "extract",
+				call: func(query string) ([]string, bool, []DataflowStage, []FieldBinding, []Condition) {
+					result := ExtractConditions(query)
+					return result.Errors, result.Dataflow != nil && result.Dataflow.Complete, result.Dataflow.Stages, result.Dataflow.Bindings, result.Conditions
+				},
+			},
+			{
+				name: "analyze",
+				call: func(query string) ([]string, bool, []DataflowStage, []FieldBinding, []Condition) {
+					result := AnalyzeQuery(query)
+					return result.Errors, result.Dataflow != nil && result.Dataflow.Complete, result.Dataflow.Stages, result.Dataflow.Bindings, result.Conditions
+				},
+			},
+		} {
+			t.Run(analyze.name+"/"+query, func(t *testing.T) {
+				errs, complete, stages, bindings, conditions := analyze.call(query)
+				if len(errs) != 0 || !complete || len(stages) < 2 || len(bindings) < 1 || len(conditions) != 1 || conditions[0].FieldBinding == nil || conditions[0].FieldBinding.Kind != "binding" {
+					t.Fatalf("valid rename must retain complete provenance: errors=%v complete=%v stages=%+v bindings=%+v conditions=%+v", errs, complete, stages, bindings, conditions)
+				}
+			})
+		}
+	}
+}
+
 func TestDataflowJoinChildOwnsItsBindings(t *testing.T) {
 	result := ExtractConditions(`T | extend x=parent | join (U | extend x=child | where x=="a") on Key | where x=="b"`)
 	if len(result.Errors) > 0 || result.Dataflow == nil || len(result.Joins) != 1 || result.Joins[0].Subsearch == nil || result.Joins[0].Subsearch.Dataflow == nil {

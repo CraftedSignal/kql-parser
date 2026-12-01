@@ -542,6 +542,13 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 				stage.Effect = "opaque"
 				break
 			}
+			// project-rename requires every source column to exist in its input.
+			// A closed projection or an earlier removal can prove that it does not;
+			// do not turn that invalid reference into a complete alias binding.
+			if b.lookupValue(input, oldName).Kind == "absent" {
+				stage.Effect = "opaque"
+				break
+			}
 			seen[newName] = true
 			seen[oldName] = true
 			oldSource, ok := b.owners.authoredContext(ids[1], b.budget)
@@ -631,6 +638,9 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 
 		mode = "opaque"
 		stage.BindingIDs = nil
+		// A partially processed rename or projection is not a proven output.
+		// Roll removals back with bindings before publishing the opaque scope.
+		removed = nil
 		b.flow.Bindings = b.flow.Bindings[:firstBinding]
 		b.diagnostic(&stage, "unsupported_stage_dataflow", "unrepresented "+stage.Command+" output")
 	} else if stage.Effect == "project" && mode == "closed" || stage.Effect == "aggregate" {
