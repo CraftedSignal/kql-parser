@@ -1,5 +1,11 @@
 # Scalar filter predicates
 
+`parse-kv` now accepts empty `with ()` and bracket-quoted key names. It remains
+opaque in dataflow. The generated `KvPairContext.Identifier()` accessor is
+unchanged and returns nil for quoted keys; use the new `QUOTED_IDENTIFIER()`
+accessor for those. Custom implementations of the generated `IKvPairContext`
+interface must implement the added accessor.
+
 Filters inside `fork` branches or a `facet ... with (...)` pipeline now cause
 `ExpressionIncomplete=true` and omit the root `Expression`. Earlier versions
 could publish an outer filter as though it described all result tables. Known

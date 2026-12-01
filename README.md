@@ -166,6 +166,13 @@ output scope. Check `Dataflow.Complete` and `Warnings` before using the graph:
 an opaque transform keeps its original stage and an unknown output scope.
 The graph describes provenance; it does not execute KQL predicates.
 
+`parse-kv` accepts the documented empty `with ()` form for unspecified
+delimiters and bracket-quoted key names. Its stage retains the authored text
+but remains opaque: extracted column dependencies and values are not modeled,
+so `Dataflow.Complete` is false. A later `where` predicate remains a separate
+filter; `parse-kv` itself extends rows rather than filtering them. See
+[Microsoft's parse-kv reference](https://learn.microsoft.com/en-us/kusto/query/parse-kv-operator).
+
 Used query-defined tabular functions have an explicit limit: their internal
 source and predicate ownership is not represented in the graph. Extraction and
 analysis retain a bounded diagnostic and return incomplete dataflow for a used
