@@ -501,14 +501,8 @@ func normalizeBudgetedMetadata(query string, strict bool, budget *parseBudget, m
 	budget.input(normalized)
 	budget.step()
 
-	// Handle materialize by stripping it (handles both with and without space)
-	normalized = replaceAllOutsideStrings(normalized, "materialize(", "(", kqlRecorder(metadata, budget))
-	budget.input(normalized)
-	budget.step()
-	normalized = replaceAllOutsideStrings(normalized, "materialize (", "(", kqlRecorder(metadata, budget))
-	budget.input(normalized)
-	budget.step()
-	normalized = replaceAllOutsideStrings(normalized, "materialize  (", "(", kqlRecorder(metadata, budget))
+	// Strip only standalone materialize calls, never suffixes of other names.
+	normalized = normalizeMaterializeCalls(normalized, kqlRecorder(metadata, budget))
 	budget.input(normalized)
 	budget.step()
 
@@ -5825,6 +5819,59 @@ func collapseDoubleCurlyParametersOutsideStrings(query string, recorders ...*kql
 		}
 	}
 	return result
+}
+
+// normalizeMaterializeCalls removes the built-in tabular wrapper while retaining
+// parentheses and trivia. A different function or quoted identifier must retain
+// its complete name, including a suffix spelled materialize.
+func normalizeMaterializeCalls(query string, recorders ...*kqlSourceRecorder) string {
+	var recorder *kqlSourceRecorder
+	if len(recorders) > 0 {
+		recorder = recorders[0]
+	}
+	var budget *parseBudget
+	if recorder != nil {
+		budget = recorder.Budget
+	}
+	budget.step()
+	// Most queries have no wrapper. Avoid rebuilding a protected syntax view
+	// (and charging irrelevant literal/comment bytes) for this common case.
+	if !strings.Contains(query, "materialize") {
+		return query
+	}
+	syntax := kqlSyntaxView(query, recorders...)
+	var b strings.Builder
+	last, from := 0, 0
+	const name = "materialize"
+	for from < len(query) {
+		relative := strings.Index(syntax[from:], name)
+		if relative < 0 {
+			break
+		}
+		budget.step()
+		at := from + relative
+		end := at + len(name)
+		from = end
+		// KQL built-in function spelling is case-sensitive. Include Unicode bytes
+		// in the boundary guard even when the generated lexer cannot model a name.
+		if query[at:end] != name || at > 0 && (isIdentChar(query[at-1]) || query[at-1] >= 0x80 || query[at-1] == '.') || end < len(query) && (isIdentChar(query[end]) || query[end] >= 0x80) {
+			continue
+		}
+		open, ok := letHeaderTrivia(query, end, budget)
+		if !ok || open >= len(query) || query[open] != '(' {
+			continue
+		}
+		b.WriteString(query[last:at])
+		if recorder != nil {
+			recorder.Replace(at, end, "", "normalizeMaterializeCalls")
+		}
+		last = end
+	}
+	if last == 0 {
+		return query
+	}
+	b.WriteString(query[last:])
+	return finishKQLRecorded(query, b.String(), recorder)
 }
 
 func replaceAllOutsideStrings(query, old, new string, recorders ...*kqlSourceRecorder) string {

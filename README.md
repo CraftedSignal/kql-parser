@@ -480,6 +480,15 @@ dataflow stage source text are unchanged, and opaque union schema diagnostics
 remain independent of source inventory. Metadata and cooperative work budgets
 apply to the pattern inventory and semantic copies as well.
 
+Materialize normalization recognizes the complete, case-sensitive built-in
+function name. A scalar function such as `dematerialize(B)` retains its full
+name in `ComputedExpressions`, including inside join children or union legs;
+strings, comments and quoted names are not rewritten. Existing whitespace
+compaction in this legacy expression map is unchanged. Authored dataflow stage
+and binding expressions retain their original source. See Microsoft's
+[materialize syntax](https://learn.microsoft.com/en-us/kusto/query/materialize-function)
+and [user-defined function naming](https://learn.microsoft.com/en-us/kusto/query/functions/user-defined-functions).
+
 Parser-produced `ComputedFields` and `ComputedExpressions` use exact-case keys.
 `ClassifyFieldProvenance` compares exact column names. It now proves output
 origins from validated dataflow rather than historical condition/computed-field
