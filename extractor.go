@@ -183,8 +183,9 @@ type conditionExtractor struct {
 	aggregateLists      map[antlr.Tree]*aggregateListProgress
 	aggregationContexts []*AggregationItemContext // Positional owners parallel to aggregations
 
-	sourceOwners    *kqlSourceOwners
-	sourceSelectors *sourcePatternScan
+	sourceOwners         *kqlSourceOwners
+	sourceSelectors      *sourcePatternScan
+	sourceAliasPipelines map[int]bool
 	*BaseKQLParserListener
 	conditions          []Condition
 	computedFields      map[string]string // Fields created by extend/project: computed field -> source field
@@ -6855,7 +6856,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 	}
 
-	selectors := authoredDataSourcePatterns(query, budget, rawStream.GetAllTokens())
+	selectors := authoredDataSourcePatternsWithAliases(query, budget, source.SourceAliases, rawStream.GetAllTokens())
 	extractor := &conditionExtractor{
 		budget:              budget,
 		emptyColumnStages:   emptyColumns,
@@ -7309,6 +7310,17 @@ func (e *conditionExtractor) extractTabularExpressionSource(ctx ITabularExpressi
 				finishKQLRecorded(child.Mapped.Text, reinserted, recorder)
 			}
 		}
+		// Retain the outer lexical inventory using authored byte coordinates.
+		// Child-local aliases are rescanned locally; only bindings already in
+		// scope at the child boundary must cross this recursive extraction.
+		if e.sourceSelectors != nil {
+			id, exists := e.sourceOwners.ownerFor(ctx, "query", e.budget)
+			if !exists {
+				sourceAbort("child aliases have no authored owner")
+			}
+			span := e.sourceOwners.source.Occurrences[id].Span
+			child.SourceAliases = inheritedSourceAliases(e.sourceSelectors.aliases, span, e.budget)
+		}
 		child.DeclarationNames = e.declarationNames
 		child.LexicalLets = e.letNames
 		child.AmbiguousLets = e.ambiguousLets
@@ -7468,8 +7480,31 @@ func (e *conditionExtractor) EnterUnionTable(ctx *UnionTableContext) {
 			source = e.authoredPipelineSource(ctx)
 		}
 		e.pushPipeline("union", source, ctx.TableName().GetText())
+		if len(ctx.AllPostfixOperator()) == 0 && e.isAuthoredAsSource(ctx.TableName()) {
+			if e.sourceAliasPipelines == nil {
+				e.sourceAliasPipelines = make(map[int]bool)
+			}
+			e.budget.reserveMetadata(1, 0)
+			e.sourceAliasPipelines[e.currentPipeline()] = true
+		}
 		e.pipelineStack = e.pipelineStack[:len(e.pipelineStack)-1]
 	}
+}
+
+// isAuthoredAsSource authenticates a named source's identity and lexical byte
+// position before classifying it as an unresolved pipeline alias.
+func (e *conditionExtractor) isAuthoredAsSource(ctx antlr.ParserRuleContext) bool {
+	if e.sourceSelectors == nil || ctx == nil {
+		return false
+	}
+	if span, valid := e.sourceOwners.contextSpan(ctx); valid {
+		if origin, exact := e.sourceOwners.authoredOrigin(span, e.budget); exact {
+			text := e.sourceOwners.source.Original[origin.Start:origin.End]
+			end, alias := e.sourceSelectors.aliasSelector(text, origin.Start)
+			return alias && end == len(text)
+		}
+	}
+	return false
 }
 
 // authoredPipelineSource accepts only the mapped occurrence of a named source.

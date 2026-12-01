@@ -68,6 +68,7 @@ type kqlExtractionSource struct {
 	Mapped              *kqlMappedSource
 	OwnerID             int
 	Inherited           map[string]letOrigin
+	SourceAliases       []sourceAliasBinding // Ordered lexical as bindings, relative to Authored.
 	LexicalLets         map[string]bool
 	AmbiguousLets       map[string]bool
 }

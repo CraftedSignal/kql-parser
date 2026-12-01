@@ -562,7 +562,18 @@ visibility follows authored order across parentheses and statements; function
 bodies isolate their declarations. Matching is case-sensitive, and explicit
 `table("U")` or `database("D").U` selectors still name physical entities when
 `U` is an alias. This inventory handling does not add schema resolution or alter
-existing parser diagnostics for unsupported alias spellings.
+existing parser diagnostics for unsupported alias spellings. Recursive join results inherit only aliases already visible at
+that child's authored source position, including aliases introduced by earlier
+sibling branches. Later aliases and expired function-local aliases do not hide
+physical sources. The same rules apply to the child physical-source inventory
+in extraction and semantic APIs, including declaration-enabled variants.
+
+Dataflow inputs referencing a visible `as` alias retain their authored `Source`
+and carry `SourceKind: "as"`, an opaque scope, and an
+`unsupported_source_dataflow` diagnostic. This includes alias sources in union
+legs. Their graphs remain incomplete because the alias's defining rowset and
+schema are not linked into the child graph. This does not resolve or copy
+predicates from the alias definition.
 
 `DataSources` is a bounded inventory of authored physical references, not a list
 of resolved runtime inputs. For ordinary `let` statements, it includes physical
