@@ -558,13 +558,15 @@ representation are unchanged.
 Pipeline [`as` bindings](https://learn.microsoft.com/en-us/kusto/query/as-operator)
 are also excluded from physical `DataSources` at subsequent unqualified source
 occurrences, including membership subqueries and join/union branches. Binding
-visibility follows authored order across parentheses and statements; function
-bodies isolate their declarations. Matching is case-sensitive, and explicit
+visibility follows authored order across ordinary query parentheses and statements.
+Function and partition bodies isolate their declarations; mv-apply ON bodies export
+ordered bindings, including an `as` operator at the start of the implicit input
+pipeline. Matching is case-sensitive, and explicit
 `table("U")` or `database("D").U` selectors still name physical entities when
 `U` is an alias. This inventory handling does not add schema resolution or alter
 existing parser diagnostics for unsupported alias spellings. Recursive join results inherit only aliases already visible at
 that child's authored source position, including aliases introduced by earlier
-sibling branches. Later aliases and expired function-local aliases do not hide
+sibling branches. Later aliases and expired function/partition-local aliases do not hide
 physical sources. The same rules apply to the child physical-source inventory
 in extraction and semantic APIs, including declaration-enabled variants.
 

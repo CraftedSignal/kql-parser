@@ -29,8 +29,15 @@ for (const test of fixture.cases) {
   // Cases with an unbound name intentionally produce one unknown-table error.
   const expectedDiagnostics = test.alias ? [] : ['KS204'];
   const diagnosticCodes = diagnostics.map(d => d.Code);
-  // symbol is the decoded name; probe can begin with a quoted name spelling.
-  const symbol = code.GetSpeculativeReferencedSymbol(prefix.length + probe, test.symbol);
+  // Inspect the actual bound reference. Speculative lookup can find a
+  // partition-local declaration outside its lexical scope.
+  const position = prefix.length + probe;
+  let reference = code.Syntax.GetTokenAt(position);
+  while (reference && !Bridge.is(reference, Kusto.Language.Syntax.NameReference)) reference = reference.Parent;
+  if (!reference || reference.TextStart !== position || reference.SimpleName !== test.symbol || reference.End > position + test.probe.length) {
+    throw new Error(`probe does not identify the expected exact name reference: ${test.name}`);
+  }
+  const symbol = reference.ReferencedSymbol;
   const alias = symbol != null && symbol.Kind === Kusto.Language.Symbols.SymbolKind.Variable;
   if (syntax.length !== 0 || alias !== test.alias || JSON.stringify(diagnosticCodes) !== JSON.stringify(expectedDiagnostics)) {
     failures++;

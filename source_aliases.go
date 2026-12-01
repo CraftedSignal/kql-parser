@@ -27,37 +27,24 @@ func inheritedSourceAliases(bindings []sourceAliasBinding, span kqlByteSpan, bud
 }
 
 // Kusto's as names become visible in token order, including across nested
-// tabular parentheses and subsequent statements. Function bodies (braces)
-// isolate their declarations. These are inventory bindings, not schema proof.
+// tabular parentheses and subsequent statements. Function and partition bodies
+// isolate their declarations. Implicit operator bodies export only in contexts
+// established by the pinned Microsoft binding oracle. These are inventory
+// bindings, not schema proof.
 func sourceAliasBindings(query string, tokens []antlr.Token, budget *parseBudget) []sourceAliasBinding {
 	var bindings []sourceAliasBinding
-	var scopes [][]int
+	scopeEnds := sourceAliasScopeEnds(query, tokens, budget)
 	var positions []int
-	previous := -1
 	for i := 0; i < len(tokens); i++ {
 		token := tokens[i]
 		budget.step()
 		if token.GetChannel() != antlr.TokenDefaultChannel {
 			continue
 		}
-		switch token.GetTokenType() {
-		case KQLLexerLBRACE:
-			budget.reserveMetadata(1, 0)
-			scopes = append(scopes, nil)
-		case KQLLexerRBRACE:
-			if len(scopes) > 0 {
-				if positions == nil {
-					positions = newKQLRuneByteIndex(query, budget)
-				}
-				for _, index := range scopes[len(scopes)-1] {
-					budget.step()
-					bindings[index].end = positions[token.GetStart()]
-				}
-				scopes = scopes[:len(scopes)-1]
-			}
-		case KQLLexerAS:
-			if previous < 0 || tokens[previous].GetTokenType() != KQLLexerPIPE {
-				break
+		if token.GetTokenType() == KQLLexerAS {
+			scopeEnd, operator := scopeEnds[i]
+			if !operator {
+				continue
 			}
 			if positions == nil {
 				positions = newKQLRuneByteIndex(query, budget)
@@ -100,14 +87,9 @@ func sourceAliasBindings(query string, tokens []antlr.Token, budget *parseBudget
 				break
 			}
 			budget.reserveMetadataStrings(1, name)
-			bindings = append(bindings, sourceAliasBinding{name: name, start: positions[hi], end: len(query)})
+			bindings = append(bindings, sourceAliasBinding{name: name, start: positions[hi], end: scopeEnd})
 			i = end - 1
-			if len(scopes) > 0 {
-				budget.reserveMetadata(1, 0)
-				scopes[len(scopes)-1] = append(scopes[len(scopes)-1], len(bindings)-1)
-			}
 		}
-		previous = i
 	}
 	return bindings
 }
@@ -213,4 +195,106 @@ func materializedBoolHintEnd(text string, at, end int, budget *parseBudget) (int
 		}
 	}
 	return at, false
+}
+
+// sourceAliasScopeEnds is a bounded structural pass over authored tokens. The
+// normalized parser cannot supply these contexts: normalization replaces mv-apply
+// and partition bodies with opaque stages before building its parse tree.
+// Each delimiter frame tracks its current pipeline operator, so scalar function
+// parentheses cannot masquerade as an implicit tabular operator body. Ordinary
+// query parentheses export bindings; partition and function bodies contain them.
+func sourceAliasScopeEnds(query string, tokens []antlr.Token, budget *parseBudget) map[int]int {
+	type frame struct {
+		close, operator          int
+		head, implicit, isolated bool
+		on, by, with             bool
+		aliases                  []int
+	}
+	frames := []frame{{head: true, isolated: true}}
+	ends := make(map[int]int)
+	var positions []int
+	for i, token := range tokens {
+		budget.step()
+		if token.GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		typ := token.GetTokenType()
+		current := &frames[len(frames)-1]
+		if typ == KQLLexerRPAREN || typ == KQLLexerRBRACE || typ == KQLLexerRBRACKET {
+			if len(frames) > 1 && current.close == typ {
+				if current.isolated && len(current.aliases) > 0 {
+					if positions == nil {
+						positions = newKQLRuneByteIndex(query, budget)
+					}
+					for _, alias := range current.aliases {
+						budget.step()
+						ends[alias] = positions[token.GetStart()]
+					}
+				}
+				frames = frames[:len(frames)-1]
+			}
+			continue
+		}
+		if typ == KQLLexerLPAREN || typ == KQLLexerLBRACE || typ == KQLLexerLBRACKET {
+			implicit := current.operator == KQLLexerMV_APPLY && current.on || current.operator == KQLLexerFORK || current.operator == KQLLexerFACET && current.with || current.implicit && current.head
+			partition := typ == KQLLexerLPAREN && current.operator == KQLLexerPARTITION && current.by
+			close := KQLLexerRPAREN
+			if typ == KQLLexerLBRACE {
+				close = KQLLexerRBRACE
+			}
+			if typ == KQLLexerLBRACKET {
+				close = KQLLexerRBRACKET
+			}
+			if typ != KQLLexerLPAREN {
+				implicit = false
+			}
+			current.head = false
+			if implicit || partition {
+				current.on = false
+				current.by = false
+				current.with = false
+			}
+			budget.reserveMetadata(1, 0)
+			frames = append(frames, frame{close: close, head: true, implicit: implicit || partition, isolated: typ == KQLLexerLBRACE || partition})
+			continue
+		}
+		if typ == KQLLexerPIPE || typ == KQLLexerSEMICOLON {
+			current.head = true
+			current.operator = 0
+			current.on = false
+			current.by = false
+			current.with = false
+			// A pipe authenticates the next token as an operator; a statement
+			// boundary starts a source instead.
+			current.implicit = typ == KQLLexerPIPE
+			continue
+		}
+		if current.head {
+			if typ == KQLLexerAS && current.implicit {
+				budget.reserveMetadata(1, 0)
+				ends[i] = len(query)
+				for j := len(frames) - 1; j >= 0; j-- {
+					budget.step()
+					if frames[j].isolated {
+						budget.reserveMetadata(1, 0)
+						frames[j].aliases = append(frames[j].aliases, i)
+						break
+					}
+				}
+			}
+			current.operator = typ
+			current.head = false
+		} else {
+			if current.operator == KQLLexerMV_APPLY && typ == KQLLexerON {
+				current.on = true
+			}
+			if current.operator == KQLLexerPARTITION && typ == KQLLexerBY {
+				current.by = true
+			}
+			if current.operator == KQLLexerFACET && typ == KQLLexerWITH {
+				current.with = true
+			}
+		}
+	}
+	return ends
 }
