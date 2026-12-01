@@ -15,13 +15,16 @@ func TestMvApplyRetainsAuthoredStages(t *testing.T) {
 		name, query string
 		commands    []string
 		whereStages []int
+		whereFields []string
 		incomplete  bool
 	}{
-		{"projection body", `T | mv-apply x=Arr on (project x) | where x > 1`, []string{"mv-apply", "where"}, []int{1}, false},
-		{"filtered body", `T | where A==1 | mv-apply x=Arr on (where x > 1) | where x > 2`, []string{"where", "mv-apply", "where"}, []int{0, 2}, true},
-		{"multiple stages", `T | project Old=Arr | mv-apply x=Old on (project x) | extend n=x | mv-apply y=Arr on (project y) | where n>1`, []string{"project", "mv-apply", "extend", "mv-apply", "where"}, []int{4}, false},
-		{"authored take", `T | mv-apply x=Arr on (project x) | take 5 | where x>1`, []string{"mv-apply", "take", "where"}, []int{2}, false},
-		{"unicode source", `T | extend label="雪" | mv-apply x=Arr on (project x) | where x>1`, []string{"extend", "mv-apply", "where"}, []int{2}, false},
+		{"projection body", `T | mv-apply x=Arr on (project x) | where x > 1`, []string{"mv-apply", "where"}, []int{1}, []string{"x"}, false},
+		{"filtered body", `T | where A==1 | mv-apply x=Arr on (where x > 1) | where x > 2`, []string{"where", "mv-apply", "where"}, []int{0, 2}, []string{"A", "x"}, true},
+		{"multiple stages", `T | project Old=Arr | mv-apply x=Old on (project x) | extend n=x | mv-apply y=Arr on (project y) | where n>1`, []string{"project", "mv-apply", "extend", "mv-apply", "where"}, []int{4}, []string{"n"}, false},
+		{"authored take", `T | mv-apply x=Arr on (project x) | take 5 | where x>1`, []string{"mv-apply", "take", "where"}, []int{2}, []string{"x"}, false},
+		{"unicode source", `T | extend label="雪" | mv-apply x=Arr on (project x) | where x>1`, []string{"extend", "mv-apply", "where"}, []int{2}, []string{"x"}, false},
+		{"trailing block comment", `T | where A==1 | mv-apply x=Arr on (take 1) /* trailing */ | where B==2`, []string{"where", "mv-apply", "where"}, []int{0, 2}, []string{"A", "B"}, false},
+		{"trailing line comment", "T | where A==1 | mv-apply x=Arr on (take 1) // trailing\n| where B==2", []string{"where", "mv-apply", "where"}, []int{0, 2}, []string{"A", "B"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for api, result := range map[string]any{"extract": ExtractConditions(tc.query), "extract context": ExtractConditionsContext(context.Background(), tc.query), "analyze": AnalyzeQuery(tc.query), "analyze context": AnalyzeQueryContext(context.Background(), tc.query)} {
@@ -58,7 +61,7 @@ func TestMvApplyRetainsAuthoredStages(t *testing.T) {
 				}
 				for i, pos := range tc.whereStages {
 					c := view.Conditions[i]
-					if c.PipeStage != pos || c.StageID != view.Dataflow.Stages[pos].ID {
+					if c.Field != tc.whereFields[i] || c.PipeStage != pos || c.StageID != view.Dataflow.Stages[pos].ID {
 						t.Errorf("%s predicate %d: %+v", api, i, c)
 					}
 				}
