@@ -182,9 +182,11 @@ an opaque transform keeps its original stage and an unknown output scope.
 The graph describes provenance; it does not execute KQL predicates.
 
 `sample-distinct` accepts bracket-quoted column names, including names with
-spaces or reserved words. Its stage and downstream filters keep their authored
-source and separate ownership; its output lineage remains opaque. Malformed or
-empty bracketed column names are diagnosed. The generated
+spaces or reserved words, and numeric count expressions such as `toscalar(...)`.
+Its stage and downstream filters keep their authored source and separate
+ownership; its output lineage remains opaque. Filters in a count's scalar
+subquery are separate from outer filters and make `ExpressionIncomplete` true.
+Malformed or empty bracketed column names are diagnosed. The generated
 `SampleDistinctOperator` context retains its `Identifier` accessor and adds
 `QUOTED_IDENTIFIER`; custom implementations of its generated interface must
 implement the added accessor. See [Microsoft's sample-distinct reference](https://learn.microsoft.com/en-us/kusto/query/sample-distinct-operator).
