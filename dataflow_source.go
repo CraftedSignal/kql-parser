@@ -1026,9 +1026,12 @@ func applyKQLSourceEdits(src *kqlMappedSource, edits []kqlSourceEdit, budget *pa
 					break
 				}
 			}
+			// The edit origin is invariant across occurrences. Compute it once
+			// rather than rescanning every source piece for every stage.
+			origin := originOfEdit(src, edit, budget)
 			for i := range out.Occurrences {
 				budget.step()
-				if out.Occurrences[i].Kind == "stage" && (spansOverlap(out.Occurrences[i].Span, originOfEdit(src, edit, budget)) || isKQLAncestor(src.Occurrences, rewriteOwner, i)) {
+				if out.Occurrences[i].Kind == "stage" && (spansOverlap(out.Occurrences[i].Span, origin) || isKQLAncestor(src.Occurrences, rewriteOwner, i)) {
 					if out.Occurrences[i].Rewrite != edit.Rewrite {
 						budget.reserveMetadataStrings(0, edit.Rewrite)
 					}
