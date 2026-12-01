@@ -718,7 +718,7 @@ sampleOperator
     ;
 
 sampleDistinctOperator
-    : SAMPLE_DISTINCT expression OF identifier
+    : SAMPLE_DISTINCT expression OF (identifier | QUOTED_IDENTIFIER)
     ;
 
 // -----------------------------------------------------------------------------

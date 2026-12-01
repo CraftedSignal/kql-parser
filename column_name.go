@@ -145,6 +145,19 @@ func validateKQLColumnNames(tree antlr.Tree, source *kqlMappedSource, owners *kq
 	var walk func(antlr.Tree) string
 	walk = func(node antlr.Tree) string {
 		budget.step()
+		// QUOTED_IDENTIFIER also tokenizes permissive bracket expressions.
+		// In this operator the new grammar alternative must be an actual
+		// nonempty quoted column name, not a malformed bracket expression.
+		if sample, ok := node.(*SampleDistinctOperatorContext); ok && sample.QUOTED_IDENTIFIER() != nil {
+			authored, found := owners.authoredToken(sample.QUOTED_IDENTIFIER().GetSymbol(), budget)
+			if !found {
+				return "sample-distinct column source ownership unavailable"
+			}
+			value, valid := decodedColumnName(authored, budget)
+			if !valid || value == "" {
+				return "sample-distinct requires a nonempty quoted column name"
+			}
+		}
 		if name, ok := node.(*ColumnNameContext); ok {
 			if name.GetStart() == nil || name.GetStop() == nil || name.GetStart().GetTokenIndex() < 0 {
 				return "missing column name"
