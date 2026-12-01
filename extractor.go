@@ -9580,9 +9580,9 @@ func referencedLetHasMvApplySubqueryFilters(bindings []LetStatement, referenced 
 }
 
 // hasMvApplySubqueryFilters detects row-filter stages only inside the matched
-// on-clause subquery of a pipeline mv-apply operator. A leading where/search
-// applies directly to the implicit subquery input; later filters are recognized
-// at pipeline boundaries. Lexer tokens exclude comments and string contents.
+// on-clause subquery of a pipeline mv-apply operator. A leading where/search/
+// filter applies directly to the implicit subquery input; later filters are
+// recognized at pipeline boundaries. Lexer tokens exclude comments and strings.
 func hasMvApplySubqueryFilters(tokens []antlr.Token, sourceStart int, budget *parseBudget) bool {
 	for i := 0; i < len(tokens); i++ {
 		budget.step()
@@ -9630,29 +9630,97 @@ func hasMvApplySubqueryFilters(tokens []antlr.Token, sourceStart int, budget *pa
 		if open < 0 {
 			continue
 		}
-		depth := 1
-		previous = KQLLexerLPAREN
-		for j := open + 1; j < len(tokens); j++ {
-			budget.step()
-			if tokens[j].GetChannel() != antlr.TokenDefaultChannel {
-				continue
+		if mvApplyBodyHasFilters(tokens, open, budget) {
+			return true
+		}
+	}
+	return false
+}
+
+type mvApplyFilterScanFrame struct {
+	active                 bool
+	operatorStart          bool
+	tabularParenAllowed    bool
+	mvApplyHeader          bool
+	mvApplyBodyParenNeeded bool
+}
+
+// mvApplyBodyHasFilters follows tabular subquery parentheses and excludes
+// scalar-expression parentheses. In particular, a filter inside toscalar()
+// is part of that scalar computation, while a leading filter in a nested
+// mv-apply ON body is a row filter for the nested tabular input.
+func mvApplyBodyHasFilters(tokens []antlr.Token, open int, budget *parseBudget) bool {
+	var frames [128]mvApplyFilterScanFrame
+	depth := 1
+	frames[0] = mvApplyFilterScanFrame{active: true, operatorStart: true}
+	for i := open + 1; i < len(tokens); i++ {
+		budget.step()
+		token := tokens[i]
+		if token.GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		typ := token.GetTokenType()
+		frame := &frames[depth-1]
+		if typ == antlr.TokenEOF {
+			return false
+		}
+		if typ == KQLLexerRPAREN {
+			depth--
+			if depth == 0 {
+				return false
 			}
-			typ := tokens[j].GetTokenType()
-			if (typ == KQLLexerWHERE || typ == KQLLexerSEARCH || typ == KQLLexerPARSE_WHERE) &&
-				(previous == KQLLexerLPAREN || previous == KQLLexerPIPE) {
+			continue
+		}
+		if typ == KQLLexerLPAREN {
+			if depth >= len(frames) {
+				// Fail closed if an unusually deep expression exceeds our fixed
+				// context stack rather than claiming the outer expression is safe.
+				return true
+			}
+			mvApplyBody := frame.mvApplyBodyParenNeeded
+			childActive := frame.active && (frame.operatorStart || frame.tabularParenAllowed || frame.mvApplyBodyParenNeeded)
+			frames[depth] = mvApplyFilterScanFrame{active: childActive, operatorStart: childActive}
+			frame.operatorStart = false
+			frame.mvApplyBodyParenNeeded = false
+			if mvApplyBody {
+				frame.mvApplyHeader = false
+			}
+			depth++
+			continue
+		}
+		if typ == KQLLexerPIPE {
+			frame.operatorStart = frame.active
+			frame.tabularParenAllowed = false
+			frame.mvApplyHeader = false
+			frame.mvApplyBodyParenNeeded = false
+			continue
+		}
+		if !frame.active {
+			continue
+		}
+		if frame.operatorStart {
+			filterAlias := false
+			// Kusto's filter alias is lexed as an identifier. A following pipe,
+			// close-paren, or EOF instead indicates the table name `filter`.
+			if typ == KQLLexerIDENTIFIER && strings.EqualFold(token.GetText(), "filter") {
+				nextType := nextDefaultTokenType(tokens, i, budget)
+				filterAlias = nextType != KQLLexerPIPE && nextType != KQLLexerRPAREN && nextType != antlr.TokenEOF
+			}
+			if typ == KQLLexerWHERE || typ == KQLLexerSEARCH || typ == KQLLexerPARSE_WHERE || filterAlias {
 				return true
 			}
 			switch typ {
-			case KQLLexerLPAREN:
-				depth++
-			case KQLLexerRPAREN:
-				depth--
-				if depth == 0 {
-					j = len(tokens)
-					continue
-				}
+			case KQLLexerUNION, KQLLexerJOIN, KQLLexerLOOKUP, KQLLexerFORK, KQLLexerFACET, KQLLexerPARTITION:
+				frame.tabularParenAllowed = true
+			case KQLLexerMV_APPLY:
+				frame.mvApplyHeader = true
+				frame.tabularParenAllowed = false
 			}
-			previous = typ
+			frame.operatorStart = false
+			continue
+		}
+		if frame.mvApplyHeader && typ == KQLLexerON {
+			frame.mvApplyBodyParenNeeded = true
 		}
 	}
 	return false
@@ -9827,6 +9895,16 @@ func previousDefaultTokenType(tokens []antlr.Token, index int, budget *parseBudg
 		}
 	}
 	return -1
+}
+
+func nextDefaultTokenType(tokens []antlr.Token, index int, budget *parseBudget) int {
+	for index++; index < len(tokens); index++ {
+		budget.step()
+		if tokens[index].GetChannel() == antlr.TokenDefaultChannel {
+			return tokens[index].GetTokenType()
+		}
+	}
+	return antlr.TokenEOF
 }
 
 func referencedLetHasOpaquePartitionFilters(bindings []LetStatement, referenced map[int]bool, budget *parseBudget) bool {
