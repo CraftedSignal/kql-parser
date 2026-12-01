@@ -3,6 +3,7 @@ package kql
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -54,9 +55,7 @@ func TestSearchPredicatesPreserveCompleteSource(t *testing.T) {
 			if err := json.Unmarshal(encoded, &decoded); err != nil || !reflect.DeepEqual(semantic, &decoded) {
 				t.Fatalf("roundtrip changed search: %s / %v", encoded, err)
 			}
-			if errs := Validate(query); len(errs) != 0 {
-				t.Fatalf("validation rejected preserved search: %v", errs)
-			}
+			assertReferenceCommentValidation(t, query, strings.Contains(predicate, "/* separator */"))
 			if got := NormalizeQueryForDebug(query); got != query {
 				t.Fatalf("normalization changed protected search: %q", got)
 			}

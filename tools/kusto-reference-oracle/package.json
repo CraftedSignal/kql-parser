@@ -1,0 +1,7 @@
+{
+  "name": "kql-reference-syntax-oracle",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": { "check": "node check.cjs" },
+  "dependencies": { "@kusto/language-service-next": "12.4.1" }
+}

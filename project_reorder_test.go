@@ -21,9 +21,7 @@ func TestProjectReorderPublic(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			query := tc.prefix + " | " + tc.stage + " | where ['" + tc.field + `'] == "x"`
 			p, s := ExtractConditions(query), AnalyzeQuery(query)
-			if errs := Validate(query); len(errs) != 0 {
-				t.Fatalf("Validate: %v", errs)
-			}
+			assertReferenceCommentValidation(t, query, tc.name == "authored trivia")
 			if len(p.Errors)+len(s.Errors) != 0 || p.Dataflow == nil || s.Dataflow == nil || !p.Dataflow.Complete || !s.Dataflow.Complete || !reflect.DeepEqual(p.Dataflow, s.Dataflow) || !reflect.DeepEqual(p.Conditions, s.Conditions) {
 				t.Fatalf("public reorder models: errors=%v/%v flow=%+v/%+v", p.Errors, s.Errors, p.Dataflow, s.Dataflow)
 			}
