@@ -7408,6 +7408,10 @@ func (e *conditionExtractor) EnterTabularExpression(ctx *TabularExpressionContex
 		source = e.authoredPipelineSource(ctx.TabularSource().TableName())
 		effectiveSource = ctx.TabularSource().TableName().GetText()
 	}
+	if input := ctx.TabularSource(); input != nil && len(input.AllPostfixOperator()) > 0 {
+		source = e.authoredPipelineSource(input)
+		effectiveSource = ""
+	}
 	e.pushPipeline(operator, source, effectiveSource)
 	if e.dataflowPipelines == nil {
 		e.dataflowPipelines = make(map[*TabularExpressionContext]int)
@@ -7435,7 +7439,11 @@ func (e *conditionExtractor) EnterUnionTable(ctx *UnionTableContext) {
 		return
 	}
 	if ctx.TableName() != nil {
-		e.pushPipeline("union", e.authoredPipelineSource(ctx.TableName()), ctx.TableName().GetText())
+		source := e.authoredPipelineSource(ctx.TableName())
+		if len(ctx.AllPostfixOperator()) > 0 {
+			source = e.authoredPipelineSource(ctx)
+		}
+		e.pushPipeline("union", source, ctx.TableName().GetText())
 		e.pipelineStack = e.pipelineStack[:len(e.pipelineStack)-1]
 	}
 }
@@ -9045,6 +9053,9 @@ func extractDataSourcesFromQuery(query string, letNames map[string]bool, budgets
 		if !ok {
 			continue
 		}
+		// The line accommodation must not include later semicolon-separated
+		// statements in the binding expression. They are inventoried below.
+		rhs = splitStatements(rhs)[0]
 		for _, source := range extractDataSourcesFromStatement(rhs, letNames, true, budget) {
 			sources = appendUnique(sources, source)
 		}
@@ -9158,6 +9169,11 @@ func extractDataSourcesFromStatement(statement string, letNames map[string]bool,
 		}
 		statement = trimKQLDataSourceStatementEdges(inner, budget)
 	}
+	if strings.HasPrefix(statement, "(") {
+		if _, indexed := indexedSource(statement, budget); indexed {
+			return indexedSourceDependencies(statement, letNames, budget)
+		}
+	}
 	statement = strings.TrimLeft(statement, " \t\r\n(),")
 	statement = stripOuterParens(statement)
 	if statement == "" {
@@ -9235,7 +9251,7 @@ func qualifiedDataSource(statement string, _ map[string]bool, budgets ...*parseB
 		if open <= 0 || !isSimpleIdentifier(rest[:open]) {
 			break
 		}
-		tableLiteral := !scoped && strings.TrimSpace(rest[:open]) == "table"
+		tableLiteral := strings.TrimSpace(rest[:open]) == "table"
 		close := findMatchingParen(rest, open)
 		if close < 0 {
 			if tableLiteral {
@@ -9256,6 +9272,11 @@ func qualifiedDataSource(statement string, _ map[string]bool, budgets ...*parseB
 		rest, scoped = rest[close+2:], true
 	}
 	if !scoped {
+		return ""
+	}
+	// A qualified table followed by a member accessor no longer names that
+	// member as a physical table. Explicit table() literals returned above.
+	if _, opaque := indexedSource(statement, budget); opaque {
 		return ""
 	}
 	// An explicitly qualified entity is not a local let reference.
@@ -9479,6 +9500,15 @@ func trimKQLTriviaEdges(text string, budget *parseBudget) string {
 func sourcePositionDataSource(statement string, letNames map[string]bool, budget *parseBudget) string {
 	// Union operands can wrap a source or pipeline in parentheses. Restore the
 	// first-source inventory without recursively interpreting the inner query.
+	statement = stripOuterParens(strings.TrimSpace(statement))
+	if strings.HasPrefix(strings.TrimSpace(statement), "(") && strings.ContainsAny(statement, "[.") {
+		if _, indexed := indexedSource(statement, budget); indexed {
+			if sources := indexedSourceDependencies(statement, letNames, budget); len(sources) == 1 {
+				return sources[0]
+			}
+			return ""
+		}
+	}
 	statement = skipLeadingKQLComments(statement, budget)
 	i := 0
 	for i < len(statement) {

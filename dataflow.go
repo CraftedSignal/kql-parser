@@ -132,7 +132,7 @@ func buildKQLDataflow(tree antlr.Tree, owners *kqlSourceOwners, extractor *condi
 			}
 			walk(child)
 		}
-		if source, ok := node.(*TabularSourceContext); ok && source.TabularExpression() != nil {
+		if source, ok := node.(*TabularSourceContext); ok && source.TabularExpression() != nil && len(source.AllPostfixOperator()) == 0 {
 			child, childOK := source.TabularExpression().(*TabularExpressionContext)
 			parent, parentOK := source.GetParent().(*TabularExpressionContext)
 			if !childOK || !parentOK {
@@ -295,7 +295,7 @@ func (b *kqlDataflowBuilder) inputScope(pipeline int) string {
 	}
 	mode := "input"
 	opaque := b.opaqueInputs[pipeline]
-	if !opaque && strings.Contains(source, "[") {
+	if !opaque && strings.ContainsAny(source, "[.") {
 		_, opaque = indexedSource(source, b.budget)
 		if !opaque && strings.Contains(source, ".") {
 			_, opaque = dottedQuotedSource(source, b.budget)

@@ -6,8 +6,8 @@ import (
 	"github.com/antlr4-go/antlr/v4"
 )
 
-// indexedSource recognizes a source-position expression with at least one
-// bracket accessor after its base. Its identity is not a proven physical table.
+// indexedSource recognizes source-position subscripts, member calls, and member
+// access after a parenthesized base. None proves the resulting table identity.
 func indexedSource(text string, budget *parseBudget) (int, bool) {
 	at, ok := letHeaderTrivia(text, 0, budget)
 	if !ok || at >= len(text) {
@@ -21,14 +21,22 @@ func indexedSource(text string, budget *parseBudget) (int, bool) {
 			return false
 		}
 	}
+	parenthesized := text[at] == '('
 	baseName := ""
-	if text[at] == '[' {
+	switch text[at] {
+	case '(':
+		close := findKQLMatchingParen(text, at, budget)
+		if close < 0 {
+			return 0, false
+		}
+		at = close + 1
+	case '[':
 		var valid bool
 		at, _, valid = columnNameSpan(text, at, budget)
 		if !valid {
 			return 0, false
 		}
-	} else {
+	default:
 		if !isIdentStart(text[at]) {
 			return 0, false
 		}
@@ -46,10 +54,10 @@ func indexedSource(text string, budget *parseBudget) (int, bool) {
 		if baseName == "datatable" || baseName == "externaldata" {
 			return 0, false
 		}
-		// If no bracket can follow even the first close parenthesis, this
-		// cannot be an indexed call. Avoid rescanning large scalar literals.
+		// Unscoped calls need a following bracket to be indexed. Scope calls
+		// may instead lead to member calls. Avoid rescanning other large literals.
 		firstClose := strings.IndexByte(text[next:], ')')
-		if firstClose < 0 || strings.LastIndexByte(text, '[') < next+firstClose {
+		if firstClose < 0 || strings.LastIndexByte(text, '[') < next+firstClose && !scopeFunction(baseName) {
 			return 0, false
 		}
 		close := findKQLMatchingParen(text, next, budget)
@@ -59,6 +67,7 @@ func indexedSource(text string, budget *parseBudget) (int, bool) {
 		at = close + 1
 		scope = scopeFunction(baseName)
 	}
+	scopedBase := scope
 	end, indexed := at, false
 	for {
 		at, ok = letHeaderTrivia(text, at, budget)
@@ -66,6 +75,9 @@ func indexedSource(text string, budget *parseBudget) (int, bool) {
 			break
 		}
 		if text[at] == '.' {
+			if parenthesized || scopedBase && !scope {
+				indexed = true
+			}
 			at, ok = letHeaderTrivia(text, at+1, budget)
 			if !ok || at >= len(text) {
 				return 0, false
@@ -87,12 +99,16 @@ func indexedSource(text string, budget *parseBudget) (int, bool) {
 				}
 				name := text[start:at]
 				next, valid := letHeaderTrivia(text, at, budget)
-				if scope && valid && next < len(text) && text[next] == '(' && scopeFunction(name) {
+				if valid && next < len(text) && text[next] == '(' {
+					if !scope || !scopeFunction(name) {
+						indexed = true
+					}
 					close := findKQLMatchingParen(text, next, budget)
 					if close < 0 {
 						return 0, false
 					}
 					at = close + 1
+					scope = scope && scopeFunction(name)
 				} else {
 					scope = false
 				}
@@ -187,7 +203,7 @@ func sourceLetAlias(text string, budget *parseBudget) string {
 		name = text[start:at]
 	}
 	at, ok = letHeaderTrivia(text, at, budget)
-	if !ok || (at < len(text) && text[at] != '|') {
+	if !ok || (at < len(text) && text[at] != '|' && text[at] != '.') {
 		return ""
 	}
 	return name
@@ -198,7 +214,8 @@ func ambiguousLetExpression(text string, prior map[string]bool, budget *parseBud
 	if depth > 64 {
 		budget.reject("source inventory nesting")
 	}
-	if strings.Contains(text, "[") {
+	text = stripOuterParens(strings.TrimSpace(text))
+	if strings.ContainsAny(text, "[.") {
 		if _, ok := indexedSource(text, budget); ok {
 			return true
 		}
@@ -259,4 +276,35 @@ func ambiguousLetBindings(bindings []LetStatement, inherited map[string]bool, bu
 		}
 	}
 	return ambiguous
+}
+
+// Only a table() selector or an actual inner pipeline proves a physical
+// dependency inside a grouped accessor. A lone grouped name may be scalar.
+func indexedSourceDependencies(text string, letNames map[string]bool, budget *parseBudget) []string {
+	text = stripOuterParens(strings.TrimSpace(text))
+	if _, ok := indexedSource(text, budget); !ok {
+		return nil
+	}
+	for depth := 0; depth < 64; depth++ {
+		at, ok := letHeaderTrivia(text, 0, budget)
+		if !ok || at >= len(text) {
+			return nil
+		}
+		if text[at] != '(' {
+			if name := qualifiedDataSource(text[at:], letNames, budget); name != "" {
+				return []string{name}
+			}
+			return nil
+		}
+		end := findKQLMatchingParen(text, at, budget)
+		if end < 0 {
+			return nil
+		}
+		text = stripOuterParens(strings.TrimSpace(text[at+1 : end]))
+		if len(splitTopLevelPipeSegments(text)) > 1 {
+			return extractDataSourcesFromQuery(text, letNames, budget)
+		}
+	}
+	budget.reject("source inventory nesting")
+	return nil
 }

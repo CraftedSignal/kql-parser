@@ -212,9 +212,12 @@ func (s *sourcePatternScan) statement(text string, offset int, leading bool, dep
 	if depth > 64 {
 		s.budget.reject("source inventory nesting")
 	}
-	trimmed := strings.TrimLeft(text, " \t\r\n(),")
+	trimmed := strings.TrimLeft(text, " \t\r\n,")
 	offset += len(text) - len(trimmed)
 	text = trimmed
+	if strings.HasPrefix(text, "(") {
+		text, offset = unwrapSourceQuery(text, offset, depth, s.budget)
+	}
 	if text == "" {
 		return
 	}
@@ -271,7 +274,7 @@ func (s *sourcePatternScan) statement(text string, offset int, leading bool, dep
 
 func (s *sourcePatternScan) selector(text string, offset int) {
 	s.budget.reserveWork(len(text))
-	trimmed := strings.TrimLeft(text, " \t\r\n(")
+	trimmed := strings.TrimLeft(text, " \t\r\n")
 	offset += len(text) - len(trimmed)
 	text = trimmed
 	if text == "" {
@@ -541,8 +544,19 @@ func (s *sourcePatternScan) fullSourceSelector(origin kqlByteSpan, fallback stri
 	at := sort.Search(len(s.spans), func(i int) bool { s.budget.step(); return s.spans[i].End > origin.Start })
 	if at < len(s.spans) {
 		span := s.spans[at]
-		if s.patternSpans[span] && span.Start <= origin.Start && origin.End <= span.End {
-			return s.original[span.Start:span.End]
+		if span.Start <= origin.Start && origin.End <= span.End {
+			source := s.original[span.Start:span.End]
+			// Union normalization may remove member-call arguments. Restore
+			// the complete authenticated opaque source before binding lineage.
+			// An inner pipeline has its own source boundary and must retain it.
+			if s.patternSpans[span] {
+				return source
+			}
+			if origin.Start == span.Start {
+				if _, opaque := indexedSource(source, s.budget); opaque {
+					return source
+				}
+			}
 		}
 	}
 	return fallback
