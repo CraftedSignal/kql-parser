@@ -42,7 +42,8 @@ func buildConditionExpressionWithFragments(tree antlr.Tree, conditions []Conditi
 	}
 	var expression *ConditionExpression
 	var fragments []*ConditionExpression
-	for _, filter := range collectKQLFilterOperators(tree, budget) {
+	var scalarFilters map[antlr.Tree]struct{}
+	for _, filter := range collectKQLFilterOperators(tree, budget, &scalarFilters) {
 		budget.step()
 		var leaf *ConditionExpression
 		switch ctx := filter.(type) {
@@ -54,6 +55,9 @@ func buildConditionExpressionWithFragments(tree antlr.Tree, conditions []Conditi
 			}
 		}
 		if leaf != nil {
+			if _, ok := scalarFilters[filter]; ok && len(extraction) > 0 {
+				extraction[0].scalarScopedFilter = true
+			}
 			fragments = append(fragments, leaf)
 		}
 		expression = combineConditionExpressions(BooleanAnd, expression, leaf, budget)
@@ -64,28 +68,42 @@ func buildConditionExpressionWithFragments(tree antlr.Tree, conditions []Conditi
 	return nil, nil
 }
 
-func collectKQLFilterOperators(tree antlr.Tree, budget *parseBudget) []antlr.Tree {
+func collectKQLFilterOperators(tree antlr.Tree, budget *parseBudget, scalarFilters ...*map[antlr.Tree]struct{}) []antlr.Tree {
 	budget.step()
 	var filters []antlr.Tree
-	var visit func(antlr.Tree)
-	visit = func(node antlr.Tree) {
+	var visit func(antlr.Tree, bool)
+	visit = func(node antlr.Tree, inScalar bool) {
 		budget.step()
 		switch node.(type) {
 		case IJoinOperatorContext, ILookupOperatorContext:
 			return
+		case IToScalarExpressionContext:
+			inScalar = true
 		case ISearchOperatorContext:
+			if inScalar && len(scalarFilters) > 0 && scalarFilters[0] != nil {
+				if *scalarFilters[0] == nil {
+					*scalarFilters[0] = make(map[antlr.Tree]struct{})
+				}
+				(*scalarFilters[0])[node] = struct{}{}
+			}
 			budget.reserveOutput(1)
 			filters = append(filters, node)
 			return
 		case IWhereOperatorContext:
+			if inScalar && len(scalarFilters) > 0 && scalarFilters[0] != nil {
+				if *scalarFilters[0] == nil {
+					*scalarFilters[0] = make(map[antlr.Tree]struct{})
+				}
+				(*scalarFilters[0])[node] = struct{}{}
+			}
 			filters = append(filters, node)
 			return
 		}
 		for i := 0; i < node.GetChildCount(); i++ {
-			visit(node.GetChild(i))
+			visit(node.GetChild(i), inScalar)
 		}
 	}
-	visit(tree)
+	visit(tree, false)
 	return filters
 }
 
