@@ -5851,6 +5851,32 @@ func normalizeJoinKindAliases(query string, recorders ...*kqlSourceRecorder) str
 			continue
 		}
 		kind, ok := letHeaderTrivia(query, from, budget)
+		// Hints before kind were accepted before alias normalization became
+		// scoped. Skip only complete bare hint assignments in this header;
+		// never search through the RHS table or a scalar expression for kind.
+		for ok && kind+5 <= len(query) && query[kind:kind+5] == "hint." {
+			nameEnd := kind + 5
+			for nameEnd < len(query) && isIdentChar(query[nameEnd]) {
+				budget.step()
+				nameEnd++
+			}
+			eq, valid := letHeaderTrivia(query, nameEnd, budget)
+			if !valid || nameEnd == kind+5 || eq >= len(query) || query[eq] != '=' || eq+1 < len(query) && query[eq+1] == '=' {
+				ok = false
+				break
+			}
+			value, valid := letHeaderTrivia(query, eq+1, budget)
+			end := value
+			for valid && end < len(query) && (isIdentChar(query[end]) || query[end] >= 0x80 || query[end] == '.') {
+				budget.step()
+				end++
+			}
+			if !valid || end == value || end < len(query) && !isKQLSpaceByte(query[end]) && !strings.HasPrefix(query[end:], "/*") && !strings.HasPrefix(query[end:], "//") {
+				ok = false
+				break
+			}
+			kind, ok = letHeaderTrivia(query, end, budget)
+		}
 		if !ok || kind+4 > len(query) || query[kind:kind+4] != "kind" {
 			continue
 		}

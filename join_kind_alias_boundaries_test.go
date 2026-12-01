@@ -37,7 +37,7 @@ func TestJoinKindAliasesNeverRewriteScalarIdentifiers(t *testing.T) {
 
 func TestJoinKindAliasHeadersRetainAuthoredSource(t *testing.T) {
 	for _, tc := range []struct{ alias, canonical string }{{"leftantisemi", "leftanti"}, {"rightantisemi", "rightanti"}, {"leftsemijoin", "leftsemi"}, {"rightsemijoin", "rightsemi"}} {
-		for _, header := range []string{`kind=` + tc.alias + ` `, `/* before */ kind /* name */ = /* value */ ` + tc.alias + ` `, "kind\t=\n" + tc.alias + " // body\n "} {
+		for _, header := range []string{`kind=` + tc.alias + ` `, `/* before */ kind /* name */ = /* value */ ` + tc.alias + ` `, "kind\t=\n" + tc.alias + " // body\n ", `hint.strategy=broadcast kind=` + tc.alias + ` `, `hint.shufflekey=K kind=` + tc.alias + ` `, `hint.remote=auto hint.strategy=shuffle kind=` + tc.alias + ` `, `kind=` + tc.alias + ` hint.strategy=broadcast `, `hint.strategy=broadcast /* header */ kind=` + tc.alias + ` `} {
 			stage := `join ` + header + `(U | where B==1) on K`
 			q := `T | ` + stage + ` | where A==2`
 			for _, value := range []any{ExtractConditions(q), ExtractConditionsContext(context.Background(), q), AnalyzeQuery(q), AnalyzeQueryContext(context.Background(), q)} {
@@ -125,7 +125,7 @@ func TestJoinKindAliasNestedScalarOwnership(t *testing.T) {
 }
 
 func TestJoinKindAliasBudgets(t *testing.T) {
-	q := `T | join kind=leftantisemi (U | where B==1) on K | where A==2`
+	q := `T | join hint.strategy=broadcast kind=leftantisemi (U | where B==1) on K | where A==2`
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	for _, value := range []any{ExtractConditionsContext(ctx, q), AnalyzeQueryContext(ctx, q)} {
@@ -184,6 +184,33 @@ func TestJoinKindAliasLongHeaderTriviaStaysBounded(t *testing.T) {
 			if len(r.Errors) > 0 || len(r.Conditions) != 1 || r.Conditions[0].Field != "A" {
 				t.Fatalf("header trivia exhausted budget: errors=%v", r.Errors)
 			}
+		}
+	}
+}
+
+func TestJoinKindAliasHintNestedAndDecoys(t *testing.T) {
+	for _, q := range []string{
+		`T | join (U | join hint.shufflekey=K kind=leftantisemi (V) on K) on K | where A==1`,
+		`union (T | join hint.strategy=broadcast kind=leftantisemi (U) on K), V | where A==1`,
+	} {
+		for _, r := range []*ParseResult{ExtractConditions(q), ExtractConditionsContext(context.Background(), q)} {
+			if len(r.Errors) != 0 {
+				t.Fatalf("nested header failed: %v", r.Errors)
+			}
+		}
+		for _, r := range []*SemanticQuery{AnalyzeQuery(q), AnalyzeQueryContext(context.Background(), q)} {
+			if len(r.Errors) != 0 {
+				t.Fatalf("nested analysis failed: %v", r.Errors)
+			}
+		}
+	}
+	for _, q := range []string{
+		`T | join hint.strategy=broadcast U | project kind=leftantisemi`,
+		`T | join hint.strategy==broadcast kind=leftantisemi (U) on K`,
+		`T | join hint.strategy=broadcastValue kind=leftantisemiValue (U) on K`,
+	} {
+		if got := normalizeJoinKindAliases(q); got != q {
+			t.Fatalf("rewrote header decoy: %s", got)
 		}
 	}
 }
