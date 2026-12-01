@@ -52,11 +52,12 @@ type kqlSourcePart struct {
 }
 
 type kqlSourceOwners struct {
-	Stages    map[antlr.ParserRuleContext]int
-	RHS       map[antlr.ParserRuleContext]int
-	Queries   map[antlr.ParserRuleContext]int
-	runeBytes []int
-	source    *kqlMappedSource
+	Stages       map[antlr.ParserRuleContext]int
+	RHS          map[antlr.ParserRuleContext]int
+	Queries      map[antlr.ParserRuleContext]int
+	runeBytes    []int
+	pieceOffsets []int
+	source       *kqlMappedSource
 }
 
 type kqlExtractionSource struct {
@@ -219,9 +220,19 @@ func (owners *kqlSourceOwners) authoredSpan(span kqlByteSpan, budget *parseBudge
 }
 
 func (owners *kqlSourceOwners) authoredOrigin(span kqlByteSpan, budget *parseBudget) (kqlByteSpan, bool) {
-	at, start, end := 0, -1, -1
-	for _, piece := range owners.source.Pieces {
+	at, start, end, first := 0, -1, -1, 0
+	if owners.pieceOffsets != nil {
+		first = sort.Search(len(owners.source.Pieces), func(i int) bool {
+			budget.step()
+			return owners.pieceOffsets[i+1] > span.Start
+		})
+		at = owners.pieceOffsets[first]
+	}
+	for _, piece := range owners.source.Pieces[first:] {
 		budget.step()
+		if at >= span.End {
+			break
+		}
 		next := at + len(piece.Text)
 		if next > span.Start && at < span.End {
 			if piece.OccurrenceID < 0 {

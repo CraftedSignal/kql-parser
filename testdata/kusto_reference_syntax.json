@@ -76,6 +76,127 @@
       "name": "UTF-8 adjacent to keyword",
       "query": "unionβ | where X==1",
       "valid": false
+    },
+    {
+      "name": "reserved alias with quoted reference",
+      "query": "T | extend where=1 | where ['where']==1",
+      "valid": true
+    },
+    {
+      "name": "reserved alias in projection",
+      "query": "T | project where=1",
+      "valid": true
+    },
+    {
+      "name": "case distinct name",
+      "query": "T | where Where==1",
+      "valid": true
+    },
+    {
+      "name": "reserved text in string",
+      "query": "T | where X==\"where\"",
+      "valid": true
+    },
+    {
+      "name": "reserved text in dynamic object",
+      "query": "T | where X==dynamic({\"where\":1})",
+      "valid": true
+    },
+    {
+      "name": "make-series reserved bound",
+      "query": "T | make-series count() on ts from from to to step 1",
+      "valid": false,
+      "diagnostic": "reserved keyword"
+    },
+    {
+      "name": "make-series quoted bound",
+      "query": "T | make-series count() on ts from from to ['to'] step 1",
+      "valid": true
+    },
+    {
+      "name": "dot quoted member",
+      "query": "T | where X.['where']==1",
+      "valid": true
+    },
+    {
+      "name": "reserved let reference",
+      "query": "let where=1; T | where where==1",
+      "valid": false
+    }
+  ],
+  "matrices": [
+    {
+      "name": "reserved scalar names",
+      "names": [
+        "where",
+        "project",
+        "union",
+        "search",
+        "set",
+        "as",
+        "by",
+        "of",
+        "print",
+        "asc",
+        "desc",
+        "string",
+        "int",
+        "long",
+        "datetime",
+        "timespan",
+        "dynamic",
+        "real",
+        "double",
+        "decimal",
+        "to"
+      ],
+      "patterns": [
+        {
+          "name": "where left",
+          "template": "T | where {name}==1",
+          "valid": false
+        },
+        {
+          "name": "where right",
+          "template": "T | where X=={name}",
+          "valid": false
+        },
+        {
+          "name": "function argument",
+          "template": "T | where tostring({name})==\"x\"",
+          "valid": false
+        },
+        {
+          "name": "extend value",
+          "template": "T | extend X={name}",
+          "valid": false
+        },
+        {
+          "name": "group by",
+          "template": "T | summarize count() by {name}",
+          "valid": false
+        },
+        {
+          "name": "project",
+          "template": "T | project {name}",
+          "valid": false
+        },
+        {
+          "name": "quoted",
+          "template": "T | where ['{name}']==1",
+          "valid": true
+        },
+        {
+          "name": "qualified member",
+          "template": "T | where X.{name}==1",
+          "valid": false
+        },
+        {
+          "name": "quoted member",
+          "template": "T | where X['{name}']==1",
+          "valid": true
+        }
+      ]
     }
   ]
 }
