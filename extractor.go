@@ -8380,6 +8380,17 @@ func (e *conditionExtractor) EnterComparisonExpression(ctx *ComparisonExpression
 			}
 		}
 		if list := ctx.ExpressionList(); list != nil {
+			if (ctx.HAS_ANY() != nil || ctx.HAS_ALL() != nil) && !kqlHasListWithinDistinctLimit(list, ctx.HAS_ALL() != nil, e.budget) {
+				scalar()
+				if e.sourceOwners != nil {
+					authored, ok := e.sourceOwners.authoredContext(ctx, e.budget)
+					if !ok {
+						sourceAbort("has-list predicate lacks authored occurrence")
+					}
+					e.expressionLeaves[ctx].Scalar.Text = authored
+				}
+				return
+			}
 			// Alternatives have no per-value reference metadata. Only proven
 			// literals can be lowered; computed or tabular/list expressions
 			// must remain one unevaluated scalar predicate. A dynamic value
@@ -8636,6 +8647,62 @@ func (e *conditionExtractor) handleBetweenOperator(field, lowValue, highValue st
 	}
 	e.appendCondition(cond2)
 	e.lastLogicalOp = "AND"
+}
+
+// kqlHasListWithinDistinctLimit proves an upper bound on the number of
+// distinct inputs considered by Kusto. Exact decoded string equality is safe;
+// case folding and non-string coercion are deliberately not used to prove
+// equality. Unknown values count separately. The whole predicate stays scalar
+// when the bound exceeds the operator cap; choosing a truncation would invent
+// runtime semantics.
+func kqlHasListWithinDistinctLimit(list IExpressionListContext, all bool, budget *parseBudget) bool {
+	limit := 10000
+	if all {
+		limit = 256
+	}
+	type identity struct{ value, source string }
+	seen := make(map[identity]bool)
+	count := 0
+	add := func(operand *Operand) bool {
+		budget.step()
+		if operand != nil && operand.Kind == OperandString {
+			budget.reserveWork(len(operand.Value))
+			key := identity{value: operand.Value}
+			// The portable decoder replaces isolated UTF-16 surrogates. That
+			// lossy representation cannot prove two different spellings equal.
+			if strings.ContainsRune(operand.Value, '\uFFFD') {
+				budget.reserveWork(len(operand.Source))
+				key.source = operand.Source
+			}
+			if seen[key] {
+				return true
+			}
+			budget.reserveWork(1)
+			seen[key] = true
+		}
+		count++
+		return count <= limit
+	}
+	for _, expression := range list.AllExpression() {
+		budget.step()
+		operand := recognizeKQLOperand(expression, budget)
+		if !operand.literal {
+			return false
+		}
+		if items, dynamic := dynamicArrayItems(operand.rhs, budget); dynamic {
+			if items == nil {
+				return false
+			}
+			for i := range items {
+				if !add(&items[i]) {
+					return false
+				}
+			}
+		} else if !add(operand.rhs) {
+			return false
+		}
+	}
+	return true
 }
 
 // handleHasAnyAllOperator processes has_any and has_all operators
