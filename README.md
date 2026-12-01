@@ -122,6 +122,11 @@ and grain. `Dataflow.Complete` describes represented pipeline stage and field
 lineage under this graph model; it is not a general query-equivalence signal
 or a guarantee that rows, multiplicity, order, or grain are preserved.
 
+`top-nested` output lineage remains opaque. Filters following the operator
+remain in the Boolean expression even when its expressions contain quoted
+parentheses or comment markers. An unmatched boundary is reported rather than
+being treated as a complete filter expression.
+
 `ExtractConditions` and `AnalyzeQuery` expose an additive `Dataflow` graph.
 Named `Pipeline.Source` values and dataflow input-scope `Source` values retain
 the authenticated authored table/let reference, including qualification, quoting,

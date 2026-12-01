@@ -6012,58 +6012,43 @@ func normalizeTopNested(query string, recorders ...*kqlSourceRecorder) string {
 		// or at EOF
 		endIdx := idx + 10 // start after "top-nested"
 		depth := 0
-		inComment := false
 
 		for endIdx < len(result) {
-			// Check for comment start
-			if endIdx+1 < len(result) && result[endIdx] == '/' && result[endIdx+1] == '/' {
-				// Skip to end of line
-				for endIdx < len(result) && result[endIdx] != '\n' {
-					endIdx++
-				}
-				continue
-			}
-
-			ch := result[endIdx]
-			if ch == '(' {
+			// The syntax view masks string literals and comments while keeping
+			// byte offsets aligned with the authored source and source recorder.
+			ch := lowerResult[endIdx]
+			if ch == '\'' || ch == '"' || ch == '`' {
+				// A recognized, closed literal is masked in the syntax view.
+				// Do not erase malformed literal text along with the stage.
+				sourceAbort("top-nested has an unterminated literal")
+			} else if ch == '(' {
 				depth++
 			} else if ch == ')' {
-				depth--
-			} else if ch == '|' && depth == 0 && !inComment {
-				// Check if this pipe is followed by another top-nested
-				afterPipe := strings.TrimSpace(result[endIdx+1:])
-				lowerAfterPipe := strings.ToLower(afterPipe)
-
-				// Skip comments at the start of the next part
-				for strings.HasPrefix(lowerAfterPipe, "//") {
-					nlIdx := strings.Index(afterPipe, "\n")
-					if nlIdx == -1 {
-						break
-					}
-					afterPipe = strings.TrimSpace(afterPipe[nlIdx+1:])
-					lowerAfterPipe = strings.ToLower(afterPipe)
+				if depth == 0 {
+					break // enclosing subquery owns this parenthesis
 				}
-
-				if !strings.HasPrefix(lowerAfterPipe, "top-nested") {
+				depth--
+			} else if ch == '|' && depth == 0 {
+				// Check if this pipe is followed by another top-nested
+				next := endIdx + 1
+				for next < len(lowerResult) && (lowerResult[next] == 0 || lowerResult[next] == ' ' || lowerResult[next] == '\t' || lowerResult[next] == '\r' || lowerResult[next] == '\n') {
+					next++
+				}
+				if !strings.HasPrefix(lowerResult[next:], "top-nested") {
 					// This pipe ends the top-nested chain
 					break
 				}
 			}
 			endIdx++
 		}
+		if depth != 0 {
+			sourceAbort("top-nested has an unmatched parenthesis")
+		}
 
 		// Extract what's after the top-nested chain (including the pipe if present)
 		afterChain := ""
 		if endIdx < len(result) {
 			afterChain = result[endIdx:]
-		}
-
-		// Check if the pipe was the end marker
-		if len(afterChain) > 0 && afterChain[0] == '|' {
-			// Keep the pipe and what follows
-		} else {
-			// No pipe found, nothing after
-			afterChain = ""
 		}
 
 		// Build replacement: summarize count()
