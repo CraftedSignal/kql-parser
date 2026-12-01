@@ -10582,6 +10582,69 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, bud
 			queue = appendTemporary(queue, budget, index)
 		}
 	}
+	// Unsupported source syntax can mention a binding without exposing a native
+	// table-reference node. Treat a lexical match only as possible dependency,
+	// never as an edge from which to emit predicates. Known literal bindings
+	// cannot hide tabular filters. Tokens exclude comments and string contents.
+	mayHideBinding := func(text string) bool {
+		text = scanPortableLetExpression(text, budget)
+		budget.reserveWork(len(text))
+		cleaned := strings.TrimSpace(stripKQLComments(text, budget))
+		// Constructor schema names and row literals cannot be source edges.
+		// Keep scanning any following operators, which may have real inputs.
+		if hasKQLSourceOperatorPrefix(cleaned, "datatable", budget) || hasKQLSourceOperatorPrefix(cleaned, "externaldata", budget) {
+			segments := splitTopLevelPipeSegments(cleaned)
+			text = strings.Join(segments[1:], "|")
+		}
+		for _, scope := range []string{"table", "database", "cluster", "workspace", "app"} {
+			if hasKQLSourceOperatorPrefix(strings.TrimSpace(text), scope, budget) && qualifiedDataSource(text, nil, budget) != "" {
+				return false
+			}
+		}
+		stream := preflight(text, budget, false, &errorListener{budget: budget})
+		tokens := stream.GetAllTokens()
+		previous := -1
+		for at, token := range tokens {
+			budget.step()
+			if token.GetChannel() != antlr.TokenDefaultChannel {
+				continue
+			}
+			prior := previous
+			previous = token.GetTokenType()
+			if token.GetTokenType() != KQLLexerIDENTIFIER && token.GetTokenType() != KQLLexerQUOTED_IDENTIFIER {
+				continue
+			}
+			if prior == KQLLexerDOT || prior == KQLLexerQUESTIONDOT {
+				continue // a member name is not a lexical let reference
+			}
+			next := at + 1
+			for next < len(tokens) && tokens[next].GetChannel() != antlr.TokenDefaultChannel {
+				budget.step()
+				next++
+			}
+			if next < len(tokens) && tokens[next].GetTokenType() == KQLLexerLPAREN {
+				continue // the function name is not its tabular argument
+			}
+			index, unresolved := resolve(token.GetText(), currentLimit)
+			if unresolved {
+				return true
+			}
+			if index >= 0 {
+				if _, literal := parseLetConstant(bindings[index].Expression, budget); !literal {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	matchSource := func(name string) {
+		match(name)
+		// Exact quoted identities may contain dots. Explicitly qualified
+		// physical sources and member names are not local declaration bases.
+		if len(byName[decodeKQLIdentifier(name, budget)]) == 0 && strings.Contains(name, ".") && mayHideBinding(name) {
+			uncertain = true
+		}
+	}
 	var visitTabular func(ITabularExpressionContext)
 	visitTabular = func(tabular ITabularExpressionContext) {
 		budget.step()
@@ -10590,7 +10653,9 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, bud
 		}
 		if source := tabular.TabularSource(); source != nil {
 			if source.TableName() != nil {
-				match(source.TableName().GetText())
+				matchSource(source.TableName().GetText())
+			} else if source.TabularExpression() == nil && source.MaterializeExpression() == nil && source.Datatable() == nil && mayHideBinding(source.GetText()) {
+				uncertain = true
 			}
 			if source.TabularExpression() != nil {
 				visitTabular(source.TabularExpression())
@@ -10606,7 +10671,7 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, bud
 				for _, table := range union.UnionTables().AllUnionTable() {
 					budget.step()
 					if table.TableName() != nil {
-						match(table.TableName().GetText())
+						matchSource(table.TableName().GetText())
 					}
 					if table.TabularExpression() != nil {
 						visitTabular(table.TabularExpression())
@@ -10622,7 +10687,7 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, bud
 					TabularExpression() ITabularExpressionContext
 				}); ok {
 					if source.TableName() != nil {
-						match(source.TableName().GetText())
+						matchSource(source.TableName().GetText())
 					}
 					if source.TabularExpression() != nil {
 						visitTabular(source.TabularExpression())
@@ -10644,9 +10709,10 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, bud
 		expressionQuery := parseLetTabularExpression(binding.Expression, budget)
 		if expressionQuery != nil {
 			visitTabular(expressionQuery.TabularExpression())
-		} else if referencedLetContainsFilter([]LetStatement{binding}, map[int]bool{0: true}, budget) {
-			// This used binding has a filter but its body is outside the native
-			// parser's supported grammar. Do not infer source edges or ownership.
+		} else if referencedLetContainsFilter([]LetStatement{binding}, map[int]bool{0: true}, budget) || mayHideBinding(binding.Expression) {
+			// A reachable unsupported body can hide dependencies even without a
+			// local filter, for example (EarlierBinding)[key]. No dependency edge
+			// or predicate ownership is inferred from this lexical possibility.
 			uncertain = true
 		}
 	}

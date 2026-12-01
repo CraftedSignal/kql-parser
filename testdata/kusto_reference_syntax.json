@@ -599,6 +599,26 @@
       "name": "scoped table property result",
       "query": "database(\"db\").T.X | where X==1",
       "valid": true
+    },
+    {
+      "name": "let indexed alias dependency",
+      "query": "let Hidden=T|where Y==2; let Rows=(Hidden)[abc]; Rows|where X==1",
+      "valid": true
+    },
+    {
+      "name": "let filtered indexed declaration",
+      "query": "let Rows=(DB|where Y==2)[abc]; let Alias=Rows; Alias|where X==1",
+      "valid": true
+    },
+    {
+      "name": "let function argument dependency",
+      "query": "let Hidden=T|where Y==2; let Rows=f(Hidden); Rows|where X==1",
+      "valid": true
+    },
+    {
+      "name": "let dotted dependency",
+      "query": "let Hidden=T|where Y==2; let Rows=Hidden.foo; Rows|where X==1",
+      "valid": true
     }
   ],
   "matrices": [

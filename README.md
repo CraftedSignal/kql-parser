@@ -67,6 +67,20 @@ decoding share the request's work/input/cancellation bounds. Datasource-name
 case policy remains a separate compatibility behavior. See Microsoft's
 [let-name syntax and scope](https://learn.microsoft.com/en-us/kusto/query/let-statement).
 
+Reachable tabular `let` declarations do not yet have independent predicate or
+output dataflow graphs. Their filters remain explicitly unowned candidates;
+they never become leaves of the root Boolean expression. An unsupported
+reachable RHS can also hide dependencies without containing its own filter,
+for example `let Hidden=T|where Y==2; let Rows=(Hidden)[abc]; Rows|where X==1`.
+Possible binding references in opaque indexed, dotted, or function sources
+withhold the complete root expression and retain the ownership diagnostic.
+These lexical possibilities do not create dependency edges or promote hidden
+conditions. Known literal bindings, strings, comments, unused declarations,
+and declarations shadowed before use do not create such uncertainty. A plain
+indexed physical source without a declaration reference retains its separate
+opaque dataflow treatment. Declaration occurrence IDs, independent declaration
+graphs, and graph edges through these opaque forms remain unsupported.
+
 Lookup RHS normalization recognizes `union` at tabular operator positions, not
 inside table or column names such as `UnionEvents` or `unionKey`. These ordinary
 RHS pipelines retain their authored source and child stages; genuine union
