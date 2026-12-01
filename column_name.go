@@ -177,6 +177,24 @@ func validateKQLColumnNames(tree antlr.Tree, source *kqlMappedSource, owners *kq
 				return diagnostic
 			}
 		}
+		if path, ok := node.(*DatabaseTableNameContext); ok {
+			for _, quoted := range path.AllQUOTED_IDENTIFIER() {
+				// The grammar terminal retains the complete bracket spelling;
+				// source-map spans can cover an entire shielded dotted path.
+				authored := quoted.GetText()
+				// QUOTED_IDENTIFIER also covers dynamic [expression] access.
+				// Validate only components that actually start a string name.
+				at, valid := letHeaderTrivia(authored, 1, budget)
+				if !valid {
+					return "invalid quoted column name"
+				}
+				if at < len(authored) && (authored[at] == '\'' || authored[at] == '"' || authored[at] == '@' || strings.HasPrefix(authored[at:], "```")) {
+					if diagnostic := validateDeclaration(authored, path); diagnostic != "" {
+						return diagnostic
+					}
+				}
+			}
+		}
 		if name, ok := node.(*ColumnNameContext); ok {
 			if name.GetStart() == nil || name.GetStop() == nil || name.GetStart().GetTokenIndex() < 0 {
 				return "missing column name"

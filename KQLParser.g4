@@ -134,8 +134,8 @@ tableScope
     ;
 
 databaseTableName
-    : identifier DOT identifier DOT identifier   // cluster.database.table
-    | identifier DOT identifier                   // database.table
+    : (identifier | QUOTED_IDENTIFIER) DOT (identifier | QUOTED_IDENTIFIER) DOT (identifier | QUOTED_IDENTIFIER)   // cluster.database.table
+    | (identifier | QUOTED_IDENTIFIER) DOT (identifier | QUOTED_IDENTIFIER)                                      // database.table
     ;
 
 materializeExpression

@@ -666,6 +666,11 @@ func normalizeBudgetedMetadata(query string, strict bool, budget *parseBudget, m
 		budget.input(normalized)
 	}
 
+	if metadata != nil && metadata.typed != nil {
+		normalized = metadata.typed.shieldDottedSources(normalized, budget, kqlRecorder(metadata, budget), metadata.selectorPreflight)
+		budget.input(normalized)
+	}
+
 	// Normalize dot-bracket pattern: obj.[0] -> obj[0], obj.["key"] -> obj["key"]
 	// This unusual KQL syntax isn't handled by our grammar
 	if metadata != nil {
@@ -9514,6 +9519,11 @@ func skipLeadingKQLComments(text string, budget *parseBudget) string {
 func leadingDataSource(statement string, letNames map[string]bool, budgets ...*parseBudget) string {
 	budget := suppliedBudget(budgets)
 	statement = strings.TrimSpace(statement)
+	if strings.Contains(statement, "[") && strings.Contains(statement, ".") {
+		if _, ok := dottedQuotedSource(statement, budget); ok {
+			return ""
+		}
+	}
 	if strings.HasPrefix(statement, "[") {
 		end, _, valid := columnNameSpan(statement, 0, budget)
 		if !valid {
@@ -11586,6 +11596,11 @@ func exactRootTableIdentity(authored string, budget *parseBudget) string {
 		identifier = qualified.Identifier()
 	} else if database := tableName.DatabaseTableName(); database != nil {
 		qualifiedIdentity = true
+		// Unscoped dotted quoted paths can be dynamic property access, so
+		// a schema-free parse cannot establish a physical table identity.
+		if len(database.AllQUOTED_IDENTIFIER()) > 0 {
+			return ""
+		}
 		all := database.AllIdentifier()
 		if len(all) > 0 {
 			identifier = all[len(all)-1]

@@ -202,11 +202,35 @@ func reservedIdentifierDiagnostic(tree antlr.Tree, source *kqlMappedSource, budg
 		case *DatabaseTableNameContext:
 			parent, ok := node.GetParent().(*TableNameContext)
 			if ok && isCheckedTableSource(parent) {
-				identifiers := node.AllIdentifier()
+				// Identifier getters exclude quoted terminals, so retain the
+				// position of each component when applying contextual rules.
+				var identifiers [3]IIdentifierContext
+				count := 0
+				for _, child := range node.GetChildren() {
+					budget.step()
+					switch part := child.(type) {
+					case IIdentifierContext:
+						if count >= len(identifiers) {
+							return "unable to verify table name spelling"
+						}
+						identifiers[count] = part
+						count++
+					case antlr.TerminalNode:
+						if part.GetSymbol().GetTokenType() == KQLLexerQUOTED_IDENTIFIER {
+							if count >= len(identifiers) {
+								return "unable to verify table name spelling"
+							}
+							count++
+						}
+					}
+				}
 				var quoted [3]bool
 				resolved := false
-				for i, identifier := range identifiers {
+				for i, identifier := range identifiers[:count] {
 					budget.step()
+					if identifier == nil {
+						continue
+					}
 					name := identifier.GetText()
 					if isReservedScalarReference(name) || (i > 0 && isBooleanKeyword(name)) {
 						if !resolved {
@@ -215,7 +239,7 @@ func reservedIdentifierDiagnostic(tree antlr.Tree, source *kqlMappedSource, budg
 								return "unable to verify table name spelling"
 							}
 							var valid bool
-							quoted, valid = sourceComponentQuotes(authored, len(identifiers), budget)
+							quoted, valid = sourceComponentQuotes(authored, count, budget)
 							if !valid {
 								return "unable to verify table name spelling"
 							}
