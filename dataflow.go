@@ -638,6 +638,9 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 
 		mode = "opaque"
 		stage.BindingIDs = nil
+		// A partially processed rename or projection is not a proven output.
+		// Roll removals back with bindings before publishing the opaque scope.
+		removed = nil
 		b.flow.Bindings = b.flow.Bindings[:firstBinding]
 		b.diagnostic(&stage, "unsupported_stage_dataflow", "unrepresented "+stage.Command+" output")
 	} else if stage.Effect == "project" && mode == "closed" || stage.Effect == "aggregate" {
