@@ -1,0 +1,81 @@
+{
+  "reference_package": "@kusto/language-service-next",
+  "reference_version": "12.4.1",
+  "cases": [
+    {
+      "name": "line comment",
+      "query": "T // /* note */\n | where X==1",
+      "valid": true
+    },
+    {
+      "name": "ordinary literal",
+      "query": "T | where Message == \"/* note */\"",
+      "valid": true
+    },
+    {
+      "name": "verbatim literal",
+      "query": "T | where Message == @\"/* note */\"",
+      "valid": true
+    },
+    {
+      "name": "quoted identifier",
+      "query": "T | where ['/* note */'] == 1",
+      "valid": true
+    },
+    {
+      "name": "leading block",
+      "query": "/* note */ T | where X==1",
+      "valid": false,
+      "diagnostic": "block comment"
+    },
+    {
+      "name": "between stages",
+      "query": "T /* note */ | where X==1",
+      "valid": false,
+      "diagnostic": "block comment"
+    },
+    {
+      "name": "trailing block",
+      "query": "T | where X==1 /* note */",
+      "valid": false,
+      "diagnostic": "block comment"
+    },
+    {
+      "name": "multiline block",
+      "query": "T /* note\nmore */ | where X==1",
+      "valid": false,
+      "diagnostic": "block comment"
+    },
+    {
+      "name": "block between operands",
+      "query": "T | where X /* note */ == 1",
+      "valid": false,
+      "diagnostic": "block comment"
+    },
+    {
+      "name": "quoted UTF-8 identifiers",
+      "query": "['事件'] | where ['名称'] == \"x\"",
+      "valid": true
+    },
+    {
+      "name": "UTF-8 in literal",
+      "query": "T | where Message == \"αunionβ\"",
+      "valid": true
+    },
+    {
+      "name": "unquoted UTF-8 table",
+      "query": "事件 | where X==1",
+      "valid": false
+    },
+    {
+      "name": "unquoted UTF-8 field",
+      "query": "T | where 名称==1",
+      "valid": false
+    },
+    {
+      "name": "UTF-8 adjacent to keyword",
+      "query": "unionβ | where X==1",
+      "valid": false
+    }
+  ]
+}

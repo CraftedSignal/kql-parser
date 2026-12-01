@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/antlr4-go/antlr/v4"
@@ -29,9 +30,7 @@ func TestScanDocumentedSteps(t *testing.T) {
 	} {
 		t.Run(stage, func(t *testing.T) {
 			q := `T | where A==1 | ` + stage + ` | where D==4`
-			if errs := Validate(q); len(errs) > 0 {
-				t.Fatalf("validation: %v", errs)
-			}
+			assertReferenceCommentValidation(t, q, strings.Contains(stage, "/* trailing step comment */") || strings.Contains(stage, "/* condition */"))
 			a, b := ExtractConditionsContext(context.Background(), q), AnalyzeQueryContext(context.Background(), q)
 			check := func(api string, errs []string, incomplete bool, flow *QueryDataflow, c []Condition) {
 				t.Helper()

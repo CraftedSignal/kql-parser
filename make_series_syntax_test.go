@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/antlr4-go/antlr/v4"
@@ -28,9 +29,7 @@ func TestMakeSeriesDocumentedSyntax(t *testing.T) {
 	} {
 		t.Run(stage, func(t *testing.T) {
 			q := `T | where A==1 | ` + stage + ` | where B==2`
-			if errs := Validate(q); len(errs) > 0 {
-				t.Fatalf("validation: %v", errs)
-			}
+			assertReferenceCommentValidation(t, q, strings.Contains(stage, "/* option trivia */"))
 			a, b := ExtractConditionsContext(context.Background(), q), AnalyzeQueryContext(context.Background(), q)
 			check := func(api string, errs []string, incomplete bool, flow *QueryDataflow, c []Condition, aggregations []Aggregation) {
 				t.Helper()

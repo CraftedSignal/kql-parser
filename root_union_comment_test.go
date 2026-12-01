@@ -45,9 +45,7 @@ func TestLeadingBlockCommentsBeforeRootUnionKeepAuthoredSource(t *testing.T) {
 			if got := AnalyzeQueryContext(context.Background(), tc.query); len(got.Errors) != 0 || !reflect.DeepEqual(got.DataSources, []string{"T"}) {
 				t.Fatalf("AnalyzeQueryContext errors=%v sources=%q", got.Errors, got.DataSources)
 			}
-			if errors := Validate(tc.query); len(errors) != 0 {
-				t.Fatalf("Validate errors=%v", errors)
-			}
+			assertReferenceCommentValidation(t, tc.query, strings.HasPrefix(tc.query, "/*"))
 
 			for name, model := range map[string]any{"parse": parsed, "semantic": semantic} {
 				raw, err := json.Marshal(model)

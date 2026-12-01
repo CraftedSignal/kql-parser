@@ -35,6 +35,16 @@ func validateContext(ctx context.Context, query string, limits parseLimits) (err
 	if strings.TrimSpace(query) == "" {
 		return []string{"query is empty"}
 	}
+	// The extraction lexer tolerates block comments, but Kusto syntax only
+	// recognizes line comments. Inspect the authored tokens so markers inside
+	// strings, quoted identifiers, and line comments are not mistaken for them.
+	for _, token := range rawStream.GetAllTokens() {
+		budget.step()
+		if token.GetTokenType() == KQLLexerBLOCK_COMMENT {
+			budget.reserveOutput(1)
+			return []string{"block comments are not valid Kusto syntax; use // comments"}
+		}
+	}
 	normalization := &kqlNormalizationMetadata{mapped: newKQLMappedSource(query, budget), selectorPreflight: selectorInventory}
 	normalized := normalizeBudgetedMetadata(query, true, budget, normalization)
 	listener := &errorListener{budget: budget}

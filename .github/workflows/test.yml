@@ -109,11 +109,35 @@ jobs:
       - name: Vet generator
         run: go vet ./...
 
+  reference-syntax:
+    name: Kusto reference syntax
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/kusto-reference-oracle
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tools/kusto-reference-oracle/package-lock.json
+
+      - name: Install pinned reference
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Check reference syntax fixtures
+        run: npm run check
+
   # Keep the protected status stable and fail closed for failed, skipped, or
   # cancelled validation jobs, including the generated corpus check.
   test:
     name: test
-    needs: [coverage, race, generated-corpus]
+    needs: [coverage, race, generated-corpus, reference-syntax]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -123,8 +147,9 @@ jobs:
           COVERAGE_RESULT: ${{ needs.coverage.result }}
           RACE_RESULT: ${{ needs.race.result }}
           GENERATED_CORPUS_RESULT: ${{ needs.generated-corpus.result }}
+          REFERENCE_SYNTAX_RESULT: ${{ needs.reference-syntax.result }}
         run: |
-          if [ "$COVERAGE_RESULT" != success ] || [ "$RACE_RESULT" != success ] || [ "$GENERATED_CORPUS_RESULT" != success ]; then
-            printf 'Validation failed: coverage=%s race=%s generated-corpus=%s\n' "$COVERAGE_RESULT" "$RACE_RESULT" "$GENERATED_CORPUS_RESULT"
+          if [ "$COVERAGE_RESULT" != success ] || [ "$RACE_RESULT" != success ] || [ "$GENERATED_CORPUS_RESULT" != success ] || [ "$REFERENCE_SYNTAX_RESULT" != success ]; then
+            printf 'Validation failed: coverage=%s race=%s generated-corpus=%s reference-syntax=%s\n' "$COVERAGE_RESULT" "$RACE_RESULT" "$GENERATED_CORPUS_RESULT" "$REFERENCE_SYNTAX_RESULT"
             exit 1
           fi

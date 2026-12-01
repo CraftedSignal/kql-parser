@@ -606,6 +606,11 @@ Found 3 conditions:
   Field: TimeGenerated, Operator: >, Value: ago(1h)
 ```
 
+Use `Validate` or `ValidateContext` when Kusto syntax compatibility matters.
+They diagnose block comments (`/* ... */`), which Kusto does not support;
+`ExtractConditions` can still recover conditions from such input. Validation
+does not check whether referenced tables, columns, or functions exist.
+
 ### Advanced Usage
 
 ```go
