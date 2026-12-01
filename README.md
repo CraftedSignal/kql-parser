@@ -480,6 +480,12 @@ dataflow stage source text are unchanged, and opaque union schema diagnostics
 remain independent of source inventory. Metadata and cooperative work budgets
 apply to the pattern inventory and semantic copies as well.
 
+Reserved-field recovery for unquoted `pattern` and `nodes` leaves strings,
+comments and quoted identities unchanged. Literal text, casing and typed RHS
+source retain their authored identity, including in child pipelines. Previously,
+whole words inside quoted values could be rewritten to internal field aliases.
+See Microsoft's [string literal syntax](https://learn.microsoft.com/en-us/kusto/query/scalar-data-types/string#string-literals).
+
 Materialize normalization recognizes the complete, case-sensitive built-in
 function name. A scalar function such as `dematerialize(B)` retains its full
 name in `ComputedExpressions`, including inside join children or union legs;
