@@ -6071,7 +6071,8 @@ func normalizeFindOperator(query string, recorders ...*kqlSourceRecorder) string
 
 // normalizeTopNested converts top-nested clauses to simpler summarize form
 // The top-nested operator has complex hierarchical semantics that aren't needed for condition extraction
-// We simplify: find the entire top-nested chain and replace with summarize count()
+// Replace each authored top-nested stage with summarize count(); comma-separated
+// hierarchy clauses belong to that stage, while a pipe always starts another.
 func normalizeTopNested(query string, recorders ...*kqlSourceRecorder) string {
 	result := query
 
@@ -6098,9 +6099,8 @@ func normalizeTopNested(query string, recorders ...*kqlSourceRecorder) string {
 			break
 		}
 
-		// Find the end of the entire top-nested chain
-		// A top-nested chain ends at a pipe (|) that's followed by something other than top-nested
-		// or at EOF
+		// Find the end of this authored stage, including comma-separated
+		// hierarchy clauses. Never merge across a real pipeline delimiter.
 		endIdx := idx + 10 // start after "top-nested"
 		depth := 0
 
@@ -6120,15 +6120,7 @@ func normalizeTopNested(query string, recorders ...*kqlSourceRecorder) string {
 				}
 				depth--
 			} else if ch == '|' && depth == 0 {
-				// Check if this pipe is followed by another top-nested
-				next := endIdx + 1
-				for next < len(lowerResult) && (lowerResult[next] == 0 || lowerResult[next] == ' ' || lowerResult[next] == '\t' || lowerResult[next] == '\r' || lowerResult[next] == '\n') {
-					next++
-				}
-				if !strings.HasPrefix(lowerResult[next:], "top-nested") {
-					// This pipe ends the top-nested chain
-					break
-				}
+				break
 			}
 			endIdx++
 		}

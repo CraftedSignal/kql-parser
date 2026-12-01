@@ -191,7 +191,14 @@ custom implementations must provide them.
 `top-nested` output lineage remains opaque. Filters following the operator
 remain in the Boolean expression even when its expressions contain quoted
 parentheses or comment markers. An unmatched boundary is reported rather than
-being treated as a complete filter expression.
+being treated as a complete filter expression. Comma-separated hierarchy clauses
+remain one stage; independent pipe-separated `top-nested` operators retain
+separate stage ordinals and pipeline operator counts, including in child
+pipelines. Previously consecutive piped operators could share a `PipeStage`
+and shift following predicates earlier during normalization. Authored stage
+IDs/source and opaque output handling remain authoritative; this correction
+does not model hierarchical aggregation semantics. See Microsoft's
+[top-nested syntax](https://learn.microsoft.com/en-us/kusto/query/top-nested-operator).
 
 `ExtractConditions` and `AnalyzeQuery` expose an additive `Dataflow` graph.
 Named `Pipeline.Source` values and dataflow input-scope `Source` values retain
