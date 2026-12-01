@@ -11,11 +11,17 @@ import (
 // Keep a conservative candidate inventory while tokens are emitted, avoiding a
 // second source scan when no separated selector can reach normalization.
 type kqlSelectorPreflight struct {
-	previous             antlr.Token
-	beforePrevious       antlr.Token
-	possible             bool
-	dottedSourcePossible bool
-	emptyIndex           bool
+	previous              antlr.Token
+	beforePrevious        antlr.Token
+	possible              bool
+	dottedSourcePossible  bool
+	emptyIndex            bool
+	malformedIndex        bool
+	indexBlockComment     bool
+	parenConstructors     []bool
+	lastClosedConstructor bool
+	indexStart            antlr.Token
+	indexDepth            int
 }
 
 func (inventory *kqlSelectorPreflight) observe(token antlr.Token, budget *parseBudget) {
@@ -24,8 +30,57 @@ func (inventory *kqlSelectorPreflight) observe(token antlr.Token, budget *parseB
 	}
 	kind := token.GetTokenType()
 	previous := inventory.previous
-	if !inventory.emptyIndex && emptyIndexToken(token, previous, inventory.beforePrevious, budget) {
+	switch kind {
+	case KQLLexerLPAREN:
+		constructor := previous != nil && (previous.GetTokenType() == KQLLexerDATATABLE || previous.GetTokenType() == KQLLexerEXTERNALDATA)
+		inventory.parenConstructors = appendTemporary(inventory.parenConstructors, budget, constructor)
+	case KQLLexerRPAREN:
+		inventory.lastClosedConstructor = false
+		if len(inventory.parenConstructors) > 0 {
+			inventory.lastClosedConstructor = inventory.parenConstructors[len(inventory.parenConstructors)-1]
+			inventory.parenConstructors = inventory.parenConstructors[:len(inventory.parenConstructors)-1]
+		}
+	}
+	if inventory.indexStart == nil && indexBaseToken(previous, inventory.lastClosedConstructor) {
+		switch kind {
+		case KQLLexerLBRACKET:
+			inventory.indexStart, inventory.indexDepth = token, 1
+		case KQLLexerQUOTED_IDENTIFIER:
+			text := token.GetText()
+			if strings.Count(text, "[") > strings.Count(text, "]") {
+				if depth := indexBracketBalance(text, budget); depth > 0 {
+					inventory.indexStart, inventory.indexDepth = token, depth
+				}
+			}
+		}
+	} else if inventory.indexStart != nil {
+		switch kind {
+		case KQLLexerLBRACKET:
+			inventory.indexDepth++
+		case KQLLexerQUOTED_IDENTIFIER:
+			text := token.GetText()
+			if strings.Count(text, "[") != strings.Count(text, "]") {
+				inventory.indexDepth += indexBracketBalance(text, budget)
+			}
+		case KQLLexerRBRACKET:
+			inventory.indexDepth--
+			if inventory.indexDepth == 0 {
+				raw := inventory.indexStart.GetInputStream().GetText(inventory.indexStart.GetStart(), token.GetStop())
+				budget.reserveWork(len(raw))
+				malformed, block := malformedIndexText(raw, budget)
+				inventory.malformedIndex = inventory.malformedIndex || malformed
+				inventory.indexBlockComment = inventory.indexBlockComment || block
+				inventory.indexStart = nil
+			}
+		}
+	}
+	if !inventory.emptyIndex && emptyIndexToken(token, previous, inventory.beforePrevious, inventory.lastClosedConstructor, budget) {
 		inventory.emptyIndex = true
+	}
+	if !inventory.malformedIndex || !inventory.indexBlockComment {
+		malformed, block := malformedIndexToken(token, previous, inventory.lastClosedConstructor, budget)
+		inventory.malformedIndex = inventory.malformedIndex || malformed
+		inventory.indexBlockComment = inventory.indexBlockComment || block
 	}
 	if kind == KQLLexerERROR_CHAR {
 		inventory.possible = true

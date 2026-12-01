@@ -496,7 +496,7 @@ func sourceSelectorsPossible(tokens []antlr.Token, budget *parseBudget) bool {
 		kind := token.GetTokenType()
 		if (kind == KQLLexerQUOTED_IDENTIFIER || kind == KQLLexerLBRACKET) && previous != nil {
 			switch previous.GetTokenType() {
-			case KQLLexerDOT, KQLLexerQUOTED_IDENTIFIER, KQLLexerRBRACKET:
+			case KQLLexerDOT, KQLLexerQUOTED_IDENTIFIER, KQLLexerRBRACKET, KQLLexerRPAREN:
 				return true
 			default:
 				if isSimpleIdentifier(previous.GetText()) {

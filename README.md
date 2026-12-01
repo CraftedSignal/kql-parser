@@ -270,6 +270,9 @@ marks their input lineage opaque, including through `let` aliases and
 diagnosed as an invalid bare table source. The generated `DatabaseTableName` context
 retains its identifier accessors and adds `AllQUOTED_IDENTIFIER` and
 `QUOTED_IDENTIFIER`; custom implementations must provide those accessors.
+Indexed `table(...)` calls retain the explicitly named table in the inventory,
+while their resulting lineage is opaque. Validation checks for certain malformed
+index expressions before normalization can hide them.
 
 `mv-expand` accepts bracket-quoted names for `with_itemindex` and expanded
 aliases, as well as ordinary identifiers. Its dataflow remains opaque because

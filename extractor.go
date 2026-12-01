@@ -6759,6 +6759,10 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		budget.reserveOutput(1)
 		return &ParseResult{Conditions: []Condition{}, Errors: []string{"empty index expression"}}
 	}
+	if selectorInventory.malformedIndex {
+		budget.reserveOutput(1)
+		return &ParseResult{Conditions: []Condition{}, Errors: []string{"invalid index expression"}}
+	}
 	unionHeaderScan := &kqlSourceRecorder{Budget: budget}
 	if hasMalformedUnionParameters(scanUnionParameterSpans(query, unionHeaderScan)) {
 		budget.reserveOutput(1)
