@@ -674,9 +674,9 @@ func normalizeBudgetedMetadata(query string, strict bool, budget *parseBudget, m
 	budget.input(normalized)
 	budget.step()
 
-	// Strip parse statements: parse field with pattern -> (removed)
-	// The parse operator extracts substrings but isn't needed for condition extraction
-	normalized = stripParseStatements(normalized, kqlRecorder(metadata, budget))
+	// Normalize parse operators to an opaque, grammar-supported tabular stage.
+	// Their authored forms are retained in source metadata for provenance.
+	normalized = normalizeParseStages(normalized, kqlRecorder(metadata, budget))
 	budget.input(normalized)
 	budget.step()
 
@@ -2415,10 +2415,11 @@ func stripMvApplySubquery(query string, recorders ...*kqlSourceRecorder) string 
 	return result
 }
 
-// stripParseStatements removes parse operator statements
-// parse field with 'pattern' var1 'pattern2' var2 -> (entire statement removed)
-// The parse operator extracts substrings but isn't needed for condition extraction
-func stripParseStatements(query string, recorders ...*kqlSourceRecorder) string {
+// normalizeParseStages keeps each parse operator's authored pipeline position
+// while making its output explicitly opaque to the condition/dataflow walkers.
+// The parser-only take(0) stage is never published: source ownership restores
+// the authored parse command, and the rewrite marker forces opaque handling.
+func normalizeParseStages(query string, recorders ...*kqlSourceRecorder) string {
 	lowerQuery := kqlSyntaxView(query, recorders...)
 	var b strings.Builder
 	b.Grow(len(query))
@@ -2426,33 +2427,33 @@ func stripParseStatements(query string, recorders ...*kqlSourceRecorder) string 
 	changed := false
 	searchFrom := 0
 	var sourceEdits []kqlSourceEdit
+	findNextParse := func(from int) (int, int) {
+		bestAt, bestLength := -1, 0
+		for _, candidate := range []struct {
+			text string
+			len  int
+		}{
+			{"| parse ", len("parse")}, {"| parse\t", len("parse")}, {"| parse\n", len("parse")},
+			{"| parse-where ", len("parse-where")}, {"| parse-where\t", len("parse-where")}, {"| parse-where\n", len("parse-where")},
+		} {
+			at := strings.Index(lowerQuery[from:], candidate.text)
+			if at >= 0 && (bestAt < 0 || at < bestAt) {
+				bestAt, bestLength = at, candidate.len
+			}
+		}
+		if bestAt < 0 {
+			return -1, 0
+		}
+		return from + bestAt, bestLength
+	}
 
 	for {
-		// Find "| parse" or "\nparse" (parse operator at start of pipe stage)
-		idx := strings.Index(lowerQuery[searchFrom:], "| parse ")
-		parseKeywordLen := len("parse")
-		if idx == -1 {
-			idx = strings.Index(lowerQuery[searchFrom:], "| parse\t")
-		}
-		if idx == -1 {
-			idx = strings.Index(lowerQuery[searchFrom:], "| parse\n")
-		}
-		if idx == -1 {
-			idx = strings.Index(lowerQuery[searchFrom:], "| parse-where ")
-			parseKeywordLen = len("parse-where")
-		}
-		if idx == -1 {
-			idx = strings.Index(lowerQuery[searchFrom:], "| parse-where\t")
-			parseKeywordLen = len("parse-where")
-		}
-		if idx == -1 {
-			idx = strings.Index(lowerQuery[searchFrom:], "| parse-where\n")
-			parseKeywordLen = len("parse-where")
-		}
+		// Select the earliest parse-family operator. Searching plain parse
+		// first would skip an earlier parse-where when both occur in one query.
+		idx, parseKeywordLen := findNextParse(searchFrom)
 		if idx == -1 {
 			break
 		}
-		idx += searchFrom
 
 		// Find the end of this parse statement (next pipe, closing paren, or end of query)
 		parseStart := idx + 2 + parseKeywordLen
@@ -2514,23 +2515,32 @@ func stripParseStatements(query string, recorders ...*kqlSourceRecorder) string 
 			pipeOrEnd++
 		}
 
-		// Remove the parse statement (keep the delimiter for the next statement if any)
+		// Replace an inventoried selected-query parse body with a harmless
+		// tabular placeholder and retain its authored stage occurrence. A parse
+		// in a leading let is outside this source inventory, so preserve the
+		// previous deletion behavior for that unselected text.
+		placeholder := false
 		if len(recorders) > 0 && recorders[0] != nil {
-			sourceEdits = append(sourceEdits, kqlSourceEdit{Start: idx, End: pipeOrEnd, Rewrite: "stripParseStatements"})
+			recorder := recorders[0]
+			if recorder.Source.Text == query {
+				owner, owned := recorder.Owner(idx+2, idx+2+parseKeywordLen, "stage")
+				if owned {
+					recorder.Budget.outputSize(1)
+					sourceEdits = append(sourceEdits, kqlSourceEdit{
+						Start: idx, End: pipeOrEnd, Rewrite: "normalizeParseStage",
+						Parts: []kqlSourcePart{{Text: "| take 0 ", Origin: recorder.Source.Occurrences[owner].Span, OccurrenceID: owner}},
+					})
+					placeholder = true
+				} else {
+					sourceEdits = append(sourceEdits, kqlSourceEdit{Start: idx, End: pipeOrEnd, Rewrite: "stripParseStatements"})
+				}
+			}
 		}
 		b.WriteString(query[lastCopied:idx])
-		if pipeOrEnd < len(query) {
-			delim := query[pipeOrEnd]
-			if delim == '|' || delim == ')' || delim == ';' {
-				// Keep the delimiter: "| parse ... | next" -> "| next"
-				lastCopied = pipeOrEnd
-			} else {
-				lastCopied = pipeOrEnd
-			}
-		} else {
-			// No following delimiter, just remove to end: "| parse ..." -> ""
-			lastCopied = pipeOrEnd
+		if placeholder {
+			b.WriteString("| take 0 ")
 		}
+		lastCopied = pipeOrEnd
 		searchFrom = pipeOrEnd
 		changed = true
 	}
