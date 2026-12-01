@@ -1,9 +1,6 @@
 package kql
 
-import (
-	"strings"
-	"testing"
-)
+import "testing"
 
 func TestNestedDistinctNormalizationRetainsScalarSourceOwnership(t *testing.T) {
 	cases := []struct {
@@ -31,6 +28,36 @@ func TestNestedDistinctNormalizationRetainsScalarSourceOwnership(t *testing.T) {
 			query: "T | sample-distinct toscalar(U | where Flag==true | distinct tostring(F) // note\n | count) of Name | where A==1",
 			stage: "distinct tostring(F) // note",
 		},
+		{
+			name:  "trailing spaces before owning close paren",
+			query: `T | sample-distinct toscalar(U | where Flag==true | distinct tolong(F)   ) of Name | where A==1`,
+			stage: `distinct tolong(F)`,
+		},
+		{
+			name:  "nested function parens and trailing spaces before owner close",
+			query: `T | sample-distinct toscalar(U | where Flag==true | distinct tolong(tolong(F))   ) of Name | where A==1`,
+			stage: `distinct tolong(tolong(F))`,
+		},
+		{
+			name:  "parenthesized tabular expression owner",
+			query: `T | sample-distinct toscalar((U | where Flag==true | distinct tolong(F)   )) of Name | where A==1`,
+			stage: `distinct tolong(F)`,
+		},
+		{
+			name:  "comment close paren decoy before owner close",
+			query: `T | sample-distinct toscalar(U | where Flag==true | distinct tolong(F) /* ) decoy */   ) of Name | where A==1`,
+			stage: `distinct tolong(F) /* ) decoy */`,
+		},
+		{
+			name:  "line comment close paren decoy before owner close",
+			query: "T | sample-distinct toscalar(U | where Flag==true | distinct tolong(F) // ) decoy\n   ) of Name | where A==1",
+			stage: "distinct tolong(F) // ) decoy",
+		},
+		{
+			name:  "quoted close paren decoy in function argument",
+			query: `T | sample-distinct toscalar(U | where Flag==true | distinct tostring(strcat(F, ")"))   ) of Name | where A==1`,
+			stage: `distinct tostring(strcat(F, ")"))`,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -55,7 +82,7 @@ func TestNestedDistinctNormalizationRetainsScalarSourceOwnership(t *testing.T) {
 			for name, dataflow := range map[string]*QueryDataflow{"extract": a.Dataflow, "analyze": b.Dataflow} {
 				var found bool
 				for _, stage := range dataflow.Stages {
-					if stage.Command == "distinct" && strings.HasPrefix(stage.Source, tc.stage) {
+					if stage.Command == "distinct" && stage.Source == tc.stage {
 						found = true
 					}
 				}
@@ -64,5 +91,14 @@ func TestNestedDistinctNormalizationRetainsScalarSourceOwnership(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDistinctNormalizationStillStopsAtRootPipe(t *testing.T) {
+	query := `T | distinct tostring(F) | where A==1`
+	got := normalizeDistinctColumns(query)
+	want := `T | distinct F | where A==1`
+	if got != want {
+		t.Fatalf("root distinct normalization changed: got %q, want %q", got, want)
 	}
 }

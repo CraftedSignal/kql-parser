@@ -2630,10 +2630,26 @@ func normalizeDistinctColumns(query string, recorders ...*kqlSourceRecorder) str
 		// Find the end of the distinct clause (next pipe, newline, or end)
 		endPos := len(query)
 		columnEnd := distinctStart
+		parenDepth := 0
+	distinctScan:
 		for i := distinctStart; i < len(query); i++ {
-			if query[i] == '|' || query[i] == '\n' {
-				endPos = i
-				break
+			switch lowerQuery[i] {
+			case '(':
+				parenDepth++
+			case ')':
+				if parenDepth == 0 {
+					// A closing paren at the outer level ends a nested tabular
+					// expression. Do not let its enclosing operator text become
+					// part of this distinct stage's replacement span.
+					endPos = i
+					break distinctScan
+				}
+				parenDepth--
+			case '|', '\n':
+				if parenDepth == 0 {
+					endPos = i
+					break distinctScan
+				}
 			}
 			if !isKQLSpaceByte(query[i]) {
 				columnEnd = i + 1
