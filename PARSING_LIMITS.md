@@ -21,6 +21,14 @@ consume it too; typed operand recognition, scalar expression scans, let shadowin
 checks, and generated subquery-marker provenance use the same work budget.
 Syntax diagnostics are capped at 32 per listener, with each message truncated to 1,024 bytes.
 
+Kusto's semantic limits for `has_all` (256 distinct inputs) and `has_any`
+(10,000) are checked separately from these resource allowances. If the literal
+inputs cannot be proven to fit, extraction retains the complete authored scalar
+predicate instead of expanding or truncating its conditions. Exact decoded
+string duplicates can prove a list fits even when its total length exceeds the
+cap; case folding, lossy decoding, and non-string coercion do not establish
+that proof. The scan shares the request's work and cancellation budget.
+
 Parsing runs synchronously: a returned cancellation or limit error leaves no
 parsing worker running in the background. Cancellation and limit failures return
 an error without partial conditions or semantic results and do not enter the

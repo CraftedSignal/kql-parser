@@ -6,6 +6,17 @@
 
 A production-ready Go parser for Kusto Query Language (KQL), built with ANTLR4. This parser extracts conditions, fields, and table references from KQL queries used in Microsoft Sentinel, Azure Data Explorer, and other Microsoft security products.
 
+`has_all` and `has_any` expand into exact `has` conditions only when the
+literal inputs can be proven to fit Kusto's distinct-value limits (256 and
+10,000 respectively). Exact decoded string duplicates share one slot; case
+folding and non-string coercion are not assumed when proving equality. Lists
+that may exceed the limit remain one authored scalar predicate, including
+inline dynamic arrays and substituted `let` lists. No values are truncated.
+Normal parser resource limits still apply. See Microsoft's
+[has_all](https://learn.microsoft.com/en-us/kusto/query/has-all-operator) and
+[has_any](https://learn.microsoft.com/en-us/kusto/query/has-any-operator)
+references.
+
 ## Features
 
 - **Full KQL Grammar Support**: Parses complex KQL queries including joins, unions, let statements, and nested expressions
