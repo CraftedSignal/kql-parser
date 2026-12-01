@@ -196,6 +196,9 @@ type KQLParserVisitor interface {
 	// Visit a parse tree produced by KQLParser#topOperator.
 	VisitTopOperator(ctx *TopOperatorContext) interface{}
 
+	// Visit a parse tree produced by KQLParser#topHittersOperator.
+	VisitTopHittersOperator(ctx *TopHittersOperatorContext) interface{}
+
 	// Visit a parse tree produced by KQLParser#topNestedOperator.
 	VisitTopNestedOperator(ctx *TopNestedOperatorContext) interface{}
 

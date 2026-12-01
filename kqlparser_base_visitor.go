@@ -259,6 +259,10 @@ func (v *BaseKQLParserVisitor) VisitTopOperator(ctx *TopOperatorContext) interfa
 	return v.VisitChildren(ctx)
 }
 
+func (v *BaseKQLParserVisitor) VisitTopHittersOperator(ctx *TopHittersOperatorContext) interface{} {
+	return v.VisitChildren(ctx)
+}
+
 func (v *BaseKQLParserVisitor) VisitTopNestedOperator(ctx *TopNestedOperatorContext) interface{} {
 	return v.VisitChildren(ctx)
 }

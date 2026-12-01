@@ -139,6 +139,13 @@ compatibility change from the earlier combined expression. A `toscalar` inside
 an otherwise represented `where` predicate remains part of that scalar
 predicate.
 
+`top-hitters` accepts the documented count and optional summing expressions.
+Its output lineage is opaque: it returns approximate grouped results, so
+source and downstream predicates should be interpreted with the dataflow
+warning. The generated `TabularOperator` interface adds a `TopHittersOperator`
+accessor and the generated listener and visitor interfaces add callbacks;
+custom implementations must provide them.
+
 `top-nested` output lineage remains opaque. Filters following the operator
 remain in the Boolean expression even when its expressions contain quoted
 parentheses or comment markers. An unmatched boundary is reported rather than

@@ -134,6 +134,7 @@ tabularOperator
     | summarizeOperator
     | sortOperator
     | topOperator
+    | topHittersOperator
     | topNestedOperator
     | takeOperator
     | distinctOperator
@@ -370,6 +371,10 @@ nullsPosition
 
 topOperator
     : TOP expression BY sortList
+    ;
+
+topHittersOperator
+    : TOP_HITTERS expression OF expression (BY expression)?
     ;
 
 topNestedOperator

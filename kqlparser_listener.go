@@ -196,6 +196,9 @@ type KQLParserListener interface {
 	// EnterTopOperator is called when entering the topOperator production.
 	EnterTopOperator(c *TopOperatorContext)
 
+	// EnterTopHittersOperator is called when entering the topHittersOperator production.
+	EnterTopHittersOperator(c *TopHittersOperatorContext)
+
 	// EnterTopNestedOperator is called when entering the topNestedOperator production.
 	EnterTopNestedOperator(c *TopNestedOperatorContext)
 
@@ -753,6 +756,9 @@ type KQLParserListener interface {
 
 	// ExitTopOperator is called when exiting the topOperator production.
 	ExitTopOperator(c *TopOperatorContext)
+
+	// ExitTopHittersOperator is called when exiting the topHittersOperator production.
+	ExitTopHittersOperator(c *TopHittersOperatorContext)
 
 	// ExitTopNestedOperator is called when exiting the topNestedOperator production.
 	ExitTopNestedOperator(c *TopNestedOperatorContext)
