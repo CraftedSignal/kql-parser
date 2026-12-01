@@ -1,3 +1,11 @@
+# Sample-distinct scalar count expressions
+
+`sample-distinct` preserves numeric scalar count expressions such as
+`toscalar(U | where Flag == true | count)`; the ordinary `distinct`
+normalizer no longer rewrites the suffix of this hyphenated operator.
+Filters in the scalar input retain separate ownership and make the root
+expression incomplete. Sample-distinct output dataflow remains opaque.
+
 # Quoted sample-distinct columns
 
 `sample-distinct` accepts documented bracket-quoted column names and retains

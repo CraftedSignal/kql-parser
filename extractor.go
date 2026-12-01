@@ -2614,7 +2614,18 @@ func normalizeDistinctColumns(query string, recorders ...*kqlSourceRecorder) str
 		if pos == -1 {
 			break
 		}
-		distinctStart := searchFrom + pos + 9 // Position after "distinct "
+		keywordStart := searchFrom + pos
+		distinctStart := keywordStart + len("distinct ")
+		// A suffix of an identifier or a hyphenated operator (notably
+		// sample-distinct) is not the distinct operator. Do not rewrite its
+		// operands; the generated grammar handles them in their own scope.
+		if keywordStart > 0 && (isIdentChar(lowerQuery[keywordStart-1]) || lowerQuery[keywordStart-1] == '-' || lowerQuery[keywordStart-1] == '.') {
+			if recorder != nil {
+				recorder.Budget.step()
+			}
+			searchFrom = distinctStart
+			continue
+		}
 
 		// Find the end of the distinct clause (next pipe, newline, or end)
 		endPos := len(query)
