@@ -169,3 +169,19 @@ func TestScanKeepsOuterBooleanConnectors(t *testing.T) {
 		}
 	}
 }
+
+func TestNonFilterBooleanKeepsNextFlatConnector(t *testing.T) {
+	q := `T | where A==1 | extend X=(B==1 or C==2) | where D==1`
+	a, b := ExtractConditions(q), AnalyzeQuery(q)
+	if len(a.Errors)+len(b.Errors) > 0 || len(a.Conditions) != 2 || len(b.Conditions) != 2 || a.Expression == nil || b.Expression == nil {
+		t.Fatalf("unexpected result: %+v %+v", a, b)
+	}
+	for _, conditions := range [][]Condition{a.Conditions, b.Conditions} {
+		if conditions[0].Field != "A" || conditions[1].Field != "D" || conditions[1].LogicalOp != "AND" {
+			t.Fatalf("non-filter OR leaked into next condition: %+v", conditions)
+		}
+	}
+	if a.Expression.Operator != BooleanAnd || b.Expression.Operator != BooleanAnd {
+		t.Fatal("authoritative tree lost AND")
+	}
+}

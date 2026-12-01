@@ -150,6 +150,11 @@ unknown downstream field bindings. This parser does not execute scan state or
 validate schema-dependent assignments and step references. See Microsoft's
 [scan reference](https://learn.microsoft.com/en-us/kusto/query/scan-operator).
 
+Compatibility: an `OR` inside a non-filter scalar expression (for example,
+`extend X=(B==1 or C==2)`) no longer changes the legacy `LogicalOp` on the next
+outer condition to `OR`. That condition now retains `AND`, matching its
+authoritative Boolean tree. The same scope guard applies to scan-local logic.
+
 The pre-existing brace-assignment/comma-separated-step parser extension is
 retained for compatibility; it is not the documented Kusto service syntax.
 Existing generated getter signatures and listener/visitor callbacks remain.
