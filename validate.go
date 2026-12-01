@@ -58,6 +58,12 @@ func validateContext(ctx context.Context, query string, limits parseLimits) (err
 		budget.reserveOutput(1)
 		return []string{"query must contain at least one tabular expression statement"}
 	}
+	if len(listener.errors) == 0 {
+		if diagnostic := reservedScalarReferenceDiagnostic(tree, normalization.mapped, budget); diagnostic != "" {
+			budget.reserveOutput(1)
+			return []string{diagnostic}
+		}
+	}
 	if normalization.membership != nil {
 		normalization.membership.bind(tree, normalized, budget)
 	}

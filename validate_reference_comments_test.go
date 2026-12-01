@@ -20,6 +20,11 @@ func assertReferenceCommentValidation(t *testing.T, query string, blockComment b
 	}
 }
 
+type referenceSyntaxCase struct {
+	Name, Query, Diagnostic string
+	Valid                   *bool
+}
+
 // Expected syntax validity is checked against the pinned Microsoft language
 // service by tools/kusto-reference-oracle. It is not a schema or execution test.
 func TestValidateMatchesReferenceSyntax(t *testing.T) {
@@ -30,9 +35,14 @@ func TestValidateMatchesReferenceSyntax(t *testing.T) {
 	var fixture struct {
 		ReferencePackage string `json:"reference_package"`
 		ReferenceVersion string `json:"reference_version"`
-		Cases            []struct {
-			Name, Query, Diagnostic string
-			Valid                   *bool
+		Cases            []referenceSyntaxCase
+		Matrices         []struct {
+			Name     string
+			Names    []string
+			Patterns []struct {
+				Name, Template, Diagnostic string
+				Valid                      *bool
+			}
 		}
 	}
 	if err := json.Unmarshal(data, &fixture); err != nil {
@@ -40,6 +50,26 @@ func TestValidateMatchesReferenceSyntax(t *testing.T) {
 	}
 	if fixture.ReferencePackage == "" || fixture.ReferenceVersion == "" || len(fixture.Cases) == 0 {
 		t.Fatal("reference metadata or cases missing")
+	}
+	for _, matrix := range fixture.Matrices {
+		if matrix.Name == "" || len(matrix.Names) == 0 || len(matrix.Patterns) == 0 {
+			t.Fatal("invalid reference matrix")
+		}
+		for _, pattern := range matrix.Patterns {
+			if pattern.Name == "" || pattern.Valid == nil || strings.Count(pattern.Template, "{name}") != 1 {
+				t.Fatal("invalid reference pattern")
+			}
+			for _, name := range matrix.Names {
+				if name == "" {
+					t.Fatal("empty reference name")
+				}
+				fixture.Cases = append(fixture.Cases, referenceSyntaxCase{
+					Name:       matrix.Name + "/" + pattern.Name + "/" + name,
+					Query:      strings.Replace(pattern.Template, "{name}", name, 1),
+					Diagnostic: pattern.Diagnostic, Valid: pattern.Valid,
+				})
+			}
+		}
 	}
 	seen := make(map[string]bool)
 	for _, tc := range fixture.Cases {

@@ -1,6 +1,6 @@
 # Kusto reference syntax oracle
 
-The Go tests run the checked-in synthetic cases in `testdata/kusto_reference_syntax.json` without network access. To verify the expected syntax validity against Microsoft's pinned language service after editing or adding cases:
+The Go tests run the checked-in synthetic cases in `testdata/kusto_reference_syntax.json` without network access. The fixture also supports matrices that combine names with query templates; both the Go test and the oracle expand every combination. To verify the expected syntax validity against Microsoft's pinned language service after editing or adding cases:
 
 ```sh
 npm ci --prefix tools/kusto-reference-oracle
