@@ -682,8 +682,7 @@
       "alias": true,
       "sources": [
         "T"
-      ],
-      "binding_only": true
+      ]
     },
     {
       "name": "fork-later-as-sibling",
@@ -693,8 +692,7 @@
       "alias": true,
       "sources": [
         "T"
-      ],
-      "binding_only": true
+      ]
     },
     {
       "name": "fork-earlier-sibling",
@@ -705,8 +703,7 @@
       "sources": [
         "T",
         "U"
-      ],
-      "binding_only": true
+      ]
     },
     {
       "name": "fork-exports-as U | project X",
@@ -716,8 +713,7 @@
       "alias": true,
       "sources": [
         "T"
-      ],
-      "binding_only": true
+      ]
     },
     {
       "name": "facet-exports-as U | project X",
@@ -727,8 +723,7 @@
       "alias": true,
       "sources": [
         "T"
-      ],
-      "binding_only": true
+      ]
     },
     {
       "name": "fork-exports-project X | as U",
@@ -738,8 +733,7 @@
       "alias": true,
       "sources": [
         "T"
-      ],
-      "binding_only": true
+      ]
     },
     {
       "name": "facet-exports-project X | as U",
@@ -749,8 +743,7 @@
       "alias": true,
       "sources": [
         "T"
-      ],
-      "binding_only": true
+      ]
     },
     {
       "name": "facet-leading-as-inner",
@@ -760,8 +753,7 @@
       "alias": true,
       "sources": [
         "T"
-      ],
-      "binding_only": true
+      ]
     },
     {
       "name": "facet-as-after-use",
@@ -772,8 +764,7 @@
       "sources": [
         "T",
         "U"
-      ],
-      "binding_only": true
+      ]
     },
     {
       "name": "mv-apply-function-isolation",

@@ -179,6 +179,7 @@ type conditionExtractor struct {
 	budget              *parseBudget
 	dataflowOperators   map[*TabularOperatorContext]dataflowOperatorInfo
 	dataflowPipelines   map[*TabularExpressionContext]int
+	implicitInputStages map[*TabularExpressionContext]int
 	dataflowFrames      []dataflowOwnerFrame
 	aggregateLists      map[antlr.Tree]*aggregateListProgress
 	aggregationContexts []*AggregationItemContext // Positional owners parallel to aggregations
@@ -7453,6 +7454,17 @@ func (e *conditionExtractor) EnterTabularExpression(ctx *TabularExpressionContex
 		e.dataflowPipelines = make(map[*TabularExpressionContext]int)
 	}
 	e.dataflowPipelines[ctx] = e.currentPipeline()
+	if ctx.ImplicitInputOperators() != nil {
+		if e.implicitInputStages == nil {
+			e.implicitInputStages = make(map[*TabularExpressionContext]int)
+		}
+		e.budget.reserveWork(1)
+		e.implicitInputStages[ctx] = e.currentStage
+		e.currentStage = 0
+		// Preserve the conservative flat-condition contract: branch predicates
+		// are scoped to separate rowsets, while native stages remain inventoried.
+		e.inSubquery++
+	}
 	e.enterDataflowOwner(ctx)
 	if _, ok := ctx.GetParent().(*QueryContext); ok {
 		e.queryPipeline = e.currentPipeline()
@@ -7465,6 +7477,10 @@ func (e *conditionExtractor) ExitTabularExpression(ctx *TabularExpressionContext
 		return
 	}
 	e.leaveDataflowOwner()
+	if stage, implicit := e.implicitInputStages[ctx]; implicit {
+		e.currentStage = stage
+		e.inSubquery--
+	}
 	e.pipelineStack = e.pipelineStack[:len(e.pipelineStack)-1]
 }
 

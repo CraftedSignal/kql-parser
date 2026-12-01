@@ -117,6 +117,15 @@ func buildKQLDataflow(tree antlr.Tree, owners *kqlSourceOwners, extractor *condi
 			pipeline, local := extractor.dataflowPipelines[query]
 			if mapped && local {
 				b.ownerPipeline[owner] = pipeline
+				if query.ImplicitInputOperators() != nil {
+					legacy := extractor.pipelines[pipeline]
+					stageIndex, found := b.stageByPosition[dataflowOperatorInfo{Pipeline: legacy.Parent, PipeStage: legacy.PipeStage}]
+					if !found || len(b.flow.Stages[stageIndex].Inputs) == 0 {
+						sourceAbort("implicit input lacks containing stage")
+					}
+					input := b.flow.Stages[stageIndex].Inputs[0].ScopeID
+					b.current[pipeline] = b.scope(pipeline, "inherit", input, "", nil, nil)
+				}
 				if source := query.TabularSource(); source != nil && source.TableName() != nil && len(source.AllPostfixOperator()) == 0 && extractor.isAuthoredAsSource(source.TableName()) {
 					budget.reserveMetadata(1, 0)
 					b.aliasInputs[pipeline] = true

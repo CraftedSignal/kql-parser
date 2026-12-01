@@ -156,7 +156,17 @@ filters and produce separate result tables. When those scoped filters are
 present, the parser retains known outer conditions and fragments, omits the
 complete `Expression`, and sets `ExpressionIncomplete`. It does not combine
 filters from separate result tables. Unfiltered branches do not trigger this
-guard.
+guard. Implicit-input operator pipelines, including branch-leading `as U`
+and single-stage `project X`, are parsed as operators rather than table sources.
+Their child pipelines retain authored stage text and local stage ordinals;
+branch input scopes inherit the containing operator's input rowset. Fork/facet
+output dataflow remains opaque (`Complete == false`), and branch predicates
+are not added to the surrounding flat condition list.
+
+The native grammar also accepts implicit-input `mv-apply ... on (...)` bodies.
+Public extraction continues to preserve the entire authored `mv-apply` as one
+opaque stage; it does not publish that body's operators or predicates. The
+existing body-filter completeness guard still applies.
 
 `ExpressionIncomplete` concerns the Boolean filter composition represented by
 `Expression` and `ExpressionFragments`: when filters are present,

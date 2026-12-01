@@ -1155,3 +1155,9 @@ func (s *BaseKQLParserListener) EnterScanStepAssignments(ctx *ScanStepAssignment
 
 // ExitScanStepAssignments is called when production scanStepAssignments is exited.
 func (s *BaseKQLParserListener) ExitScanStepAssignments(ctx *ScanStepAssignmentsContext) {}
+
+// EnterImplicitInputOperators is called when production implicitInputOperators is entered.
+func (s *BaseKQLParserListener) EnterImplicitInputOperators(ctx *ImplicitInputOperatorsContext) {}
+
+// ExitImplicitInputOperators is called when production implicitInputOperators is exited.
+func (s *BaseKQLParserListener) ExitImplicitInputOperators(ctx *ImplicitInputOperatorsContext) {}
