@@ -10634,16 +10634,54 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, bud
 		}
 		stream := preflight(text, budget, false, &errorListener{budget: budget})
 		tokens := stream.GetAllTokens()
-		previous := -1
+		var syntax map[int]bool
+		candidates := make(map[int]bool)
 		for at, token := range tokens {
 			budget.step()
-			if token.GetChannel() != antlr.TokenDefaultChannel {
+			if token.GetChannel() == antlr.TokenDefaultChannel && token.GetTokenType() != KQLLexerIDENTIFIER && token.GetTokenType() != KQLLexerQUOTED_IDENTIFIER && len(byName[token.GetText()]) > 0 {
+				budget.reserveWork(1)
+				candidates[at] = true
+			}
+		}
+		if len(candidates) > 0 {
+			syntax = opaqueLetSyntaxTokens(tokens, candidates, budget)
+		}
+		previous, consumedThrough := -1, -1
+		for at, token := range tokens {
+			budget.step()
+			if token.GetChannel() != antlr.TokenDefaultChannel || at <= consumedThrough {
 				continue
 			}
 			prior := previous
 			previous = token.GetTokenType()
-			if token.GetTokenType() != KQLLexerIDENTIFIER && token.GetTokenType() != KQLLexerQUOTED_IDENTIFIER {
+			if syntax[token.GetStart()] && token.GetTokenType() != KQLLexerIDENTIFIER && token.GetTokenType() != KQLLexerQUOTED_IDENTIFIER {
 				continue
+			}
+			// Keywords and normalization-sensitive compound spellings can also
+			// name declarations. Never search inside a literal token.
+			switch token.GetTokenType() {
+			case KQLLexerSTRING_LITERAL, KQLLexerVERBATIM_STRING, KQLLexerMULTILINE_STRING,
+				KQLLexerDATETIME_LITERAL, KQLLexerTIMESPAN_LITERAL, KQLLexerDYNAMIC_LITERAL, KQLLexerGUID_LITERAL, KQLLexerNULL:
+				continue
+			}
+			if token.GetTokenType() != KQLLexerQUOTED_IDENTIFIER {
+				spelling := token.GetText()
+				compatible := len(spelling) > 0
+				for i := 0; i < len(spelling); i++ {
+					budget.step()
+					// Compound keyword tokens (project-away, etc.) and
+					// numeric-normalization tokens retain one authored name.
+					if !isIdentChar(spelling[i]) && spelling[i] != '-' {
+						compatible = false
+						break
+					}
+				}
+				if !compatible || spelling == "-" {
+					continue
+				}
+			}
+			if prior == KQLLexerPIPE {
+				continue // pipeline operator names do not reference declarations
 			}
 			if prior == KQLLexerDOT || prior == KQLLexerQUESTIONDOT {
 				continue // a member name is not a lexical let reference
@@ -10653,16 +10691,94 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, bud
 				budget.step()
 				next++
 			}
+			name := token.GetText()
+			composite := false
+			// Numeric-leading authored identifiers can be split into several
+			// lexer tokens before normalization prepends an underscore.
+			if len(name) > 0 && name[0] >= '0' && name[0] <= '9' {
+				end := token.GetStop()
+				for next < len(tokens) && tokens[next].GetStart() == end+1 {
+					part := tokens[next].GetText()
+					compatible := len(part) > 0
+					for i := 0; i < len(part); i++ {
+						budget.step()
+						if !isIdentChar(part[i]) {
+							compatible = false
+							break
+						}
+					}
+					if !compatible {
+						break
+					}
+					budget.reserveWork(len(name) + len(part))
+					name += part
+					end = tokens[next].GetStop()
+					next++
+					composite = true
+				}
+			}
+			if composite {
+				consumedThrough = next - 1
+				previous = tokens[consumedThrough].GetTokenType()
+			}
 			if next < len(tokens) && tokens[next].GetTokenType() == KQLLexerLPAREN {
 				continue // the function name is not its tabular argument
 			}
-			index, unresolved := resolve(token.GetText(), currentLimit)
-			if unresolved {
-				return true
+			// Numeric and boolean tokens normally denote values. A postfix
+			// selector on the atom (possibly parenthesized) is the evidence
+			// that their identifier-compatible spelling may hide a source.
+			switch token.GetTokenType() {
+			case KQLLexerINT_NUMBER, KQLLexerLONG_NUMBER, KQLLexerREAL_NUMBER, KQLLexerDECIMAL_NUMBER,
+				KQLLexerHEX_NUMBER, KQLLexerTIMESPAN_SHORT, KQLLexerTRUE, KQLLexerFALSE:
+				if composite {
+					break
+				}
+				postfix, before := next, at-1
+				for postfix < len(tokens) && tokens[postfix].GetTokenType() == KQLLexerRPAREN {
+					for before >= 0 && tokens[before].GetChannel() != antlr.TokenDefaultChannel {
+						budget.step()
+						before--
+					}
+					if before < 0 || tokens[before].GetTokenType() != KQLLexerLPAREN {
+						break
+					}
+					caller := before - 1
+					for caller >= 0 && tokens[caller].GetChannel() != antlr.TokenDefaultChannel {
+						budget.step()
+						caller--
+					}
+					if caller >= 0 {
+						spelling := tokens[caller].GetText()
+						if len(spelling) > 0 && (isIdentChar(spelling[0]) || tokens[caller].GetTokenType() == KQLLexerRPAREN || tokens[caller].GetTokenType() == KQLLexerQUOTED_IDENTIFIER) {
+							break // this close belongs to a call, not atom wrapping
+						}
+					}
+					before--
+					postfix++
+					for postfix < len(tokens) && tokens[postfix].GetChannel() != antlr.TokenDefaultChannel {
+						budget.step()
+						postfix++
+					}
+					budget.step()
+				}
+				if postfix >= len(tokens) || (tokens[postfix].GetTokenType() != KQLLexerDOT && tokens[postfix].GetTokenType() != KQLLexerQUESTIONDOT && tokens[postfix].GetTokenType() != KQLLexerLBRACKET && tokens[postfix].GetTokenType() != KQLLexerQUOTED_IDENTIFIER) {
+					continue
+				}
 			}
-			if index >= 0 {
-				if _, literal := parseLetConstant(bindings[index].Expression, budget); !literal {
+			candidates := []string{name}
+			if composite {
+				budget.reserveWork(len(name) + 1)
+				candidates = append(candidates, "_"+name)
+			}
+			for _, candidate := range candidates {
+				index, unresolved := resolve(candidate, currentLimit)
+				if unresolved {
 					return true
+				}
+				if index >= 0 {
+					if _, literal := parseLetConstant(bindings[index].Expression, budget); !literal {
+						return true
+					}
 				}
 			}
 		}
