@@ -139,6 +139,19 @@ compatibility change from the earlier combined expression. A `toscalar` inside
 an otherwise represented `where` predicate remains part of that scalar
 predicate.
 
+`make-series` accepts the documented leading `kind=nonempty` parameter and
+independently optional `from` and `to` axis bounds. The legacy alternate
+`on Axis in range(start, stop, step)` form remains accepted with its authored
+stage source; it is not asserted equivalent to the main syntax's endpoint or
+binning behavior. A result alias named `kind` (for example, `kind=count()`)
+remains distinct from the parameter. Unsupported kind values are diagnosed;
+parameters after the axis clause are not documented syntax. This syntax support
+does not model series-array lineage or add summarize aggregation metadata:
+`make-series` remains an opaque dataflow stage, and downstream bindings are
+unknown. See Microsoft's [make-series reference](https://learn.microsoft.com/en-us/kusto/query/make-series-operator).
+Generated `MakeSeriesOperator` and `MakeSeriesOnClause` accessors keep their
+existing signatures; manually implemented parser-context interfaces are unchanged.
+
 `top-hitters` accepts the documented count and optional summing expressions.
 Its output lineage is opaque: it returns approximate grouped results, so
 source and downstream predicates should be interpreted with the dataflow
