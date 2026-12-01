@@ -512,18 +512,8 @@ func normalizeBudgetedMetadata(query string, strict bool, budget *parseBudget, m
 	budget.input(normalized)
 	budget.step()
 
-	// Convert make_set and make_list aliases used by existing parser fixtures.
-	// Handle both make_set( and make_set ( with space.
-	normalized = replaceAllOutsideStrings(normalized, "make_set(", "makeset(", kqlRecorder(metadata, budget))
-	budget.input(normalized)
-	budget.step()
-	normalized = replaceAllOutsideStrings(normalized, "make_set (", "makeset(", kqlRecorder(metadata, budget))
-	budget.input(normalized)
-	budget.step()
-	normalized = replaceAllOutsideStrings(normalized, "make_list(", "makelist(", kqlRecorder(metadata, budget))
-	budget.input(normalized)
-	budget.step()
-	normalized = replaceAllOutsideStrings(normalized, "make_list (", "makelist(", kqlRecorder(metadata, budget))
+	// Recover only complete built-in collection calls, never UDF name suffixes.
+	normalized = normalizeCollectionCallAliases(normalized, kqlRecorder(metadata, budget))
 	budget.input(normalized)
 	budget.step()
 
@@ -5810,6 +5800,78 @@ func collapseDoubleCurlyParametersOutsideStrings(query string, recorders ...*kql
 		}
 	}
 	return result
+}
+
+// normalizeCollectionCallAliases supports the parser's legacy collection-call
+// spellings without changing a longer, qualified, quoted, or case-distinct name.
+func normalizeCollectionCallAliases(query string, recorders ...*kqlSourceRecorder) string {
+	var recorder *kqlSourceRecorder
+	if len(recorders) > 0 {
+		recorder = recorders[0]
+	}
+	var budget *parseBudget
+	if recorder != nil {
+		budget = recorder.Budget
+	}
+	budget.step()
+	if !strings.Contains(query, "make_set") && !strings.Contains(query, "make_list") {
+		return query
+	}
+	syntax := kqlSyntaxView(query, recorders...)
+	var out strings.Builder
+	last, from := 0, 0
+	for from < len(query) {
+		relative := strings.Index(syntax[from:], "make_")
+		if relative < 0 {
+			break
+		}
+		budget.step()
+		at := from + relative
+		from = at + len("make_")
+		name, replacement := "", ""
+		for _, candidate := range []struct{ name, legacy string }{{"make_set", "makeset"}, {"make_list", "makelist"}} {
+			if strings.HasPrefix(query[at:], candidate.name) {
+				name, replacement = candidate.name, candidate.legacy
+				break
+			}
+		}
+		if name == "" || at > 0 && (isIdentChar(query[at-1]) || query[at-1] >= 0x80 || query[at-1] == '.') {
+			continue
+		}
+		// Qualification may contain trivia after its dot. Inspect only the
+		// adjacent masked trivia, never a preceding expression or pipeline.
+		// Adjacent trivia spans are disjoint between call candidates. Together
+		// these scans are one input-bounded linear pass. Use the established
+		// chunked trivia charge rather than charging long comments per byte.
+		previous := len(strings.TrimRight(syntax[:at], "\x00 \t\r\n\f"))
+		chargeCommentTrivia(budget, at-previous)
+		if previous > 0 && syntax[previous-1] == '.' {
+			continue
+		}
+		end := at + len(name)
+		from = end
+		if end < len(query) && (isIdentChar(query[end]) || query[end] >= 0x80 || query[end] == '.') {
+			continue
+		}
+		open, ok := letHeaderTrivia(query, end, nil)
+		chargeCommentTrivia(budget, open-end)
+		if !ok || open >= len(query) || query[open] != '(' {
+			continue
+		}
+		out.WriteString(query[last:at])
+		out.WriteString(replacement)
+		if recorder != nil {
+			// A spelling alias preserves aggregate output semantics; do not mark
+			// its authored stage as an opaque semantic rewrite.
+			recorder.Replace(at, end, replacement, "")
+		}
+		last = end
+	}
+	if last == 0 {
+		return query
+	}
+	out.WriteString(query[last:])
+	return finishKQLRecorded(query, out.String(), recorder)
 }
 
 // normalizeJoinKindAliases keeps join-option recovery out of scalar assignments
