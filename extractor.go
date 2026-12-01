@@ -6074,49 +6074,63 @@ func normalizeFindOperator(query string, recorders ...*kqlSourceRecorder) string
 // Replace each authored top-nested stage with summarize count(); comma-separated
 // hierarchy clauses belong to that stage, while a pipe always starts another.
 func normalizeTopNested(query string, recorders ...*kqlSourceRecorder) string {
-	result := query
-
-	// Keep processing until no more top-nested clauses with "of"
-	for {
-		lowerResult := kqlSyntaxView(result, recorders...)
-		idx := strings.Index(lowerResult, "top-nested")
-		if idx == -1 {
+	var recorder *kqlSourceRecorder
+	if len(recorders) > 0 && recorders[0] != nil && recorders[0].Source.Text == query {
+		recorder = recorders[0]
+	}
+	var budget *parseBudget
+	if recorder != nil {
+		budget = recorder.Budget
+	}
+	// Mask once and collect disjoint edits against the same source. Rebuilding
+	// the whole mapped query for each stage exhausts work on ordinary pipelines.
+	syntax := kqlSyntaxView(query, recorders...)
+	var result strings.Builder
+	lastCopied, searchFrom := 0, 0
+	pieceIndex, pieceStart := 0, 0
+	stageOwner := func(position int) int {
+		for pieceIndex < len(recorder.Source.Pieces) && pieceStart+len(recorder.Source.Pieces[pieceIndex].Text) <= position {
+			budget.step()
+			pieceStart += len(recorder.Source.Pieces[pieceIndex].Text)
+			pieceIndex++
+		}
+		if pieceIndex >= len(recorder.Source.Pieces) {
+			return -1
+		}
+		owner := recorder.Source.Pieces[pieceIndex].OccurrenceID
+		for owner >= 0 && recorder.Source.Occurrences[owner].Kind != "stage" {
+			budget.step()
+			owner = recorder.Source.Occurrences[owner].ParentID
+		}
+		return owner
+	}
+	for searchFrom < len(query) {
+		budget.step()
+		relative := strings.Index(syntax[searchFrom:], "top-nested")
+		if relative < 0 {
 			break
 		}
-
-		// Check if this has "of" keyword (the syntax we need to normalize)
-		afterTopNested := lowerResult[idx+10:] // skip "top-nested"
-
-		// Skip optional number and whitespace between "top-nested" and "of"
-		j := 0
-		for j < len(afterTopNested) && (afterTopNested[j] == ' ' || afterTopNested[j] == '\t' ||
-			(afterTopNested[j] >= '0' && afterTopNested[j] <= '9')) {
+		idx := searchFrom + relative
+		after := idx + len("top-nested")
+		j := after
+		for j < len(query) && (syntax[j] == ' ' || syntax[j] == '\t' || syntax[j] >= '0' && syntax[j] <= '9') {
+			budget.step()
 			j++
 		}
-
-		if !strings.HasPrefix(afterTopNested[j:], "of ") {
-			// No "of" found, this might be standard top-nested syntax - leave as is
+		if !strings.HasPrefix(syntax[j:], "of ") {
 			break
 		}
-
-		// Find the end of this authored stage, including comma-separated
-		// hierarchy clauses. Never merge across a real pipeline delimiter.
-		endIdx := idx + 10 // start after "top-nested"
-		depth := 0
-
-		for endIdx < len(result) {
-			// The syntax view masks string literals and comments while keeping
-			// byte offsets aligned with the authored source and source recorder.
-			ch := lowerResult[endIdx]
+		endIdx, depth := after, 0
+		for endIdx < len(query) {
+			budget.step()
+			ch := syntax[endIdx]
 			if ch == '\'' || ch == '"' || ch == '`' {
-				// A recognized, closed literal is masked in the syntax view.
-				// Do not erase malformed literal text along with the stage.
 				sourceAbort("top-nested has an unterminated literal")
 			} else if ch == '(' {
 				depth++
 			} else if ch == ')' {
 				if depth == 0 {
-					break // enclosing subquery owns this parenthesis
+					break
 				}
 				depth--
 			} else if ch == '|' && depth == 0 {
@@ -6127,44 +6141,27 @@ func normalizeTopNested(query string, recorders ...*kqlSourceRecorder) string {
 		if depth != 0 {
 			sourceAbort("top-nested has an unmatched parenthesis")
 		}
-
-		// Extract what's after the top-nested chain (including the pipe if present)
-		afterChain := ""
-		if endIdx < len(result) {
-			afterChain = result[endIdx:]
+		const replacement = "summarize count()"
+		if lastCopied == 0 {
+			budget.reserveWork(len(query))
+			result.Grow(len(query))
 		}
-
-		// Build replacement: summarize count()
-		// This is a simplified replacement that allows the query to parse
-		replacement := "summarize count()"
-
-		// Construct new result
-		newResult := result[:idx] + replacement + afterChain
-		if len(recorders) > 0 && recorders[0] != nil && recorders[0].Source.Text == result {
-			recorder := recorders[0]
-			owner := kqlOccurrenceAt(recorder.Source, idx, recorder.Budget)
-			for owner >= 0 && recorder.Source.Occurrences[owner].Kind != "stage" {
-				owner = recorder.Source.Occurrences[owner].ParentID
-			}
+		result.WriteString(query[lastCopied:idx])
+		result.WriteString(replacement)
+		if recorder != nil {
+			owner := stageOwner(idx)
 			if owner < 0 {
 				sourceAbort("top-nested rewrite lacks stage owner")
 			}
-			origin := recorder.Source.Occurrences[owner].Span
-			edit := kqlSourceEdit{Start: idx, End: endIdx, Rewrite: "normalizeTopNested", Parts: []kqlSourcePart{{Text: replacement, Origin: origin, OccurrenceID: owner}}}
-			*recorder.Source = *applyKQLSourceEdits(recorder.Source, []kqlSourceEdit{edit}, recorder.Budget)
-			if recorder.Source.Text != newResult {
-				sourceAbort("top-nested edit mismatch")
-			}
+			recorder.ReplaceOwned(idx, endIdx, replacement, "normalizeTopNested", owner)
 		}
-
-		// Verify we made progress to avoid infinite loop
-		if newResult == result {
-			break
-		}
-		result = newResult
+		lastCopied, searchFrom = endIdx, endIdx
 	}
-
-	return result
+	if lastCopied == 0 {
+		return query
+	}
+	result.WriteString(query[lastCopied:])
+	return finishKQLRecorded(query, result.String(), recorder)
 }
 
 func normalizePartitionOperator(query string, recorders ...*kqlSourceRecorder) string {

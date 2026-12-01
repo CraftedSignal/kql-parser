@@ -186,3 +186,27 @@ func TestTopNestedPipedMalformedAndResourceBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestTopNestedRepeatedStagesStayWithinDefaultBudget(t *testing.T) {
+	const count = 100
+	query := `T` + strings.Repeat(` | top-nested 2 of A by count()`, count) + ` | where A == "x"`
+	for name, r := range map[string]*ParseResult{"extract": ExtractConditions(query), "context": ExtractConditionsContext(context.Background(), query)} {
+		t.Run(name, func(t *testing.T) {
+			if len(r.Errors) > 0 || r.Dataflow == nil || len(r.Dataflow.Stages) != count+1 || len(r.Pipelines) != 1 || r.Pipelines[0].Operators != count+1 || len(r.Conditions) != 1 || r.Conditions[0].PipeStage != count {
+				t.Fatalf("bounded repeated pipeline: errors=%v pipelines=%+v", r.Errors, r.Pipelines)
+			}
+			for i, stage := range r.Dataflow.Stages {
+				if stage.PipeStage != i {
+					t.Fatalf("stage%d: %+v", i, stage)
+				}
+			}
+		})
+	}
+	for name, r := range map[string]*SemanticQuery{"analyze": AnalyzeQuery(query), "context": AnalyzeQueryContext(context.Background(), query)} {
+		t.Run(name, func(t *testing.T) {
+			if len(r.Errors) > 0 || r.Dataflow == nil || len(r.Dataflow.Stages) != count+1 || len(r.Pipelines) != 1 || r.Pipelines[0].Operators != count+1 || len(r.Conditions) != 1 || r.Conditions[0].PipeStage != count {
+				t.Fatalf("bounded repeated pipeline: errors=%v pipelines=%+v", r.Errors, r.Pipelines)
+			}
+		})
+	}
+}
