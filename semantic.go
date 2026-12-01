@@ -24,6 +24,7 @@ type SemanticQuery struct {
 	PartitionPredicateScopes []SemanticPartitionPredicateScope `json:"partition_predicate_scopes,omitempty"`
 	DataSources              []string                          `json:"data_sources,omitempty"` // Bounded authored physical-source inventory; ordinary let RHSs are included even if unused or shadowed. Not runtime-resolved.
 	DataSourcePatterns       []string                          `json:"data_source_patterns,omitempty"`
+	LetDeclarations          []SemanticLetDeclaration          `json:"let_declarations,omitempty"`
 	LetStatements            []LetStatement                    `json:"let_statements,omitempty"`
 	ComputedFields           map[string]string                 `json:"computed_fields,omitempty"`
 	ComputedExpressions      map[string]string                 `json:"computed_expressions,omitempty"`
@@ -82,7 +83,22 @@ func AnalyzeQueryContext(ctx context.Context, query string) *SemanticQuery {
 	return analyzeQueryContext(ctx, query, defaultParseLimits())
 }
 
-func analyzeQueryContext(ctx context.Context, query string, limits parseLimits) (result *SemanticQuery) {
+// AnalyzeQueryWithDeclarations opts into the semantic declaration-local model.
+// Extra extraction and semantic copies share this call's normal parser limits.
+func AnalyzeQueryWithDeclarations(query string) *SemanticQuery {
+	return AnalyzeQueryWithDeclarationsContext(context.Background(), query)
+}
+
+// AnalyzeQueryWithDeclarationsContext also applies caller cancellation.
+func AnalyzeQueryWithDeclarationsContext(ctx context.Context, query string) *SemanticQuery {
+	return analyzeQueryContextOptions(ctx, query, defaultParseLimits(), true)
+}
+
+func analyzeQueryContext(ctx context.Context, query string, limits parseLimits) *SemanticQuery {
+	return analyzeQueryContextOptions(ctx, query, limits, false)
+}
+
+func analyzeQueryContextOptions(ctx context.Context, query string, limits parseLimits, declarations bool) (result *SemanticQuery) {
 	defer func() {
 		if value := recover(); value != nil {
 			result = &SemanticQuery{Errors: []string{parseFailure(value).Error()}}
@@ -90,6 +106,7 @@ func analyzeQueryContext(ctx context.Context, query string, limits parseLimits) 
 	}()
 	budget, cancel := newParseBudget(ctx, limits)
 	defer cancel()
+	budget.includeLetDeclarations = declarations
 	result = semanticFromExtraction(extractConditionsInternal(query, budget), budget)
 	budget.check()
 	return result
@@ -151,6 +168,15 @@ func semanticFromExtraction(result *ParseResult, budget *parseBudget) *SemanticQ
 	}
 	if semantic.Expression == nil && !result.ExpressionIncomplete {
 		semantic.Expression = semanticExpressionFromConditions(semantic.Conditions, budget)
+	}
+	if len(result.LetDeclarations) != 0 {
+		budget.reserveMetadata(len(result.LetDeclarations), 0)
+		semantic.LetDeclarations = make([]SemanticLetDeclaration, 0, len(result.LetDeclarations))
+		for _, declaration := range result.LetDeclarations {
+			budget.step()
+			budget.reserveMetadataStrings(0, declaration.Name, declaration.Diagnostic)
+			semantic.LetDeclarations = append(semantic.LetDeclarations, SemanticLetDeclaration{Ordinal: declaration.Ordinal, Name: declaration.Name, Diagnostic: declaration.Diagnostic, Result: semanticFromExtraction(declaration.Result, budget)})
+		}
 	}
 	semantic.Joins = semanticJoinsFromParseJoins(result.Joins, budget)
 	semantic.PartitionPredicateScopes = semanticPartitionPredicateScopesFromExtraction(result.PartitionPredicateScopes, budget)

@@ -250,6 +250,55 @@ replacement can remain `SecurityEvent` in `DataSources` while graph source
 retains the template. Generated operator-first inputs are excluded from both
 representations.
 
+`ExtractConditionsWithDeclarations` and `AnalyzeQueryWithDeclarations` opt into
+`LetDeclarations`; their `Context` variants also accept caller cancellation.
+The ordinary `ExtractConditions` and `AnalyzeQuery` APIs retain their existing
+resource behavior and do not populate this additional model. Opted-in calls add
+declaration-local ownership without changing root selection or the existing
+portable let conditions and incompleteness diagnostics.
+Each entry has a zero-based `Ordinal` matching `LetStatements`, a `Name`, and
+either a local `Result` or an explicit `Diagnostic`. Entries include unused and
+shadowed declarations, so identical predicates in different declarations retain
+separate conditions, Boolean trees, and graphs. `AnalyzeQueryWithDeclarations`
+exposes semantic local results; JSON retains both forms.
+
+Currently local results are available only for independent pipelines beginning
+with an ordinary unquoted identifier followed by `|`. This includes supported
+native joins and their recursively owned RHS results. Every graph ID, condition
+index, pipeline number, and source span in a local result belongs to that RHS;
+source spans are relative to the RHS string in `LetStatements[Ordinal].Expression`.
+Inspect the local graph's `Complete`, warnings, and expression uncertainty as
+usual. A local result does not establish a dependency edge to the root or another
+declaration, reachability, runtime source identity, or end-to-end completeness.
+
+Conservative lexical scans check both authored RHS tokens and the actual mapped
+normalization output before graph construction. Any declaration-name collision,
+including identifiers introduced by normalization, prevents a local result.
+Recursive join and partition-body extraction carry the same guard through their
+own normalization passes. This covers inherited, forward, self, quoted,
+shadowed, nested-join, and column-name collisions without assuming a fixed list
+of generated placeholders. These entries explicitly report unsupported local
+analysis or lexical dependencies.
+Scalar/list inheritance, aliases, bare ambiguous values, UDFs, constructor-led
+sources such as `materialize`, and operator-first sources such as `union` do not
+currently receive local results. Unsupported forms keep their authored
+`LetStatements`; root extraction retains its existing constant/list behavior.
+Unsupported quoted identities likewise produce a declaration diagnostic rather
+than an invented graph. RHSs containing backslash escapes (including within
+quoted values) or unexpected lexer tokens are conservatively unsupported:
+normalization can change their spelling before lexical dependency analysis.
+Ordinary comments between the source and pipe are supported lexical trivia. If
+any declaration identity does not match `[A-Za-z_][A-Za-z0-9_]*`, or begins with
+an underscore followed by a digit, all local analyses are declined with a
+diagnostic. This includes numeric, dotted, whitespace-containing, and other
+composite names: token splitting and numeric-identifier rewriting cannot prove
+independence. Quoted simple names and keyword names remain eligible; their
+references are checked by decoded identity and exact token spelling. Opted-in local extraction and semantic conversion use the same request budget
+and cancellation, and a limit failure returns no partial results. A query that
+fits the ordinary APIs may exceed those limits when declaration analysis is
+requested; ownership is never silently truncated to fit.
+RHSs are analyzed once without reparsing declaration prefixes.
+
 The graph's ordered stages retain authored command/source text, immutable input and
 output scopes, and bindings for supported assignments, projections, renames,
 and summaries. A condition's `StageID`, `InputScopeID`, and `FieldBinding`
