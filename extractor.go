@@ -1054,6 +1054,10 @@ func mainQuerySpan(query string) kqlByteSpan {
 // strings and comments. It returns the index of the line ending or len(query).
 func skipLineTrackingDepth(query string, i int, depth *int) int {
 	for i < len(query) && query[i] != '\n' && query[i] != '\r' {
+		if next, ok := materializedBoolHintEnd(query, i, len(query), nil); ok {
+			i = next
+			continue
+		}
 		switch c := query[i]; {
 		case c == '/' && i+1 < len(query) && query[i+1] == '/':
 			for i < len(query) && query[i] != '\n' && query[i] != '\r' {
@@ -4212,12 +4216,32 @@ func normalizeJoinUnion(query string, recorders ...*kqlSourceRecorder) string {
 	return finishKQLRecorded(query, b.String(), recorder)
 }
 
+// isAsOperatorHint checks the syntax view, whose comments/literals are zeroed.
+func isAsOperatorHint(view string, at int) bool {
+	skip := func(i int) int {
+		for i >= 0 && (view[i] == 0 || view[i] == ' ' || view[i] == '\t' || view[i] == '\r' || view[i] == '\n' || view[i] == '\f') {
+			i--
+		}
+		return i
+	}
+	end := skip(at - 1)
+	if end < 1 || view[end-1:end+1] != "as" {
+		return false
+	}
+	before := skip(end - 2)
+	return before >= 0 && view[before] == '|'
+}
+
 // stripJoinHints removes hint.xxx=value patterns from join statements
 // Common hints: hint.strategy=broadcast, hint.shufflekey=x, hint.remote=auto
 func stripJoinHints(query string, recorders ...*kqlSourceRecorder) string {
 	var recorder *kqlSourceRecorder
 	if len(recorders) != 0 {
 		recorder = recorders[0]
+	}
+	var hintBudget *parseBudget
+	if recorder != nil {
+		hintBudget = recorder.Budget
 	}
 	lowerQuery := kqlSyntaxView(query, recorders...)
 	var b strings.Builder
@@ -4232,8 +4256,27 @@ func stripJoinHints(query string, recorders ...*kqlSourceRecorder) string {
 			break
 		}
 		hintIdx += searchFrom
+		// The as operator owns its materialization parameter structurally.
+		// Leave it intact, including malformed values, for grammar validation.
+		if isAsOperatorHint(lowerQuery, hintIdx) {
+			searchFrom = hintIdx + len("hint.")
+			continue
+		}
 		if hintIdx > 0 && (isIdentChar(query[hintIdx-1]) || query[hintIdx-1] == '.') {
 			searchFrom = hintIdx + len("hint.")
+			continue
+		}
+
+		if end, ok := materializedBoolHintEnd(query, hintIdx, len(query), hintBudget); ok {
+			trailing := end
+			for trailing < len(query) && (query[trailing] == ' ' || query[trailing] == '\t') {
+				trailing++
+			}
+			b.WriteString(query[lastCopied:hintIdx])
+			if recorder != nil {
+				recorder.Replace(hintIdx, trailing, "", "stripJoinHints")
+			}
+			lastCopied, searchFrom, changed = trailing, trailing, true
 			continue
 		}
 
@@ -9803,6 +9846,10 @@ func stripKQLComments(query string, budgets ...*parseBudget) string {
 		if budget != nil {
 			budget.step()
 		}
+		if next, ok := materializedBoolHintEnd(query, i, len(query), budget); ok {
+			i = next
+			continue
+		}
 		if isStringLiteralStart(query, i) {
 			end := stringLiteralEnd(query, i)
 			if end < 0 {
@@ -11045,6 +11092,10 @@ func splitPipeSegments(query string) []string {
 			}
 			continue
 		}
+		if next, ok := materializedBoolHintEnd(query, i, len(query), nil); ok {
+			i = next - 1
+			continue
+		}
 		if ch == '@' && i+1 < len(query) && (query[i+1] == '"' || query[i+1] == '\'') {
 			quote = query[i+1]
 			verbatim = true
@@ -11089,6 +11140,10 @@ func splitTopLevelPipeSegments(query string) []string {
 				quote = 0
 				verbatim = false
 			}
+			continue
+		}
+		if next, ok := materializedBoolHintEnd(query, i, len(query), nil); ok {
+			i = next - 1
 			continue
 		}
 		if ch == '@' && i+1 < len(query) && (query[i+1] == '"' || query[i+1] == '\'') {

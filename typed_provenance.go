@@ -440,9 +440,28 @@ func (p *typedProtection) shieldNative(query string, budget *parseBudget, record
 			continue
 		}
 		switch token.GetTokenType() {
-		case KQLLexerGUID_LITERAL, KQLLexerDYNAMIC_LITERAL, KQLLexerDATETIME_LITERAL, KQLLexerTIMESPAN_LITERAL:
+		case KQLLexerGUID_LITERAL, KQLLexerDYNAMIC_LITERAL, KQLLexerDATETIME_LITERAL, KQLLexerTIMESPAN_LITERAL, KQLLexerMATERIALIZED_BOOL_HINT:
 		default:
 			continue
+		}
+		if token.GetTokenType() == KQLLexerMATERIALIZED_BOOL_HINT {
+			// Other operators retain their existing hint normalization.
+			previous := i - 1
+			for previous >= 0 && stream.Get(previous).GetChannel() != antlr.TokenDefaultChannel {
+				budget.step()
+				previous--
+			}
+			if previous < 0 || stream.Get(previous).GetTokenType() != KQLLexerAS {
+				continue
+			}
+			previous--
+			for previous >= 0 && stream.Get(previous).GetChannel() != antlr.TokenDefaultChannel {
+				budget.step()
+				previous--
+			}
+			if previous < 0 || stream.Get(previous).GetTokenType() != KQLLexerPIPE {
+				continue
+			}
 		}
 		start, end := positions[token.GetStart()], positions[token.GetStop()+1]
 		if start < selected || start < last {

@@ -485,3 +485,12 @@ WS
 ERROR_CHAR
     : .
     ;
+
+// Keep typed materialization values opaque, matching Kusto's bool(...) goo
+// token boundary without changing general scalar constructor tokenization.
+MATERIALIZED_BOOL_HINT
+    : 'hint.materialized' AS_HINT_TRIVIA* '=' AS_HINT_TRIVIA* 'bool(' ~[)\r\n]* ')'
+    ;
+fragment AS_HINT_TRIVIA
+    : [ \t\r\n\f] | '//' ~[\r\n]* | '/*' .*? '*/'
+    ;

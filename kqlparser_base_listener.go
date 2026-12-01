@@ -830,6 +830,12 @@ func (s *BaseKQLParserListener) EnterAsOperator(ctx *AsOperatorContext) {}
 // ExitAsOperator is called when production asOperator is exited.
 func (s *BaseKQLParserListener) ExitAsOperator(ctx *AsOperatorContext) {}
 
+// EnterAsMaterializedHint is called when production asMaterializedHint is entered.
+func (s *BaseKQLParserListener) EnterAsMaterializedHint(ctx *AsMaterializedHintContext) {}
+
+// ExitAsMaterializedHint is called when production asMaterializedHint is exited.
+func (s *BaseKQLParserListener) ExitAsMaterializedHint(ctx *AsMaterializedHintContext) {}
+
 // EnterGraphOperator is called when production graphOperator is entered.
 func (s *BaseKQLParserListener) EnterGraphOperator(ctx *GraphOperatorContext) {}
 

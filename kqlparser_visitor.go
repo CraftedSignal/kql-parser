@@ -412,6 +412,9 @@ type KQLParserVisitor interface {
 	// Visit a parse tree produced by KQLParser#asOperator.
 	VisitAsOperator(ctx *AsOperatorContext) interface{}
 
+	// Visit a parse tree produced by KQLParser#asMaterializedHint.
+	VisitAsMaterializedHint(ctx *AsMaterializedHintContext) interface{}
+
 	// Visit a parse tree produced by KQLParser#graphOperator.
 	VisitGraphOperator(ctx *GraphOperatorContext) interface{}
 

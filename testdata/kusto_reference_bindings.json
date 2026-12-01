@@ -146,6 +146,307 @@
       "sources": [
         "T"
       ]
+    },
+    {
+      "name": "typed-materialized-bool(true)",
+      "query": "T | as hint.materialized=bool(true) U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "typed-materialized-bool(false)",
+      "query": "T | as hint.materialized=bool(false) U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "typed-materialized-bool(True)",
+      "query": "T | as hint.materialized=bool(True) U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "typed-materialized-bool(FALSE)",
+      "query": "T | as hint.materialized=bool(FALSE) U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "typed-materialized-bool(null)",
+      "query": "T | as hint.materialized=bool(null) U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "typed-materialized-bool(1)",
+      "query": "T | as hint.materialized=bool(1) U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "typed-materialized-bool(0)",
+      "query": "T | as hint.materialized=bool(0) U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "typed-materialized-bool(-1)",
+      "query": "T | as hint.materialized=bool(-1) U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "typed-materialized-bool(\"true\")",
+      "query": "T | as hint.materialized=bool(\"true\") U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "typed-materialized-bool( true )",
+      "query": "T | as hint.materialized=bool( true ) U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "typed-materialized-bool(tRuE)",
+      "query": "T | as hint.materialized=bool(tRuE) U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "typed-materialized-bool(foo)",
+      "query": "T | as hint.materialized=bool(foo) U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "typed-materialized-bool()",
+      "query": "T | as hint.materialized=bool() U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "quoted-materialized-['源 U']",
+      "query": "T | as hint.materialized=true ['源 U'] | join (['源 U']) on X",
+      "probe": "['源 U']) on X",
+      "symbol": "源 U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "quoted-materialized-[\"U X\"]",
+      "query": "T | as hint.materialized=true [\"U X\"] | join ([\"U X\"]) on X",
+      "probe": "[\"U X\"]) on X",
+      "symbol": "U X",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "quoted-materialized-[@'U X']",
+      "query": "T | as hint.materialized=true [@'U X'] | join ([@'U X']) on X",
+      "probe": "[@'U X']) on X",
+      "symbol": "U X",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "quoted-materialized-['U' ' X']",
+      "query": "T | as hint.materialized=true ['U' ' X'] | join (['U' ' X']) on X",
+      "probe": "['U' ' X']) on X",
+      "symbol": "U X",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "typed-materialized-opaque-bool(foo(bar)",
+      "query": "T | as hint.materialized=bool(foo(bar) U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "typed-materialized-opaque-bool(a | b)",
+      "query": "T | as hint.materialized=bool(a | b) U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "typed-materialized-opaque-bool(})",
+      "query": "T | as hint.materialized=bool(}) U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "typed-materialized-opaque-bool({)",
+      "query": "T | as hint.materialized=bool({) U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "typed-materialized-opaque-bool(//x)",
+      "query": "T | as hint.materialized=bool(//x) U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "typed-materialized-opaque-bool(/*x*/)",
+      "query": "T | as hint.materialized=bool(/*x*/) U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "typed-materialized-opaque-bool(a;b)",
+      "query": "T | as hint.materialized=bool(a;b) U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "typed-materialized-opaque-bool([)",
+      "query": "T | as hint.materialized=bool([) U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "typed-materialized-opaque-bool(\\)",
+      "query": "T | as hint.materialized=bool(\\) U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "typed-materialized-opaque-bool(| as Shadow | where Hidden==0)",
+      "query": "T | as hint.materialized=bool(| as Shadow | where Hidden==0) U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "quoted-alias-case-sensitive",
+      "query": "T | as hint.materialized=bool(true) ['u'] | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": false,
+      "sources": [
+        "T",
+        "U"
+      ]
+    },
+    {
+      "name": "partition-materialized-bool(true)",
+      "query": "T | partition hint.materialized=bool(true) by X (project X) | as U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
+    },
+    {
+      "name": "partition-materialized-bool([)",
+      "query": "T | partition hint.materialized=bool([) by X (project X) | as U | join (U) on X",
+      "probe": "U) on X",
+      "symbol": "U",
+      "alias": true,
+      "sources": [
+        "T"
+      ]
     }
   ]
 }
