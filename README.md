@@ -166,6 +166,13 @@ output scope. Check `Dataflow.Complete` and `Warnings` before using the graph:
 an opaque transform keeps its original stage and an unknown output scope.
 The graph describes provenance; it does not execute KQL predicates.
 
+`mv-expand` accepts bracket-quoted names for `with_itemindex` and expanded
+aliases, as well as ordinary identifiers. Its dataflow remains opaque because
+the operator changes the values and multiplicity of rows. The generated
+`MvExpandParams` and `MvExpandItem` contexts retain their existing `Identifier`
+accessors and add `QUOTED_IDENTIFIER`; custom implementations of their generated
+interfaces must implement the new accessor.
+
 `parse-kv` accepts the documented empty `with ()` form for unspecified
 delimiters and bracket-quoted key names. Its stage retains the authored text
 but remains opaque: extracted column dependencies and values are not modeled,
