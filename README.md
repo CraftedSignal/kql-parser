@@ -262,6 +262,14 @@ implement the added accessor. See [Microsoft's sample-distinct reference](https:
 must implement the added accessor. Generated source and series output lineage
 remain opaque.
 
+Unscoped dotted expressions with bracket-quoted components are accepted in source
+position. Without schema information they can be dynamic property accesses,
+so extraction does not claim their final component as a physical table and
+marks their input lineage opaque. A standalone ambiguous expression is
+diagnosed as an invalid bare table source. The generated `DatabaseTableName` context
+retains its identifier accessors and adds `AllQUOTED_IDENTIFIER` and
+`QUOTED_IDENTIFIER`; custom implementations must provide those accessors.
+
 `mv-expand` accepts bracket-quoted names for `with_itemindex` and expanded
 aliases, as well as ordinary identifiers. Its dataflow remains opaque because
 the operator changes the values and multiplicity of rows. The generated

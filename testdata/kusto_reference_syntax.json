@@ -262,6 +262,46 @@
       "name": "quoted member after dotted prefix",
       "query": "T | where X.foo.['where']==1",
       "valid": true
+    },
+    {
+      "name": "quoted qualifier bare boolean",
+      "query": "['db'].true | where X==1",
+      "valid": false
+    },
+    {
+      "name": "quoted qualifier bare keyword",
+      "query": "['db'].where | where X==1",
+      "valid": false
+    },
+    {
+      "name": "quoted reserved qualifier bare boolean",
+      "query": "['where'].true | where X==1",
+      "valid": false
+    },
+    {
+      "name": "quoted qualifier invalid escape",
+      "query": "['bad\\q'].T | where X==1",
+      "valid": false
+    },
+    {
+      "name": "quoted table invalid escape",
+      "query": "DB.['bad\\q'] | where X==1",
+      "valid": false
+    },
+    {
+      "name": "dynamic property selector",
+      "query": "DB.[abc] | where X==1",
+      "valid": true
+    },
+    {
+      "name": "empty quoted qualifier",
+      "query": "[''].T | where X==1",
+      "valid": true
+    },
+    {
+      "name": "empty quoted table",
+      "query": "DB.[''] | where X==1",
+      "valid": true
     }
   ],
   "matrices": [
@@ -797,6 +837,37 @@
         {
           "name": "last triple",
           "template": "DB.Schema.['{name}'] | where X==1",
+          "valid": true
+        }
+      ]
+    },
+    {
+      "name": "quoted dotted source paths",
+      "names": [
+        "['Db'].Table",
+        "DB. ['Table Name']",
+        "['Db'].['Table Name']",
+        "DB.['mid'].['Table Name']",
+        "['Db'].Schema.Table",
+        "DB . //note\n ['Table Name']",
+        "DB. ['wh' 'ere']",
+        "DB.['where']",
+        "['where'].['where']"
+      ],
+      "patterns": [
+        {
+          "name": "root",
+          "template": "{name} | where X==1",
+          "valid": true
+        },
+        {
+          "name": "union",
+          "template": "T | union {name}",
+          "valid": true
+        },
+        {
+          "name": "join",
+          "template": "T | join ({name} | where X==1) on X",
           "valid": true
         }
       ]

@@ -11,25 +11,31 @@ import (
 // Keep a conservative candidate inventory while tokens are emitted, avoiding a
 // second source scan when no separated selector can reach normalization.
 type kqlSelectorPreflight struct {
-	previous antlr.Token
-	possible bool
+	previous             antlr.Token
+	possible             bool
+	dottedSourcePossible bool
 }
 
 func (inventory *kqlSelectorPreflight) observe(token antlr.Token, budget *parseBudget) {
-	if inventory.possible || token.GetChannel() != antlr.TokenDefaultChannel {
+	if token.GetChannel() != antlr.TokenDefaultChannel {
 		return
 	}
 	kind := token.GetTokenType()
+	previous := inventory.previous
 	if kind == KQLLexerERROR_CHAR {
 		inventory.possible = true
-		return
-	}
-	if kind == KQLLexerQUOTED_IDENTIFIER {
-		budget.step()
-		if previous := inventory.previous; previous != nil && token.GetStart() > previous.GetStop()+1 {
-			switch previous.GetTokenType() {
-			case KQLLexerIDENTIFIER, KQLLexerQUOTED_IDENTIFIER, KQLLexerRPAREN, KQLLexerRBRACKET, KQLLexerCLIENT_PARAMETER, KQLLexerPATTERN, KQLLexerNODES:
-				inventory.possible = true
+		inventory.dottedSourcePossible = true
+	} else {
+		if previous != nil && ((kind == KQLLexerDOT && previous.GetTokenType() == KQLLexerQUOTED_IDENTIFIER) || (kind == KQLLexerQUOTED_IDENTIFIER && previous.GetTokenType() == KQLLexerDOT)) {
+			inventory.dottedSourcePossible = true
+		}
+		if !inventory.possible && kind == KQLLexerQUOTED_IDENTIFIER {
+			budget.step()
+			if previous != nil && token.GetStart() > previous.GetStop()+1 {
+				switch previous.GetTokenType() {
+				case KQLLexerIDENTIFIER, KQLLexerQUOTED_IDENTIFIER, KQLLexerRPAREN, KQLLexerRBRACKET, KQLLexerCLIENT_PARAMETER, KQLLexerPATTERN, KQLLexerNODES:
+					inventory.possible = true
+				}
 			}
 		}
 	}

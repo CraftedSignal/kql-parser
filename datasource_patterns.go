@@ -280,6 +280,10 @@ func (s *sourcePatternScan) selector(text string, offset int) {
 	if s.collectExact {
 		defer s.exactSelector(text, offset)
 	}
+	if end, ok := dottedQuotedSource(text, s.budget); ok {
+		s.add(text[:end], offset, false)
+		return
+	}
 	// A datatable constructor owns its normalized DatatableResult surrogate.
 	// Protect only this authored source occurrence; a separately authored
 	// physical table with that name must remain in the inventory.
