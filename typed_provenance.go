@@ -102,12 +102,24 @@ func kqlSyntaxView(query string, recorders ...*kqlSourceRecorder) string {
 	return string(view)
 }
 
+// regexTouchesProtected reports whether any byte in a regex match belongs to
+// a literal or comment. Regex matches are non-overlapping, so scanning their
+// spans remains linear in the input size.
+func regexTouchesProtected(protected []bool, start, end int) bool {
+	for i := start; i < end; i++ {
+		if protected[i] {
+			return true
+		}
+	}
+	return false
+}
+
 func markedRegexLiterals(query string, pattern *regexp.Regexp, replacement string, p *typedProtection, budget *parseBudget, recorders ...*kqlSourceRecorder) string {
 	protected := protectedKQLBytes(query, budget)
 	var rewrites []literalRewrite
 	for _, loc := range pattern.FindAllStringIndex(query, -1) {
 		budget.step()
-		if protected[loc[0]] {
+		if regexTouchesProtected(protected, loc[0], loc[1]) {
 			continue
 		}
 		old := query[loc[0]:loc[1]]
@@ -129,14 +141,7 @@ func replaceRegexOutsideProtected(query string, pattern *regexp.Regexp, replacem
 	last := 0
 	for _, loc := range pattern.FindAllStringSubmatchIndex(query, -1) {
 		budget.step()
-		blocked := false
-		for i := loc[0]; i < loc[1]; i++ {
-			if protected[i] {
-				blocked = true
-				break
-			}
-		}
-		if blocked {
+		if regexTouchesProtected(protected, loc[0], loc[1]) {
 			continue
 		}
 		out.WriteString(query[last:loc[0]])
