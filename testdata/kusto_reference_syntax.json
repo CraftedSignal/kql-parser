@@ -1762,6 +1762,30 @@
           "valid": true
         }
       ]
+    },
+    {
+      "name": "legacy index string operators",
+      "names": [
+        "notcontains",
+        "notcontainscs",
+        "containscs",
+        "like",
+        "notlike",
+        "likecs",
+        "notlikecs"
+      ],
+      "patterns": [
+        {
+          "name": "filter",
+          "template": "T | where X.[a {name} b] == 1",
+          "valid": true
+        },
+        {
+          "name": "extend",
+          "template": "T | extend V=X.[a {name} b]",
+          "valid": true
+        }
+      ]
     }
   ]
 }

@@ -227,7 +227,7 @@ func malformedIndexTextDepth(raw string, start, end int, pairs map[int]int, budg
 					word := text[start:at]
 					operator := false
 					switch word {
-					case "and", "or", "in", "between", "has", "has_cs", "has_any", "has_all", "contains", "contains_cs", "hasprefix", "hasprefix_cs", "hassuffix", "hassuffix_cs", "startswith", "startswith_cs", "endswith", "endswith_cs":
+					case "and", "or", "in", "between", "has", "has_cs", "has_any", "has_all", "contains", "contains_cs", "hasprefix", "hasprefix_cs", "hassuffix", "hassuffix_cs", "startswith", "startswith_cs", "endswith", "endswith_cs", "notcontains", "notcontainscs", "containscs", "like", "notlike", "likecs", "notlikecs":
 						operator = true
 					case "matches":
 						operator = count > 1
