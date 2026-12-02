@@ -38,6 +38,18 @@ func (s *BaseKQLParserListener) EnterLetStatement(ctx *LetStatementContext) {}
 // ExitLetStatement is called when production letStatement is exited.
 func (s *BaseKQLParserListener) ExitLetStatement(ctx *LetStatementContext) {}
 
+// EnterEntityGroupDeclaration is called when production entityGroupDeclaration is entered.
+func (s *BaseKQLParserListener) EnterEntityGroupDeclaration(ctx *EntityGroupDeclarationContext) {}
+
+// ExitEntityGroupDeclaration is called when production entityGroupDeclaration is exited.
+func (s *BaseKQLParserListener) ExitEntityGroupDeclaration(ctx *EntityGroupDeclarationContext) {}
+
+// EnterEntityGroupMember is called when production entityGroupMember is entered.
+func (s *BaseKQLParserListener) EnterEntityGroupMember(ctx *EntityGroupMemberContext) {}
+
+// ExitEntityGroupMember is called when production entityGroupMember is exited.
+func (s *BaseKQLParserListener) ExitEntityGroupMember(ctx *EntityGroupMemberContext) {}
+
 // EnterFunctionBody is called when production functionBody is entered.
 func (s *BaseKQLParserListener) EnterFunctionBody(ctx *FunctionBodyContext) {}
 
@@ -1047,6 +1059,12 @@ func (s *BaseKQLParserListener) EnterFunctionCall(ctx *FunctionCallContext) {}
 
 // ExitFunctionCall is called when production functionCall is exited.
 func (s *BaseKQLParserListener) ExitFunctionCall(ctx *FunctionCallContext) {}
+
+// EnterDynamicCallContent is called when production dynamicCallContent is entered.
+func (s *BaseKQLParserListener) EnterDynamicCallContent(ctx *DynamicCallContentContext) {}
+
+// ExitDynamicCallContent is called when production dynamicCallContent is exited.
+func (s *BaseKQLParserListener) ExitDynamicCallContent(ctx *DynamicCallContentContext) {}
 
 // EnterBuiltinFunction is called when production builtinFunction is entered.
 func (s *BaseKQLParserListener) EnterBuiltinFunction(ctx *BuiltinFunctionContext) {}

@@ -2,9 +2,60 @@ parser grammar KQLParser;
 
 options { tokenVocab=KQLLexer; }
 
+@structmembers {
+entityGroupExpressionDepth int
+dynamicCallDepth int
+}
+
 @members {
 func (p *KQLParser) validateQuotedLetBinding(ctx interface{ QUOTED_IDENTIFIER() antlr.TerminalNode }) {
     validateQuotedLetBinding(p, ctx.QUOTED_IDENTIFIER())
+}
+
+func (p *KQLParser) validateDynamicSource(ctx interface { GetStart() antlr.Token; GetStop() antlr.Token }, expectedToken int) {
+	start, stop := ctx.GetStart(), ctx.GetStop()
+	if start == nil || stop == nil || start.GetTokenType() != expectedToken || start.GetInputStream() == nil { return }
+    stream := p.GetTokenStream()
+    var budget *parseBudget
+    if charged, ok := stream.(*budgetTokenStream); ok { budget = charged.budget }
+	span := stop.GetStop() - start.GetStart() + 1
+	if span <= 0 { return }
+	if budget != nil { budget.reserveWork(span * 4) }
+	raw := start.GetInputStream().GetTextFromInterval(antlr.NewInterval(start.GetStart(), stop.GetStop()))
+	if !validKustoDynamicLiteralSourceCharged(raw, budget) {
+		p.NotifyErrorListeners("invalid dynamic literal", start, nil)
+    }
+}
+
+func (p *KQLParser) validateDynamicLiteral(ctx interface {
+    GetStart() antlr.Token
+    GetStop() antlr.Token
+    DYNAMIC_LITERAL() antlr.TerminalNode
+}) {
+    if ctx.DYNAMIC_LITERAL() != nil { p.validateDynamicSource(ctx, KQLParserDYNAMIC_LITERAL) }
+}
+
+func (p *KQLParser) validateDynamicCall(ctx interface { GetStart() antlr.Token; GetStop() antlr.Token }) {
+	p.validateDynamicSource(ctx, KQLParserTYPE_DYNAMIC)
+}
+
+func (p *KQLParser) validateEntityGroupMember(ctx *EntityGroupMemberContext) {
+    stream := p.GetTokenStream()
+    start, stop := ctx.GetStart().GetTokenIndex(), ctx.GetStop().GetTokenIndex()
+    previous := antlr.Token(nil)
+    var budget *parseBudget
+    if charged, ok := stream.(*budgetTokenStream); ok { budget = charged.budget }
+    for index := start; index <= stop; index++ {
+        token := stream.Get(index)
+        if token.GetChannel() != antlr.TokenDefaultChannel { continue }
+        if token.GetTokenType() == KQLParserQUOTED_IDENTIFIER {
+            if malformed, _ := malformedIndexToken(token, previous, false, budget); malformed {
+                p.NotifyErrorListeners("invalid entity_group member index", token, nil)
+                return
+            }
+        }
+        previous = token
+    }
 }
 
 // Only contextual branch bodies inherit their input rowset. Ordinary sources
@@ -81,7 +132,8 @@ statement
 // Prefer the complete union RHS before expressions, where UNION is also an identifier.
 letStatement
 @after {p.validateQuotedLetBinding($ctx)}
-    : LET (identifier | QUOTED_IDENTIFIER) ASSIGN unionOperator (PIPE tabularOperator)*
+    : LET (identifier | QUOTED_IDENTIFIER) ASSIGN entityGroupDeclaration
+    | LET (identifier | QUOTED_IDENTIFIER) ASSIGN unionOperator (PIPE tabularOperator)*
     | LET (identifier | QUOTED_IDENTIFIER) ASSIGN LPAREN functionParameters? RPAREN LBRACE unionOperator (PIPE tabularOperator)* SEMICOLON? RBRACE
     | LET (identifier | QUOTED_IDENTIFIER) ASSIGN expression
     | LET (identifier | QUOTED_IDENTIFIER) ASSIGN tabularExpression
@@ -89,6 +141,17 @@ letStatement
     | LET (identifier | QUOTED_IDENTIFIER) ASSIGN LPAREN functionParameters? RPAREN LBRACE tabularExpression RBRACE
     | LET (identifier | QUOTED_IDENTIFIER) ASSIGN LPAREN functionParameters? RPAREN functionBody
     | LET (identifier | QUOTED_IDENTIFIER) ASSIGN viewExpression
+    ;
+
+entityGroupDeclaration
+@init {p.entityGroupExpressionDepth++; defer func() { p.entityGroupExpressionDepth-- }()}
+    : IDENTIFIER ENTITY_GROUP_OPEN entityGroupMember (COMMA entityGroupMember)* RBRACKET
+    ;
+
+entityGroupMember
+@after {p.validateEntityGroupMember($ctx)}
+    : QUOTED_IDENTIFIER
+    | expression
     ;
 
 // Function-local declarations require terminators; the final expression may be
@@ -102,7 +165,7 @@ functionBody
 // Keep union-first prediction consistent with top-level let declarations.
 functionBodyLet
 @after {p.validateQuotedLetBinding($ctx)}
-    : LET (identifier | QUOTED_IDENTIFIER) ASSIGN (unionOperator (PIPE tabularOperator)* | LPAREN functionParameters? RPAREN functionBody | viewExpression | tabularExpression | expression) SEMICOLON
+    : LET (identifier | QUOTED_IDENTIFIER) ASSIGN (entityGroupDeclaration | unionOperator (PIPE tabularOperator)* | LPAREN functionParameters? RPAREN functionBody | viewExpression | tabularExpression | expression) SEMICOLON
     ;
 
 setStatement
@@ -1103,6 +1166,7 @@ postfixOperator
     : DOT identifier
     | DOT functionCall
     | LBRACKET expression RBRACKET
+    | {p.entityGroupExpressionDepth > 0}? QUOTED_IDENTIFIER
     | QUESTIONDOT identifier
     ;
 
@@ -1127,8 +1191,17 @@ primaryExpression
 // -----------------------------------------------------------------------------
 
 functionCall
+@after {p.validateDynamicCall($ctx)}
     : identifier LPAREN argumentList? RPAREN
+    | TYPE_DYNAMIC LPAREN dynamicCallContent RPAREN
     | builtinFunction
+    ;
+
+// Dynamic scalar constructors accept opaque nested constructor material. The
+// validator checks the complete original source slice after this balanced parse.
+dynamicCallContent
+@init {p.dynamicCallDepth++; defer func() { p.dynamicCallDepth-- }()}
+    : ({p.dynamicCallDepth < 128}? LPAREN dynamicCallContent RPAREN | ~(LPAREN | RPAREN))*
     ;
 
 builtinFunction
@@ -1234,6 +1307,7 @@ typeSpecifier
 // -----------------------------------------------------------------------------
 
 literal
+@after {p.validateDynamicLiteral($ctx)}
     : STRING_LITERAL
     | VERBATIM_STRING
     | MULTILINE_STRING

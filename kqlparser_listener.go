@@ -16,6 +16,12 @@ type KQLParserListener interface {
 	// EnterLetStatement is called when entering the letStatement production.
 	EnterLetStatement(c *LetStatementContext)
 
+	// EnterEntityGroupDeclaration is called when entering the entityGroupDeclaration production.
+	EnterEntityGroupDeclaration(c *EntityGroupDeclarationContext)
+
+	// EnterEntityGroupMember is called when entering the entityGroupMember production.
+	EnterEntityGroupMember(c *EntityGroupMemberContext)
+
 	// EnterFunctionBody is called when entering the functionBody production.
 	EnterFunctionBody(c *FunctionBodyContext)
 
@@ -520,6 +526,9 @@ type KQLParserListener interface {
 	// EnterFunctionCall is called when entering the functionCall production.
 	EnterFunctionCall(c *FunctionCallContext)
 
+	// EnterDynamicCallContent is called when entering the dynamicCallContent production.
+	EnterDynamicCallContent(c *DynamicCallContentContext)
+
 	// EnterBuiltinFunction is called when entering the builtinFunction production.
 	EnterBuiltinFunction(c *BuiltinFunctionContext)
 
@@ -594,6 +603,12 @@ type KQLParserListener interface {
 
 	// ExitLetStatement is called when exiting the letStatement production.
 	ExitLetStatement(c *LetStatementContext)
+
+	// ExitEntityGroupDeclaration is called when exiting the entityGroupDeclaration production.
+	ExitEntityGroupDeclaration(c *EntityGroupDeclarationContext)
+
+	// ExitEntityGroupMember is called when exiting the entityGroupMember production.
+	ExitEntityGroupMember(c *EntityGroupMemberContext)
 
 	// ExitFunctionBody is called when exiting the functionBody production.
 	ExitFunctionBody(c *FunctionBodyContext)
@@ -1098,6 +1113,9 @@ type KQLParserListener interface {
 
 	// ExitFunctionCall is called when exiting the functionCall production.
 	ExitFunctionCall(c *FunctionCallContext)
+
+	// ExitDynamicCallContent is called when exiting the dynamicCallContent production.
+	ExitDynamicCallContent(c *DynamicCallContentContext)
 
 	// ExitBuiltinFunction is called when exiting the builtinFunction production.
 	ExitBuiltinFunction(c *BuiltinFunctionContext)

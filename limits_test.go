@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/antlr4-go/antlr/v4"
 )
 
 func TestExtractContextRejectsCanceledRequest(t *testing.T) {
@@ -36,6 +38,61 @@ func TestExtractionRejectsTinyBudgetsWithoutPartialConditions(t *testing.T) {
 				t.Fatalf("expected %s rejection without partial conditions: %#v", tt.want, got)
 			}
 		})
+	}
+}
+
+type cancelingCharStream struct {
+	antlr.CharStream
+	cancel context.CancelFunc
+	calls  int
+}
+
+func (s *cancelingCharStream) LA(i int) int {
+	s.calls++
+	if s.calls == 32 {
+		s.cancel()
+	}
+	return s.CharStream.LA(i)
+}
+
+func TestDynamicLiteralLexingHonorsContextCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	budget, stop := newParseBudget(ctx, defaultParseLimits())
+	defer stop()
+	input := &cancelingCharStream{CharStream: antlr.NewInputStream(`dynamic(` + strings.Repeat("[", 4096) + "0" + strings.Repeat("]", 4096) + ")"), cancel: cancel}
+	lexer := NewKQLLexer(&budgetCharStream{CharStream: input, budget: budget})
+	defer func() {
+		value := recover()
+		if value == nil || !strings.Contains(parseFailure(value).Error(), "context canceled") {
+			t.Fatalf("dynamic literal lexing did not stop at cancellation: %v", value)
+		}
+	}()
+	lexer.NextToken()
+}
+
+func TestDynamicLiteralLexingHonorsWorkBudget(t *testing.T) {
+	limits := defaultParseLimits()
+	limits.maxWork = 256
+	budget, stop := newParseBudget(context.Background(), limits)
+	defer stop()
+	query := `T | where x == dynamic(` + strings.Repeat("[", 4096) + "0" + strings.Repeat("]", 4096) + ")"
+	defer func() {
+		value := recover()
+		if value == nil || !strings.Contains(parseFailure(value).Error(), "work budget") {
+			t.Fatalf("dynamic literal lexing did not stop at the work limit: %v", value)
+		}
+	}()
+	preflight(query, budget, false, nil)
+}
+
+func TestDynamicLiteralLexingHonorsInputByteLimit(t *testing.T) {
+	limits := defaultParseLimits()
+	limits.maxInputBytes = 1024
+	query := `print x=dynamic([` + strings.Repeat("1,", 1024) + "1])"
+	got := validateContext(context.Background(), query, limits)
+	if len(got) == 0 || !strings.Contains(got[0], "input bytes") {
+		t.Fatalf("oversized dynamic literal was not rejected by the input limit: %v", got)
 	}
 }
 

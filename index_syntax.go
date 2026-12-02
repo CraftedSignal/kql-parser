@@ -1,6 +1,7 @@
 package kql
 
 import (
+	"context"
 	"strconv"
 	"strings"
 
@@ -111,6 +112,9 @@ func malformedIndexToken(token, previous antlr.Token, closedConstructor bool, bu
 // A bracket can span several lexer tokens (for example across a newline or a
 // nested accessor), so the same check also accepts its complete authored text.
 func malformedIndexText(raw string, budget *parseBudget) (bool, bool) {
+	if budget == nil {
+		budget = &parseBudget{ctx: context.Background(), limits: defaultParseLimits()}
+	}
 	if len(raw) < 2 || raw[0] != '[' || raw[len(raw)-1] != ']' {
 		return false, false
 	}

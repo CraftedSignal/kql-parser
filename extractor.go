@@ -6799,6 +6799,10 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	budget.input(query)
 	selectorInventory := &kqlSelectorPreflight{}
 	rawStream := preflight(query, budget, false, nil, selectorInventory)
+	if !validEntityGroupDeclarations(rawStream.GetAllTokens(), budget) {
+		budget.reserveOutput(1)
+		return &ParseResult{Conditions: []Condition{}, Errors: []string{"invalid entity_group declaration"}}
+	}
 	if selectorInventory.emptyIndex {
 		budget.reserveOutput(1)
 		return &ParseResult{Conditions: []Condition{}, Errors: []string{"empty index expression"}}
@@ -9208,6 +9212,11 @@ func extractLetNames(query string, budgets ...*parseBudget) map[string]bool {
 
 func extractDataSourcesFromQuery(query string, letNames map[string]bool, budgets ...*parseBudget) []string {
 	budget := suppliedBudget(budgets)
+	entityGroupBindingsByLine := map[int]map[string]bool{}
+	if budget != nil && strings.Contains(query, "entity_group") {
+		budget.reserveWork(len(query))
+		entityGroupBindingsByLine = entityGroupBindingNames(preflight(query, budget, false, nil).GetAllTokens(), budget)
+	}
 	query = stripKQLComments(normalizeNewlines(query), budget)
 	var sources []string
 	lines := strings.Split(query, "\n")
@@ -9235,8 +9244,11 @@ func extractDataSourcesFromQuery(query string, letNames map[string]bool, budgets
 				break
 			}
 		}
-		_, rhs, ok := parseLetAssignment(strings.TrimSpace(line), budget)
+		name, rhs, ok := parseLetAssignment(strings.TrimSpace(line), budget)
 		if !ok {
+			continue
+		}
+		if entityGroupBindingsByLine[lineIndex+1][name] {
 			continue
 		}
 		// The line accommodation must not include later semicolon-separated
@@ -9262,6 +9274,42 @@ func extractDataSourcesFromQuery(query string, letNames map[string]bool, budgets
 		}
 	}
 	return sources
+}
+
+func entityGroupBindingNames(tokens []antlr.Token, budget *parseBudget) map[int]map[string]bool {
+	names := make(map[int]map[string]bool)
+	for at, token := range tokens {
+		budget.step()
+		if token.GetTokenType() != KQLLexerENTITY_GROUP_OPEN {
+			continue
+		}
+		previousDefault := func(index int) int {
+			for index >= 0 && tokens[index].GetChannel() != antlr.TokenDefaultChannel {
+				budget.step()
+				index--
+			}
+			return index
+		}
+		entity := previousDefault(at - 1)
+		assign := previousDefault(entity - 1)
+		binding := previousDefault(assign - 1)
+		let := previousDefault(binding - 1)
+		if entity < 0 || assign < 0 || binding < 0 || let < 0 || tokens[entity].GetTokenType() != KQLLexerIDENTIFIER || tokens[entity].GetText() != "entity_group" || tokens[assign].GetTokenType() != KQLLexerASSIGN || tokens[let].GetTokenType() != KQLLexerLET {
+			continue
+		}
+		name := tokens[binding].GetText()
+		if tokens[binding].GetTokenType() == KQLLexerQUOTED_IDENTIFIER {
+			if decoded, ok := decodedColumnName(name, budget); ok {
+				name = decoded
+			}
+		}
+		line := tokens[let].GetLine()
+		if names[line] == nil {
+			names[line] = make(map[string]bool)
+		}
+		names[line][name] = true
+	}
+	return names
 }
 
 func lineEndsWithMaterializeKeyword(line string) bool {
@@ -9348,6 +9396,9 @@ func splitStatements(query string) []string {
 func extractDataSourcesFromStatement(statement string, letNames map[string]bool, allowLeadingSource bool, budgets ...*parseBudget) []string {
 	budget := suppliedBudget(budgets)
 	statement = trimKQLDataSourceStatementEdges(statement, budget)
+	if isEntityGroupLetStatement(statement, budget) {
+		return nil
+	}
 	for depth := 0; depth < 16; depth++ {
 		inner, wrapped := parenthesizedQueryExpression(statement, budget)
 		if !wrapped {
@@ -9395,6 +9446,46 @@ func extractDataSourcesFromStatement(statement string, letNames map[string]bool,
 		return []string{source}
 	}
 	return nil
+}
+
+func isEntityGroupLetStatement(statement string, budget *parseBudget) bool {
+	if budget == nil || !strings.Contains(statement, "entity_group") {
+		return false
+	}
+	start := skipKQLSourceTrivia(statement, 0, len(statement), budget)
+	if start >= len(statement) || !strings.EqualFold(statement[start:start+min(3, len(statement)-start)], "let") {
+		return false
+	}
+	stream := preflight(statement, budget, false, nil)
+	want := 0
+	for _, token := range stream.GetAllTokens() {
+		budget.step()
+		if token.GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		switch want {
+		case 0:
+			if token.GetTokenType() != KQLLexerLET {
+				return false
+			}
+		case 1:
+			if !entityGroupBindingIdentifier(token.GetTokenType()) {
+				return false
+			}
+		case 2:
+			if token.GetTokenType() != KQLLexerASSIGN {
+				return false
+			}
+		case 3:
+			if token.GetTokenType() != KQLLexerIDENTIFIER || token.GetText() != "entity_group" {
+				return false
+			}
+		case 4:
+			return token.GetTokenType() == KQLLexerENTITY_GROUP_OPEN
+		}
+		want++
+	}
+	return false
 }
 
 func trimKQLDataSourceStatementEdges(statement string, budget *parseBudget) string {

@@ -34,6 +34,10 @@ func validateContext(ctx context.Context, query string, limits parseLimits) (err
 	budget.input(query)
 	selectorInventory := &kqlSelectorPreflight{}
 	rawStream := preflight(query, budget, false, nil, selectorInventory)
+	if !validEntityGroupDeclarations(rawStream.GetAllTokens(), budget) {
+		budget.reserveOutput(1)
+		return []string{"invalid entity_group declaration"}
+	}
 	if strings.TrimSpace(query) == "" {
 		return []string{"query is empty"}
 	}

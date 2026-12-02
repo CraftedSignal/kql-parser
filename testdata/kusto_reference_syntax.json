@@ -3,6 +3,101 @@
   "reference_version": "12.4.1",
   "cases": [
     {
+      "name": "entity group as let value",
+      "query": "let G = entity_group [cluster('C1').database('DB1'), cluster('C2').database('DB2')]; Events | where X == 1",
+      "valid": true
+    },
+    {
+      "name": "entity group binding table keyword",
+      "query": "let table = entity_group [T, U]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group binding extend keyword",
+      "query": "let extend = entity_group [T, U]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group binding type keyword",
+      "query": "let type = entity_group [T, U]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group binding take keyword",
+      "query": "let take = entity_group [T, U]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group binding inner keyword",
+      "query": "let inner = entity_group [T, U]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group binding outer keyword",
+      "query": "let outer = entity_group [T, U]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group binding left keyword",
+      "query": "let left = entity_group [T, U]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group binding right keyword",
+      "query": "let right = entity_group [T, U]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group with quoted binding and member",
+      "query": "let ['G'] = entity_group ['Event Table', cluster('C1').database('DB1')]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group with trivia between opener pieces",
+      "query": "let G = entity_group // entities\n [cluster('C1').database('DB1')]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group rejects empty members",
+      "query": "let G = entity_group []; Events",
+      "valid": false
+    },
+    {
+      "name": "entity group rejects trailing comma",
+      "query": "let G = entity_group [cluster('C1').database('DB1'),]; Events",
+      "valid": false
+    },
+    {
+      "name": "entity group rejects query member",
+      "query": "let G = entity_group [Events | where X == 1]; Events",
+      "valid": false
+    },
+    {
+      "name": "entity group name remains an indexable let value",
+      "query": "let entity_group = dynamic([1]); print x = entity_group[0]",
+      "valid": true
+    },
+    {
+      "name": "entity group member nested index and arithmetic",
+      "query": "let G = entity_group [T[0][1] + 1]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group member indexes after member access",
+      "query": "let G = entity_group [T.a[0], T[0].a, call()[0], T[0] + 1]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group member comma index expression",
+      "query": "let G = entity_group [T[0,1]]; Events",
+      "valid": false
+    },
+    {
+      "name": "entity group member incomplete index expression",
+      "query": "let G = entity_group [T[foo+]]; Events",
+      "valid": false
+    },
+    {
       "name": "union function after pipeline table selector",
       "query": "union (T | where X==1), table(\"T\")",
       "valid": true
@@ -618,6 +713,501 @@
     {
       "name": "let dotted dependency",
       "query": "let Hidden=T|where Y==2; let Rows=Hidden.foo; Rows|where X==1",
+      "valid": true
+    },
+    {
+      "name": "entity_group/parenthesized-index-addition",
+      "query": "let G=entity_group[(T[0]+1)]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/parenthesized-index",
+      "query": "let G=entity_group[(T[0])]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/parenthesized-dotted-index",
+      "query": "let G=entity_group[(T.a[0])]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/parenthesized-call-index",
+      "query": "let G=entity_group[(call()[0])]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/recursive-index-expression",
+      "query": "let G=entity_group[(T[0]+U[1]*2)]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/nested-parenthesized-index-expression",
+      "query": "let G=entity_group[((T[0]+U[1])*2)]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/malformed-parenthesized-index-comma",
+      "query": "let G = entity_group [(T[0,1])]; Events",
+      "valid": false
+    },
+    {
+      "name": "entity_group/malformed-parenthesized-index-operator",
+      "query": "let G = entity_group [(T[foo+])]; Events",
+      "valid": false
+    },
+    {
+      "name": "entity_group/iff-with-indexed-arguments",
+      "query": "let G=entity_group[iff(T[0] > 0, T[1], 0)]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/array-length-dynamic",
+      "query": "let G=entity_group[array_length(dynamic([1,2]))]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/pack-array-index-arguments",
+      "query": "let G=entity_group[pack_array(T[0], T[1])]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/dynamic-array-constant",
+      "query": "let G=entity_group[dynamic([1,2])]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/dynamic-object-constant",
+      "query": "let G=entity_group[dynamic({\"x\":1})]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/dynamic-array-trailing-comma",
+      "query": "let G=entity_group[dynamic([1,])]; Events",
+      "valid": false
+    },
+    {
+      "name": "entity_group/dynamic-object-index-value",
+      "query": "let G=entity_group[dynamic({\"x\":T[0]})]; Events",
+      "valid": false
+    },
+    {
+      "name": "entity_group/dynamic-datetime-extension",
+      "query": "let G=entity_group[dynamic({\"a\":datetime(1970-05-11)})]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/dynamic-typespan-real-guid-bool-extensions",
+      "query": "let G=entity_group[dynamic({\"t\":timespan(1d),\"r\":real(1.2),\"g\":guid(\"01234567-89ab-cdef-0123-456789abcdef\"),\"b\":bool(true),\"n\":long(2)})]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/dynamic-single-quoted-string",
+      "query": "let G=entity_group[dynamic(['single'])]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/dynamic-verbatim-string",
+      "query": "let G=entity_group[dynamic([@\"verbatim\"])]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/dynamic-datetime-timestamp-extension",
+      "query": "let G=entity_group[dynamic({\"a\":datetime(2024-01-01T12:34:56Z)})]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/dynamic-timespan-clock-extension",
+      "query": "let G=entity_group[dynamic({\"a\":timespan(01:02:03)})]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/dynamic-unquoted-key",
+      "query": "let G=entity_group[dynamic({a:1})]; Events",
+      "valid": false
+    },
+    {
+      "name": "entity_group/dynamic-nested-object",
+      "query": "let G=entity_group[dynamic({\"a\":{\"b\":1}})]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/dynamic-nested-constructor",
+      "query": "let G=entity_group[dynamic({\"a\":dynamic([1])})]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/dynamic-malformed-datetime",
+      "query": "let G=entity_group[dynamic([datetime(foo)])]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/dynamic-malformed-real",
+      "query": "let G=entity_group[dynamic([real(foo)])]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/dynamic-malformed-timespan",
+      "query": "let G=entity_group[dynamic([timespan(foo)])]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/dynamic-spaced-constructor",
+      "query": "let G=entity_group[dynamic ({\"a\":1})]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/dynamic-nested-array",
+      "query": "let G=entity_group[dynamic({\"a\":dynamic([1])})]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/dynamic-single-quoted-key",
+      "query": "let G=entity_group[dynamic({'x':1})]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/dynamic-verbatim-key",
+      "query": "let G=entity_group[dynamic({@\"x\":1})]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/dynamic-nested-dynamic-array",
+      "query": "let G=entity_group[dynamic([dynamic([1])])]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/dynamic-doubled-single-quote",
+      "query": "let G=entity_group[dynamic(['it''s'])]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/dynamic-empty-datetime-constructor",
+      "query": "let G=entity_group[dynamic([datetime()])]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity_group/dynamic-comma-datetime-constructor",
+      "query": "let G=entity_group[dynamic([datetime(,)])]; Events",
+      "valid": true
+    },
+    {
+      "name": "dynamic/trailing-array-comma-outside-group",
+      "query": "print x=dynamic([1,])",
+      "valid": false
+    },
+    {
+      "name": "dynamic/nested-array-outside-group",
+      "query": "print x=dynamic([dynamic([1])])",
+      "valid": true
+    },
+    {
+      "name": "dynamic/recursive-array-structure-outside-group",
+      "query": "print x=dynamic([[1,2],[3,4]])",
+      "valid": true
+    },
+    {
+      "name": "dynamic/nested-object-and-array-outside-group",
+      "query": "print x=dynamic({\"a\":[{\"b\":2}]})",
+      "valid": true
+    },
+    {
+      "name": "dynamic/delimiters-inside-quoted-value-outside-group",
+      "query": "print x=dynamic([\"close ] brace } parenthesis )\",\"another\"]) ",
+      "valid": true
+    },
+    {
+      "name": "dynamic/malformed-recursive-array-outside-group",
+      "query": "print x=dynamic([[1,2],])",
+      "valid": false
+    },
+    {
+      "name": "dynamic/doubled-apostrophe-outside-group",
+      "query": "print x=dynamic(['it''s'])",
+      "valid": true
+    },
+    {
+      "name": "dynamic/datetime-empty-constructor-outside-group",
+      "query": "print x=dynamic([datetime()])",
+      "valid": true
+    },
+    {
+      "name": "dynamic/datetime-comma-constructor-outside-group",
+      "query": "print x=dynamic([datetime(,)])",
+      "valid": true
+    },
+    {
+      "name": "dynamic/whitespace-constructor-outside-group",
+      "query": "print x=dynamic ({\"x\":1})",
+      "valid": true
+    },
+    {
+      "name": "dynamic/literal-in-index-expression",
+      "query": "T | where A[dynamic([1])] == 1",
+      "valid": true
+    },
+    {
+      "name": "dynamic/reject-extra-closers-outside-group",
+      "query": "print x=dynamic([1])])",
+      "valid": false
+    },
+    {
+      "name": "dynamic/reject-repeated-negative-sign-outside-group",
+      "query": "print x=dynamic([--1])",
+      "valid": false
+    },
+    {
+      "name": "dynamic/reject-mixed-signs-outside-group",
+      "query": "print x=dynamic([+-1])",
+      "valid": false
+    },
+    {
+      "name": "dynamic/reject-positive-sign-outside-group",
+      "query": "print x=dynamic([+1])",
+      "valid": false
+    },
+    {
+      "name": "dynamic trailing dot real",
+      "query": "print x=dynamic([1.])",
+      "valid": true
+    },
+    {
+      "name": "dynamic rejects leading dot real",
+      "query": "print x=dynamic([.5])",
+      "valid": false
+    },
+    {
+      "name": "dynamic rejects integer suffix",
+      "query": "print x=dynamic([1L])",
+      "valid": false
+    },
+    {
+      "name": "dynamic adjacent quoted strings",
+      "query": "print x=dynamic([\"a\"\"b\"])",
+      "valid": true
+    },
+    {
+      "name": "dynamic rejects unsupported escape",
+      "query": "print x=dynamic([\"a\\qb\"])",
+      "valid": false
+    },
+    {
+      "name": "dynamic hex strings",
+      "query": "print x=dynamic([h\"abc\",h'abc',h@\"abc\"])",
+      "valid": true
+    },
+    {
+      "name": "dynamic rejects inverted hex verbatim prefix",
+      "query": "print x=dynamic([@h\"abc\"])",
+      "valid": false
+    },
+    {
+      "name": "dynamic exact constructor case",
+      "query": "print x=dynamic([DATETIME(2024-01-01)])",
+      "valid": false
+    },
+    {
+      "name": "dynamic rejects int constructor",
+      "query": "print x=dynamic([int(1)])",
+      "valid": false
+    },
+    {
+      "name": "dynamic rejects string constructor",
+      "query": "print x=dynamic([string(\"x\")])",
+      "valid": false
+    },
+    {
+      "name": "dynamic unicode no-break whitespace",
+      "query": "print x=dynamic([1 ])",
+      "valid": true
+    },
+    {
+      "name": "dynamic unicode em whitespace",
+      "query": "print x=dynamic([1 ])",
+      "valid": true
+    },
+    {
+      "name": "dynamic unicode ideographic whitespace",
+      "query": "print x=dynamic([1　])",
+      "valid": true
+    },
+    {
+      "name": "dynamic uppercase bool",
+      "query": "print x=dynamic([TRUE])",
+      "valid": true
+    },
+    {
+      "name": "dynamic decimal suffix integer",
+      "query": "print x=dynamic([1m])",
+      "valid": true
+    },
+    {
+      "name": "dynamic decimal suffix real",
+      "query": "print x=dynamic([1.0m])",
+      "valid": true
+    },
+    {
+      "name": "dynamic decimal suffix uppercase rejected",
+      "query": "print x=dynamic([1.0M])",
+      "valid": false
+    },
+    {
+      "name": "dynamic decimal suffix negative rejected",
+      "query": "print x=dynamic([-1m])",
+      "valid": false
+    },
+    {
+      "name": "dynamic concatenated strings with spaces",
+      "query": "print x=dynamic([\"a\" \"b\"])",
+      "valid": true
+    },
+    {
+      "name": "dynamic concatenated mixed verbatim strings",
+      "query": "print x=dynamic([\"a\" @\"b\"])",
+      "valid": true
+    },
+    {
+      "name": "dynamic concatenated hex strings",
+      "query": "print x=dynamic([\"a\" h\"b\"])",
+      "valid": true
+    },
+    {
+      "name": "dynamic concatenated triple quote strings",
+      "query": "print x=dynamic([\"a\" \"\"\"b\"\"\"])",
+      "valid": true
+    },
+    {
+      "name": "dynamic concatenated backtick strings",
+      "query": "print x=dynamic([\"a\" ```b```])",
+      "valid": true
+    },
+    {
+      "name": "dynamic exponent decimal suffix rejected",
+      "query": "print x=dynamic([1e2m])",
+      "valid": false
+    },
+    {
+      "name": "dynamic hex decimal suffix rejected",
+      "query": "print x=dynamic([0xFFm])",
+      "valid": false
+    },
+    {
+      "name": "dynamic scalar integer call",
+      "query": "print x=dynamic(1)",
+      "valid": true
+    },
+    {
+      "name": "dynamic scalar negative whitespace call",
+      "query": "print x=dynamic(- 1)",
+      "valid": true
+    },
+    {
+      "name": "dynamic scalar real call",
+      "query": "print x=dynamic(1.0)",
+      "valid": true
+    },
+    {
+      "name": "dynamic scalar string call",
+      "query": "print x=dynamic('a')",
+      "valid": true
+    },
+    {
+      "name": "dynamic scalar null call",
+      "query": "print x=dynamic(null)",
+      "valid": true
+    },
+    {
+      "name": "dynamic scalar boolean case call",
+      "query": "print x=dynamic(TRUE)",
+      "valid": true
+    },
+    {
+      "name": "dynamic scalar typed long expression",
+      "query": "print x=dynamic(long(foo))",
+      "valid": true
+    },
+    {
+      "name": "dynamic scalar datetime empty call",
+      "query": "print x=dynamic(datetime())",
+      "valid": true
+    },
+    {
+      "name": "dynamic scalar datetime comma call",
+      "query": "print x=dynamic(datetime(,))",
+      "valid": true
+    },
+    {
+      "name": "dynamic scalar plus rejected",
+      "query": "print x=dynamic(+1)",
+      "valid": false
+    },
+    {
+      "name": "dynamic scalar leading dot rejected",
+      "query": "print x=dynamic(.5)",
+      "valid": false
+    },
+    {
+      "name": "dynamic scalar malformed decimal suffix rejected",
+      "query": "print x=dynamic(0xFFm)",
+      "valid": false
+    },
+    {
+      "name": "dynamic scalar NaN rejected",
+      "query": "print x=dynamic(NaN)",
+      "valid": false
+    },
+    {
+      "name": "dynamic scalar inf rejected",
+      "query": "print x=dynamic(inf)",
+      "valid": false
+    },
+    {
+      "name": "dynamic scalar string constructor rejected",
+      "query": "print x=dynamic(string('a'))",
+      "valid": false
+    },
+    {
+      "name": "dynamic scalar int constructor rejected",
+      "query": "print x=dynamic(int(1))",
+      "valid": false
+    },
+    {
+      "name": "dynamic scalar uppercase null rejected",
+      "query": "print x=dynamic(NULL)",
+      "valid": false
+    },
+    {
+      "name": "dynamic named argument rejected",
+      "query": "print x=dynamic(value=1)",
+      "valid": false
+    },
+    {
+      "name": "dynamic named expression rejected",
+      "query": "print x=dynamic(value=1+2)",
+      "valid": false
+    },
+    {
+      "name": "dynamic named typed expression rejected",
+      "query": "print x=dynamic(value=real(nan))",
+      "valid": false
+    },
+    {
+      "name": "dynamicx function remains ordinary identifier",
+      "query": "print x=dynamicx(1)",
+      "valid": true
+    },
+    {
+      "name": "dynamic separated numeric atoms rejected",
+      "query": "print x=dynamic(1 2)",
+      "valid": false
+    },
+    {
+      "name": "dynamic comment before open accepted",
+      "query": "print x=dynamic//comment\n(1)",
+      "valid": true
+    },
+    {
+      "name": "dynamic comment around scalar accepted",
+      "query": "print x=dynamic(1 //comment\n)",
       "valid": true
     }
   ],

@@ -350,7 +350,7 @@ func findLetRHSBoundary(tokens []antlr.Token, start int, budget *parseBudget) in
 			brace++
 		case KQLLexerRBRACE:
 			brace--
-		case KQLLexerLBRACKET:
+		case KQLLexerLBRACKET, KQLLexerENTITY_GROUP_OPEN:
 			bracket++
 		case KQLLexerRBRACKET:
 			bracket--
