@@ -7509,7 +7509,8 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		Errors:                   allErrors,
 	}
 	finalizeDataflow(result, budget)
-	flagUnresolvedQueryParameterReferences(result, query, rawStream.GetAllTokens(), budget)
+	parseTreeComplete := len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && parser.GetCurrentToken() != nil && parser.GetCurrentToken().GetTokenType() == antlr.TokenEOF
+	flagUnresolvedQueryParameterReferences(result, query, tree, normalization.typed, parseTreeComplete, rawStream.GetAllTokens(), budget)
 	if budget != nil && budget.includeLetDeclarations && !source.OmitLetDeclarations {
 		result.LetDeclarations = extractLetDeclarations(letStatements, source.LexicalLets, budget)
 	}
@@ -7519,11 +7520,12 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 // flagUnresolvedQueryParameterReferences withholds semantic output whenever a
 // declared query parameter is referenced. Without a schema, column-over-variable
 // precedence cannot be resolved and publishing field ownership would be unsound.
-func flagUnresolvedQueryParameterReferences(result *ParseResult, query string, tokens []antlr.Token, budget *parseBudget) {
+func flagUnresolvedQueryParameterReferences(result *ParseResult, query string, normalizedTree antlr.Tree, typed *typedProtection, treeComplete bool, tokens []antlr.Token, budget *parseBudget) {
 	if result == nil || !hasKQLDeclareKeywordCandidate(query, budget) {
 		return
 	}
 	parameters := make(map[string]bool)
+	exactParameters := make(map[string]bool)
 	malformedDelimiter := false
 	// The raw stream includes hidden-channel comments and whitespace. Declaration
 	// recognition is structural, so adjacency must be evaluated over parser-visible
@@ -7565,6 +7567,7 @@ func flagUnresolvedQueryParameterReferences(result *ParseResult, query string, t
 				name := strings.Trim(visible[j].GetText(), "[]")
 				name = strings.Trim(name, "'\"")
 				parameters[strings.ToLower(name)] = true
+				exactParameters[name] = true
 			}
 		}
 		if closing < 0 {
@@ -7582,6 +7585,9 @@ func flagUnresolvedQueryParameterReferences(result *ParseResult, query string, t
 		return
 	}
 	used := malformedDelimiter || parseResultReferencesParameters(result, parameters, budget)
+	if !used && treeComplete && len(exactParameters) > 0 {
+		used = normalizedInvokeArgumentsReferenceParameters(normalizedTree, typed, exactParameters, result.LetStatements, budget)
+	}
 	if !used {
 		return
 	}
