@@ -37,6 +37,15 @@ type KQLParserVisitor interface {
 	// Visit a parse tree produced by KQLParser#declareStatement.
 	VisitDeclareStatement(ctx *DeclareStatementContext) interface{}
 
+	// Visit a parse tree produced by KQLParser#queryParameterDeclaration.
+	VisitQueryParameterDeclaration(ctx *QueryParameterDeclarationContext) interface{}
+
+	// Visit a parse tree produced by KQLParser#queryParameterName.
+	VisitQueryParameterName(ctx *QueryParameterNameContext) interface{}
+
+	// Visit a parse tree produced by KQLParser#queryParameterDefault.
+	VisitQueryParameterDefault(ctx *QueryParameterDefaultContext) interface{}
+
 	// Visit a parse tree produced by KQLParser#patternStatement.
 	VisitPatternStatement(ctx *PatternStatementContext) interface{}
 

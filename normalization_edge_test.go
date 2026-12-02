@@ -163,8 +163,8 @@ func TestKQLLookupUnionASIMAndDeclareNormalizationEdges(t *testing.T) {
 		t.Fatalf("stripDeclareStatements() = %q, want %q", got, want)
 	}
 	unterminatedDeclare := `declare query_parameters(account:string`
-	if got := stripDeclareStatements(unterminatedDeclare); got != "" {
-		t.Fatalf("unterminated declare changed to %q", got)
+	if got := stripDeclareStatements(unterminatedDeclare); got != unterminatedDeclare {
+		t.Fatalf("unterminated declare was silently removed: %q", got)
 	}
 }
 

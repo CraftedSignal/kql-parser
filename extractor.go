@@ -987,8 +987,18 @@ func isKQLRootUnionKeyword(query string, at int) bool {
 }
 
 func mainQuerySpan(query string) kqlByteSpan {
-	n := len(query)
+	return mainQuerySpanFromStart(query, skipLetStatements(query))
+}
+
+func mainQuerySpanForSource(query string, budget *parseBudget) kqlByteSpan {
 	i := skipLetStatements(query)
+	i = skipLeadingQueryParameterDeclarations(query, i, budget)
+	i += skipLetStatements(query[i:])
+	return mainQuerySpanFromStart(query, i)
+}
+
+func mainQuerySpanFromStart(query string, i int) kqlByteSpan {
+	n := len(query)
 	if i >= n {
 		return kqlByteSpan{0, n} // No main query found
 	}
@@ -1071,6 +1081,109 @@ func mainQuerySpan(query string) kqlByteSpan {
 	}
 
 	return kqlByteSpan{mainQueryStart, mainQueryEnd}
+}
+
+// skipLeadingQueryParameterDeclarations advances over validated top-level
+// query_parameters preambles while keeping offsets in the original byte stream.
+func skipLeadingQueryParameterDeclarations(query string, start int, budget *parseBudget) int {
+	if start >= len(query) || !hasKQLDeclareKeywordCandidate(query[start:], budget) {
+		return start
+	}
+	var tokens []antlr.Token
+	if budget != nil {
+		tokens = preflight(query[start:], budget, true, nil).GetAllTokens()
+	} else {
+		lexer := NewKQLLexer(antlr.NewInputStream(query[start:]))
+		lexer.RemoveErrorListeners()
+		stream := antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel)
+		stream.Fill()
+		tokens = stream.GetAllTokens()
+	}
+	if budget != nil {
+		budget.reserveWork(len(tokens))
+	}
+	visible := make([]antlr.Token, 0, len(tokens))
+	for _, token := range tokens {
+		if budget != nil {
+			budget.step()
+		}
+		if token.GetChannel() == antlr.TokenDefaultChannel && token.GetTokenType() != antlr.TokenEOF {
+			visible = append(visible, token)
+		}
+	}
+	byteOffsets := newKQLRuneByteIndex(query[start:], budget)
+	consumedRune := 0
+	for i := 0; i < len(visible); {
+		if budget != nil {
+			budget.step()
+		}
+		if visible[i].GetTokenType() == KQLLexerLET {
+			depth, end := 0, -1
+			for j := i + 1; j < len(visible); j++ {
+				if budget != nil {
+					budget.step()
+				}
+				switch visible[j].GetTokenType() {
+				case KQLLexerLPAREN, KQLLexerLBRACKET, KQLLexerLBRACE:
+					depth++
+				case KQLLexerRPAREN, KQLLexerRBRACKET, KQLLexerRBRACE:
+					if depth > 0 {
+						depth--
+					}
+				case KQLLexerSEMICOLON:
+					if depth == 0 {
+						end = j
+					}
+				}
+				if end >= 0 {
+					break
+				}
+			}
+			if end < 0 {
+				break
+			}
+			i = end + 1
+			consumedRune = visible[end].GetStop() + 1
+			continue
+		}
+		if (visible[i].GetTokenType() != KQLLexerDECLARE && !strings.EqualFold(visible[i].GetText(), "declare")) || i+2 >= len(visible) || !strings.EqualFold(visible[i+1].GetText(), "query_parameters") || visible[i+2].GetTokenType() != KQLLexerLPAREN {
+			break
+		}
+		depth, closing := 1, -1
+		for j := i + 3; j < len(visible); j++ {
+			if budget != nil {
+				budget.step()
+			}
+			switch visible[j].GetTokenType() {
+			case KQLLexerLPAREN:
+				depth++
+			case KQLLexerRPAREN:
+				depth--
+				if depth == 0 {
+					closing = j
+				}
+			}
+			if closing >= 0 {
+				break
+			}
+		}
+		if closing < 0 {
+			break
+		}
+		if closing+1 < len(visible) && visible[closing+1].GetTokenType() == KQLLexerSEMICOLON {
+			i = closing + 2
+			consumedRune = visible[closing+1].GetStop() + 1
+			continue
+		}
+		if closing+1 == len(visible) {
+			consumedRune = visible[closing].GetStop() + 1
+		}
+		break
+	}
+	if consumedRune <= 0 || consumedRune >= len(byteOffsets) {
+		return start
+	}
+	return start + byteOffsets[consumedRune]
 }
 
 // skipLineTrackingDepth advances from i to the end of the line, or past a
@@ -5582,64 +5695,174 @@ func hasKQLStarterPrefix(lowerLine string) bool {
 	return false
 }
 
+// hasKQLDeclareKeywordCandidate is a low-allocation gate for the relatively
+// expensive token-aware declaration pass. False positives are harmless; the
+// lexer/token checks remain authoritative.
+func hasKQLDeclareKeywordCandidate(query string, budget *parseBudget) bool {
+	for start := 0; start < len(query); start++ {
+		if query[start] != 'd' && query[start] != 'D' {
+			continue
+		}
+		if budget != nil {
+			budget.step()
+		}
+		if start+len("declare") <= len(query) && strings.EqualFold(query[start:start+len("declare")], "declare") {
+			return true
+		}
+	}
+	return false
+}
+
 // stripDeclareStatements removes declare query_parameters(...) statements
 // These define query parameters but aren't part of the actual query
 func stripDeclareStatements(query string, recorders ...*kqlSourceRecorder) string {
-	lowerQuery := kqlSyntaxView(query, recorders...)
+	var recorder *kqlSourceRecorder
+	var budget *parseBudget
+	if len(recorders) > 0 {
+		recorder = recorders[0]
+		if recorder != nil {
+			budget = recorder.Budget
+		}
+	}
+	// Most extraction inputs have no declaration at all. Avoid a second full
+	// lex/preflight in that common path, which would consume the caller's shared
+	// parse budget even though there is nothing to strip.
+	if !hasKQLDeclareKeywordCandidate(query, budget) {
+		result := strings.TrimLeft(query, " \t\n\r")
+		if recorder != nil && recorder.Source != nil && recorder.Source.Text == query && len(result) < len(query) {
+			*recorder.Source = *applyKQLSourceEdits(recorder.Source, []kqlSourceEdit{{Start: 0, End: len(query) - len(result)}}, budget)
+		}
+		return result
+	}
+	var tokens []antlr.Token
+	if budget != nil {
+		tokens = preflight(query, budget, true, nil).GetAllTokens()
+	} else {
+		lexer := NewKQLLexer(antlr.NewInputStream(query))
+		lexer.RemoveErrorListeners()
+		stream := antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel)
+		stream.Fill()
+		tokens = stream.GetAllTokens()
+	}
+	if budget != nil {
+		budget.reserveWork(len(tokens))
+	}
+	visible := make([]antlr.Token, 0, len(tokens))
+	for _, token := range tokens {
+		if budget != nil {
+			budget.step()
+		}
+		if token.GetChannel() == antlr.TokenDefaultChannel && token.GetTokenType() != antlr.TokenEOF {
+			visible = append(visible, token)
+		}
+	}
+	byteOffsets := newKQLRuneByteIndex(query, budget)
+	toByte := func(runeOffset int) int {
+		if runeOffset <= 0 {
+			return 0
+		}
+		if runeOffset >= len(byteOffsets) {
+			return len(query)
+		}
+		return byteOffsets[runeOffset]
+	}
 	var b strings.Builder
 	b.Grow(len(query))
 	lastCopied := 0
 	changed := false
-	searchFrom := 0
 	var sourceEdits []kqlSourceEdit
-
-	// Find "declare query_parameters"
-	for {
-		idx := strings.Index(lowerQuery[searchFrom:], "declare query_parameters")
-		if idx == -1 {
-			break
+	statementStart := true
+	statementDepth := 0
+	for i := 0; i < len(visible); i++ {
+		if budget != nil {
+			budget.step()
 		}
-		idx += searchFrom
-
-		// Find the opening paren
-		parenStart := idx + 24
-		for parenStart < len(query) && query[parenStart] != '(' {
-			parenStart++
-		}
-		if parenStart >= len(query) {
-			break
-		}
-
-		// Find matching closing paren
-		depth := 1
-		parenEnd := parenStart + 1
-		for parenEnd < len(query) && depth > 0 {
-			switch query[parenEnd] {
-			case '(':
-				depth++
-			case ')':
-				depth--
+		token := visible[i]
+		kind := token.GetTokenType()
+		if statementDepth == 0 && statementStart && kind == KQLLexerDECLARE && i+2 < len(visible) &&
+			strings.EqualFold(visible[i+1].GetText(), "query_parameters") && visible[i+2].GetTokenType() == KQLLexerLPAREN {
+			start := toByte(token.GetStart())
+			depth := 1
+			closing := -1
+			for j := i + 3; j < len(visible); j++ {
+				if budget != nil {
+					budget.step()
+				}
+				switch visible[j].GetTokenType() {
+				case KQLLexerLPAREN:
+					depth++
+				case KQLLexerRPAREN:
+					depth--
+					if depth == 0 {
+						closing = j
+					}
+				}
+				if closing >= 0 {
+					break
+				}
 			}
-			parenEnd++
+			if closing < 0 {
+				// Preserve an incomplete declaration so the normal parser can report
+				// it; recovery must not silently erase the rest of the authored query.
+				break
+			}
+			declarationEnd := toByte(visible[closing].GetStop() + 1)
+			hasSemicolon := closing+1 < len(visible) && visible[closing+1].GetTokenType() == KQLLexerSEMICOLON
+			if !hasSemicolon && closing+1 < len(visible) {
+				// A declaration may be the final statement without a delimiter, but
+				// it cannot run directly into a following tabular expression.
+				statementStart = false
+				continue
+			}
+			invalidDeclaration := func() bool {
+				validationBudget := budget
+				if validationBudget == nil {
+					var release func()
+					validationBudget, release = newParseBudget(context.Background(), defaultParseLimits())
+					defer release()
+				}
+				return len(validateBatchDeclaration(query[start:declarationEnd], validationBudget)) != 0
+			}
+			if invalidDeclaration() {
+				// A balanced but malformed declaration must remain visible to the
+				// extraction parser so its diagnostics are preserved.
+				statementStart = false
+				continue
+			}
+			end := toByte(visible[closing].GetStop() + 1)
+			hasTerminator := false
+			if closing+1 < len(visible) && visible[closing+1].GetTokenType() == KQLLexerSEMICOLON {
+				end = toByte(visible[closing+1].GetStop() + 1)
+				closing++
+				hasTerminator = true
+			}
+			if start >= lastCopied && end >= start && end <= len(query) {
+				if recorder != nil && recorder.Source != nil && recorder.Source.Text == query {
+					sourceEdits = appendTemporary(sourceEdits, budget, kqlSourceEdit{Start: start, End: end})
+				}
+				b.WriteString(query[lastCopied:start])
+				lastCopied = end
+				changed = true
+			}
+			i = closing
+			statementStart = hasTerminator
+			continue
 		}
-
-		// Find semicolon after close paren
-		end := parenEnd
-		for end < len(query) && (query[end] == ' ' || query[end] == '\t' || query[end] == '\n' || query[end] == '\r') {
-			end++
+		if statementDepth == 0 {
+			if kind == KQLLexerSEMICOLON {
+				statementStart = true
+			} else {
+				statementStart = false
+			}
 		}
-		if end < len(query) && query[end] == ';' {
-			end++
+		switch kind {
+		case KQLLexerENTITY_GROUP_OPEN, KQLLexerLPAREN, KQLLexerLBRACKET, KQLLexerLBRACE:
+			statementDepth++
+		case KQLLexerRPAREN, KQLLexerRBRACKET, KQLLexerRBRACE:
+			if statementDepth > 0 {
+				statementDepth--
+			}
 		}
-
-		// Remove the entire declare statement
-		if len(recorders) > 0 && recorders[0] != nil && recorders[0].Source.Text == query {
-			sourceEdits = append(sourceEdits, kqlSourceEdit{Start: idx, End: end})
-		}
-		b.WriteString(query[lastCopied:idx])
-		lastCopied = end
-		searchFrom = end
-		changed = true
 	}
 
 	if changed {
@@ -5649,8 +5872,7 @@ func stripDeclareStatements(query string, recorders ...*kqlSourceRecorder) strin
 	}
 	intermediate := b.String()
 	result := strings.TrimLeft(intermediate, " \t\n\r")
-	if len(recorders) > 0 && recorders[0] != nil && recorders[0].Source.Text == query {
-		recorder := recorders[0]
+	if recorder != nil && recorder.Source != nil && recorder.Source.Text == query {
 		if len(sourceEdits) > 0 {
 			*recorder.Source = *applyKQLSourceEdits(recorder.Source, sourceEdits, recorder.Budget)
 			if recorder.Source.Text != intermediate {
@@ -7262,10 +7484,374 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		Errors:                   allErrors,
 	}
 	finalizeDataflow(result, budget)
+	flagUnresolvedQueryParameterReferences(result, query, rawStream.GetAllTokens(), budget)
 	if budget != nil && budget.includeLetDeclarations && !source.OmitLetDeclarations {
 		result.LetDeclarations = extractLetDeclarations(letStatements, source.LexicalLets, budget)
 	}
 	return result
+}
+
+// flagUnresolvedQueryParameterReferences withholds semantic output whenever a
+// declared query parameter is referenced. Without a schema, column-over-variable
+// precedence cannot be resolved and publishing field ownership would be unsound.
+func flagUnresolvedQueryParameterReferences(result *ParseResult, query string, tokens []antlr.Token, budget *parseBudget) {
+	if result == nil || !hasKQLDeclareKeywordCandidate(query, budget) {
+		return
+	}
+	parameters := make(map[string]bool)
+	malformedDelimiter := false
+	for i := 0; i+2 < len(tokens); i++ {
+		if budget != nil {
+			budget.step()
+		}
+		if tokens[i].GetTokenType() != KQLLexerDECLARE || tokens[i+1].GetText() != "query_parameters" || tokens[i+2].GetTokenType() != KQLLexerLPAREN {
+			continue
+		}
+		depth, closing := 1, -1
+		for j := i + 3; j < len(tokens) && depth > 0; j++ {
+			if budget != nil {
+				budget.step()
+			}
+			switch tokens[j].GetTokenType() {
+			case KQLLexerLPAREN:
+				depth++
+			case KQLLexerRPAREN:
+				depth--
+				if depth == 0 {
+					closing = j
+				}
+			}
+			if depth > 0 && (tokens[j].GetTokenType() == KQLLexerIDENTIFIER || tokens[j].GetTokenType() == KQLLexerQUOTED_IDENTIFIER) && j+1 < len(tokens) && tokens[j+1].GetTokenType() == KQLLexerCOLON {
+				name := strings.Trim(tokens[j].GetText(), "[]")
+				name = strings.Trim(name, "'\"")
+				parameters[strings.ToLower(name)] = true
+			}
+		}
+		if closing < 0 {
+			continue
+		}
+		end := closing
+		for end+1 < len(tokens) && tokens[end+1].GetChannel() != antlr.TokenDefaultChannel {
+			end++
+		}
+		if end+1 < len(tokens) && tokens[end+1].GetTokenType() == KQLLexerSEMICOLON {
+			end++
+		} else if end+1 < len(tokens) && tokens[end+1].GetTokenType() != antlr.TokenEOF {
+			malformedDelimiter = true
+		}
+		i = end
+	}
+	if len(parameters) == 0 && !malformedDelimiter {
+		return
+	}
+	used := malformedDelimiter || parseResultReferencesParameters(result, parameters, budget)
+	if !used {
+		return
+	}
+	message := "query parameter references are unresolved without input schema; affected semantic structures were withheld"
+	result.Errors = appendTemporary(result.Errors, budget, message)
+	result.Conditions, _ = conditionsWithoutParameters(result.Conditions, safeConditionIndexes(result.Expression, result.Conditions, parameters, budget), budget)
+	clearConditionReferences(result.Conditions)
+	result.Expression = nil
+	result.ExpressionFragments = nil
+	result.ExpressionIncomplete = true
+	// These root scopes reference stage IDs in Dataflow. With that graph
+	// withheld, retaining them would publish dangling owners even if their local
+	// predicates were independent of the parameter.
+	result.PartitionPredicateScopes = nil
+	result.MvApplyPredicateScopes = nil
+	result.Dataflow = nil
+	result.LetStatements = nil
+	result.LetDeclarations = nil
+	result.ComputedFields = map[string]string{}
+	result.ComputedExpressions = map[string]string{}
+	result.GroupByFields = nil
+	result.GroupByExpressions = nil
+	result.Aggregations = nil
+	// Pipeline indexes remain valid for retained independent conditions; this
+	// structural inventory does not claim column ownership.
+	result.Commands = nil
+	result.ProjectedFields = nil
+	result.Joins = nil
+}
+
+func conditionsWithoutParameters(conditions []Condition, safe map[int]bool, budget *parseBudget) ([]Condition, bool) {
+	if budget != nil {
+		budget.reserveWork(len(conditions))
+		budget.reserveOutput(len(conditions))
+	}
+	filtered := make([]Condition, 0, len(conditions))
+	removed := false
+	for i, condition := range conditions {
+		if safe[i] {
+			filtered = append(filtered, condition)
+		} else {
+			removed = true
+		}
+	}
+	return filtered, removed
+}
+
+func safeConditionIndexes(expression *ConditionExpression, conditions []Condition, parameters map[string]bool, budget *parseBudget) map[int]bool {
+	empty := func() map[int]bool {
+		if budget != nil {
+			budget.reserveMetadata(1, 0)
+		}
+		return make(map[int]bool)
+	}
+	for _, condition := range conditions {
+		if condition.Negated {
+			// The legacy condition model does not retain enough authored NOT
+			// grouping to prove standalone entailment, so keep none in this scope.
+			return empty()
+		}
+	}
+	var necessary func(*ConditionExpression) map[int]bool
+	necessary = func(node *ConditionExpression) map[int]bool {
+		if node == nil {
+			return empty()
+		}
+		if budget != nil {
+			budget.step()
+		}
+		if node.Operator == BooleanCondition {
+			index := node.ConditionIndex
+			if index < 0 || index >= len(conditions) || conditionReferencesParameters(conditions[index], parameters, budget) {
+				return empty()
+			}
+			result := empty()
+			if budget != nil {
+				budget.reserveMetadata(1, 0)
+			}
+			result[index] = true
+			return result
+		}
+		if node.Operator != BooleanAnd && node.Operator != BooleanOr || len(node.Children) == 0 {
+			return empty()
+		}
+		result := necessary(node.Children[0])
+		for _, child := range node.Children[1:] {
+			next := necessary(child)
+			if node.Operator == BooleanAnd {
+				for index := range next {
+					if budget != nil {
+						budget.step()
+					}
+					if !result[index] {
+						if budget != nil {
+							budget.reserveMetadata(1, 0)
+						}
+						result[index] = true
+					}
+				}
+			} else {
+				for index := range result {
+					if budget != nil {
+						budget.step()
+					}
+					if !next[index] {
+						delete(result, index)
+					}
+				}
+			}
+		}
+		return result
+	}
+	return necessary(expression)
+}
+
+func clearConditionReferences(conditions []Condition) {
+	for i := range conditions {
+		conditions[i].StageID = ""
+		conditions[i].InputScopeID = ""
+		conditions[i].FieldBinding = nil
+		clearOperandReferences(conditions[i].RHS)
+	}
+}
+
+func clearOperandReferences(operand *Operand) {
+	if operand == nil {
+		return
+	}
+	operand.FieldBinding = nil
+	for i := range operand.Items {
+		clearOperandReferences(&operand.Items[i])
+	}
+}
+
+func parseResultReferencesParameters(result *ParseResult, parameters map[string]bool, budget *parseBudget) bool {
+	if result == nil {
+		return false
+	}
+	check := func(value string) bool { return expressionReferencesAnyParameter(value, parameters, budget) }
+
+	for _, scope := range result.PartitionPredicateScopes {
+		if conditionsReferenceParameters(scope.Conditions, parameters, budget) || expressionTreeReferencesParameters(scope.Expression, parameters, budget) {
+			return true
+		}
+		for _, expression := range scope.ExpressionFragments {
+			if expressionTreeReferencesParameters(expression, parameters, budget) {
+				return true
+			}
+		}
+	}
+	for _, scope := range result.MvApplyPredicateScopes {
+		if mvApplyScopeReferencesParameters(scope, parameters, budget) {
+			return true
+		}
+	}
+	if expressionTreeReferencesParameters(result.Expression, parameters, budget) {
+		return true
+	}
+	for _, expression := range result.ExpressionFragments {
+		if expressionTreeReferencesParameters(expression, parameters, budget) {
+			return true
+		}
+	}
+	if conditionsReferenceParameters(result.Conditions, parameters, budget) {
+		return true
+	}
+
+	for _, expression := range result.ComputedExpressions {
+		if check(expression) {
+			return true
+		}
+	}
+	for _, expression := range result.GroupByExpressions {
+		if check(expression) {
+			return true
+		}
+	}
+	for _, field := range result.GroupByFields {
+		if parameters[strings.ToLower(field)] {
+			return true
+		}
+	}
+	for _, field := range result.ProjectedFields {
+		if parameters[strings.ToLower(field)] {
+			if _, isDefinition := result.ComputedExpressions[field]; !isDefinition {
+				return true
+			}
+		}
+	}
+	for _, statement := range result.LetStatements {
+		if check(statement.Expression) {
+			return true
+		}
+	}
+	for _, aggregation := range result.Aggregations {
+		if parameters[strings.ToLower(aggregation.Field)] || check(aggregation.Function) {
+			return true
+		}
+	}
+	for _, join := range result.Joins {
+		for _, field := range join.JoinFields {
+			if parameters[strings.ToLower(field)] {
+				return true
+			}
+		}
+		for _, field := range join.LeftFields {
+			if parameters[strings.ToLower(field)] {
+				return true
+			}
+		}
+		for _, field := range join.RightFields {
+			if parameters[strings.ToLower(field)] {
+				return true
+			}
+		}
+		if join.Subsearch != nil && parseResultReferencesParameters(join.Subsearch, parameters, budget) {
+			return true
+		}
+	}
+	if result.Dataflow != nil {
+		for _, binding := range result.Dataflow.Bindings {
+			if check(binding.Expression) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func conditionsReferenceParameters(conditions []Condition, parameters map[string]bool, budget *parseBudget) bool {
+	for _, condition := range conditions {
+		if conditionReferencesParameters(condition, parameters, budget) {
+			return true
+		}
+	}
+	return false
+}
+
+func conditionReferencesParameters(condition Condition, parameters map[string]bool, budget *parseBudget) bool {
+	if budget != nil {
+		budget.step()
+	}
+	if parameters[strings.ToLower(condition.Field)] || parameters[strings.ToLower(condition.ValueReference)] {
+		return true
+	}
+	return condition.RHS != nil && expressionReferencesAnyParameter(condition.RHS.Source, parameters, budget)
+}
+
+func mvApplyScopeReferencesParameters(scope MvApplyPredicateScope, parameters map[string]bool, budget *parseBudget) bool {
+	if conditionsReferenceParameters(scope.Conditions, parameters, budget) || expressionTreeReferencesParameters(scope.Expression, parameters, budget) {
+		return true
+	}
+	for _, expression := range scope.ExpressionFragments {
+		if expressionTreeReferencesParameters(expression, parameters, budget) {
+			return true
+		}
+	}
+	for _, nested := range scope.Scopes {
+		if mvApplyScopeReferencesParameters(nested, parameters, budget) {
+			return true
+		}
+	}
+	return false
+}
+
+func expressionTreeReferencesParameters(expression *ConditionExpression, parameters map[string]bool, budget *parseBudget) bool {
+	if expression == nil {
+		return false
+	}
+	if budget != nil {
+		budget.step()
+	}
+	if expression.Scalar != nil && expressionReferencesAnyParameter(expression.Scalar.Text, parameters, budget) {
+		return true
+	}
+	for _, child := range expression.Children {
+		if expressionTreeReferencesParameters(child, parameters, budget) {
+			return true
+		}
+	}
+	return false
+}
+
+func expressionReferencesAnyParameter(expression string, parameters map[string]bool, budget *parseBudget) bool {
+	if expression == "" || len(parameters) == 0 {
+		return false
+	}
+	if budget != nil {
+		budget.reserveWork(len(expression))
+	}
+	lexer := NewKQLLexer(antlr.NewInputStream(expression))
+	lexer.RemoveErrorListeners()
+	stream := antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel)
+	stream.Fill()
+	for _, token := range stream.GetAllTokens() {
+		if budget != nil {
+			budget.step()
+		}
+		if token.GetTokenType() != KQLLexerIDENTIFIER && token.GetTokenType() != KQLLexerQUOTED_IDENTIFIER {
+			continue
+		}
+		name := strings.Trim(strings.Trim(token.GetText(), "[]"), "'\"")
+		if parameters[strings.ToLower(name)] {
+			return true
+		}
+	}
+	return false
 }
 
 // EnterJoinOperator extracts join metadata and recursively parses the right side
@@ -9059,9 +9645,13 @@ func extractPortableSourceInventory(originalQuery, normalizedQuery string, inher
 		letNames[name] = true
 	}
 
+	// Query-parameter declarations are batch metadata, not physical sources.
+	// Use the token-aware remover before source inventory scans authored text;
+	// retain originalQuery above for lexical let inventory and source mapping.
+	authoredQuery := originalQuery
+	originalQuery = stripDeclareStatements(originalQuery, &kqlSourceRecorder{Budget: budget})
 	// Masking preserves byte offsets but replaces multi-byte runes with spaces.
 	// Rebuild token coordinates when the authored inventory has changed.
-	authoredQuery := originalQuery
 	originalQuery = maskFunctionDeclarations(originalQuery, budget)
 	normalizedQuery = maskFunctionDeclarations(normalizedQuery, budget)
 

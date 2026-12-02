@@ -80,6 +80,126 @@ func TestValidateBatchRejectsMalformedDeclarations(t *testing.T) {
 	}
 }
 
+func TestParseBatchRejectsCaseMismatchInQueryParameterDeclaration(t *testing.T) {
+	query := `DECLARE query_parameters(p:string='x'); T | where X==1`
+	if diagnostics := ValidateBatch(query); len(diagnostics) == 0 {
+		t.Fatal("ValidateBatch accepted a case-mismatched query_parameters declaration")
+	}
+	result := ParseBatch(query)
+	if len(result.Errors) == 0 || len(result.Results) != 0 {
+		t.Fatalf("ParseBatch must reject the same invalid declaration: %+v", result)
+	}
+}
+
+func TestQueryParameterReferenceInMvApplyScopeIsFailClosed(t *testing.T) {
+	query := `declare query_parameters(p:long=1); T | mv-apply v=arr on (where v > p)`
+	got := ParseBatch(query)
+	if len(got.Results) != 1 || got.Results[0].Result == nil || len(got.Results[0].Result.Errors) == 0 || got.Results[0].Result.Dataflow != nil || len(got.Results[0].Result.MvApplyPredicateScopes) != 0 {
+		t.Fatalf("nested parameter reference was not withheld: %+v", got)
+	}
+}
+
+func TestQueryParametersDeclarationsDoNotLeakIntoBatchResults(t *testing.T) {
+	query := `declare query_parameters(p:string = ')', escaped:string = '\')'); T | where X == p; U | where Y == escaped; let later = 1; V | where Z == p`
+	if diagnostics := ValidateBatch(query); len(diagnostics) != 0 {
+		t.Fatalf("valid query_parameters batch rejected: %v", diagnostics)
+	}
+	got := ParseBatch(query)
+	if len(got.Errors) != 0 || len(got.Results) != 3 {
+		t.Fatalf("ParseBatch() = %+v", got)
+	}
+	for i, result := range got.Results {
+		if result.Result == nil || len(result.Result.Errors) == 0 || result.Result.Dataflow != nil || len(result.Result.Conditions) != 0 {
+			t.Fatalf("result %d did not fail closed for unresolved parameter references: %+v", i, result.Result)
+		}
+		for _, source := range result.Result.DataSources {
+			if strings.Contains(strings.ToLower(source), "declare") || strings.Contains(strings.ToLower(source), "query_parameters") {
+				t.Errorf("result %d leaked declaration as a physical source: %q", i, source)
+			}
+		}
+	}
+	for i, source := range []string{"T", "U", "V"} {
+		if !containsString(got.Results[i].Result.DataSources, source) {
+			t.Errorf("result %d missing data source %q: %v", i, source, got.Results[i].Result.DataSources)
+		}
+	}
+}
+
+func TestManyQueryParameterDeclarationsUseLinearSourceInventoryScan(t *testing.T) {
+	query := strings.Repeat(`declare query_parameters(p:long=1); `, 24) + `T | where A == 1`
+	result := ParseBatch(query)
+	if len(result.Errors) != 0 || len(result.Results) != 1 || result.Results[0].Result == nil {
+		t.Fatalf("24 declarations should remain within shared parser budgets: %+v", result)
+	}
+}
+
+func TestMalformedQueryParametersDeclarationRemainsVisibleToLegacyParser(t *testing.T) {
+	for _, query := range []string{
+		`declare query_parameters(p); T | where A == 1`,
+		`declare query_parameters(p:string =); T | where A == 1`,
+		`declare query_parameters(p:string='x') T | where A == 1`,
+	} {
+		t.Run(query, func(t *testing.T) {
+			parsed := ExtractConditions(query)
+			if len(parsed.Errors) == 0 {
+				t.Fatalf("malformed declaration was silently accepted: %+v", parsed)
+			}
+		})
+	}
+}
+
+func TestQueryParameterNameInDefinitionsIsNotTreatedAsAReference(t *testing.T) {
+	for _, query := range []string{
+		`declare query_parameters(p:string='x'); datatable(p:string,X:string)['row','row'] | where X == 'row'`,
+		`declare query_parameters(p:string='x'); T | extend p=1 | where X == 1`,
+		`declare query_parameters(p:string='x'); T | where X == 'p'`,
+	} {
+		t.Run(query, func(t *testing.T) {
+			got := ParseBatch(query)
+			if len(got.Errors) != 0 || len(got.Results) != 1 || got.Results[0].Result == nil || len(got.Results[0].Result.Errors) != 0 {
+				t.Fatalf("definition-only identifier was treated as a parameter reference: %+v", got)
+			}
+		})
+	}
+}
+
+func TestQueryParameterReferencesInsideScalarPredicatesAreFailClosed(t *testing.T) {
+	for _, query := range []string{
+		`declare query_parameters(p:string='x'); T | where tostring(p) == 'x'`,
+		`declare query_parameters(p:string='x'); T | where X == strcat(p,'x')`,
+	} {
+		t.Run(query, func(t *testing.T) {
+			got := ParseBatch(query)
+			if len(got.Results) != 1 || got.Results[0].Result == nil || len(got.Results[0].Result.Errors) == 0 || got.Results[0].Result.Dataflow != nil {
+				t.Fatalf("scalar parameter reference was not withheld: %+v", got)
+			}
+		})
+	}
+}
+
+func TestQueryParameterReferenceCaseIsFailClosed(t *testing.T) {
+	query := `declare query_parameters(P:string='x'); T | where X == p`
+	got := ParseBatch(query)
+	if len(got.Errors) != 0 || len(got.Results) != 1 || got.Results[0].Result == nil || len(got.Results[0].Result.Errors) == 0 || got.Results[0].Result.Dataflow != nil || len(got.Results[0].Result.Conditions) != 0 {
+		t.Fatalf("case-insensitive parameter use was not withheld: %+v", got)
+	}
+}
+
+func TestQueryParametersDeclarationTrailingAndSingleQueryCompatibility(t *testing.T) {
+	trailing := `declare query_parameters(p:string = ')');`
+	if diagnostics := ValidateBatch(trailing); len(diagnostics) != 0 {
+		t.Fatalf("valid trailing declaration rejected: %v", diagnostics)
+	}
+	if got := ParseBatch(trailing); len(got.Errors) != 0 || len(got.Results) != 0 {
+		t.Fatalf("declaration-only batch = %+v", got)
+	}
+	query := `declare query_parameters(p:string = ')'); T | where X == p`
+	parsed := ExtractConditions(query)
+	if len(parsed.Errors) == 0 || parsed.Dataflow != nil || len(parsed.Conditions) != 0 || len(parsed.DataSources) != 1 || parsed.DataSources[0] != "T" {
+		t.Fatalf("legacy single-query extraction changed or leaked declaration: %+v", parsed)
+	}
+}
+
 func TestBatchDeclarationVisibilityIsForwardOnly(t *testing.T) {
 	query := `T | where A == 1; let x = 2; U | where B == 2;`
 	got := ParseBatch(query)

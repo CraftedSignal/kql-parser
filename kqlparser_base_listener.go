@@ -80,6 +80,26 @@ func (s *BaseKQLParserListener) EnterDeclareStatement(ctx *DeclareStatementConte
 // ExitDeclareStatement is called when production declareStatement is exited.
 func (s *BaseKQLParserListener) ExitDeclareStatement(ctx *DeclareStatementContext) {}
 
+// EnterQueryParameterDeclaration is called when production queryParameterDeclaration is entered.
+func (s *BaseKQLParserListener) EnterQueryParameterDeclaration(ctx *QueryParameterDeclarationContext) {
+}
+
+// ExitQueryParameterDeclaration is called when production queryParameterDeclaration is exited.
+func (s *BaseKQLParserListener) ExitQueryParameterDeclaration(ctx *QueryParameterDeclarationContext) {
+}
+
+// EnterQueryParameterName is called when production queryParameterName is entered.
+func (s *BaseKQLParserListener) EnterQueryParameterName(ctx *QueryParameterNameContext) {}
+
+// ExitQueryParameterName is called when production queryParameterName is exited.
+func (s *BaseKQLParserListener) ExitQueryParameterName(ctx *QueryParameterNameContext) {}
+
+// EnterQueryParameterDefault is called when production queryParameterDefault is entered.
+func (s *BaseKQLParserListener) EnterQueryParameterDefault(ctx *QueryParameterDefaultContext) {}
+
+// ExitQueryParameterDefault is called when production queryParameterDefault is exited.
+func (s *BaseKQLParserListener) ExitQueryParameterDefault(ctx *QueryParameterDefaultContext) {}
+
 // EnterPatternStatement is called when production patternStatement is entered.
 func (s *BaseKQLParserListener) EnterPatternStatement(ctx *PatternStatementContext) {}
 

@@ -37,6 +37,15 @@ type KQLParserListener interface {
 	// EnterDeclareStatement is called when entering the declareStatement production.
 	EnterDeclareStatement(c *DeclareStatementContext)
 
+	// EnterQueryParameterDeclaration is called when entering the queryParameterDeclaration production.
+	EnterQueryParameterDeclaration(c *QueryParameterDeclarationContext)
+
+	// EnterQueryParameterName is called when entering the queryParameterName production.
+	EnterQueryParameterName(c *QueryParameterNameContext)
+
+	// EnterQueryParameterDefault is called when entering the queryParameterDefault production.
+	EnterQueryParameterDefault(c *QueryParameterDefaultContext)
+
 	// EnterPatternStatement is called when entering the patternStatement production.
 	EnterPatternStatement(c *PatternStatementContext)
 
@@ -624,6 +633,15 @@ type KQLParserListener interface {
 
 	// ExitDeclareStatement is called when exiting the declareStatement production.
 	ExitDeclareStatement(c *DeclareStatementContext)
+
+	// ExitQueryParameterDeclaration is called when exiting the queryParameterDeclaration production.
+	ExitQueryParameterDeclaration(c *QueryParameterDeclarationContext)
+
+	// ExitQueryParameterName is called when exiting the queryParameterName production.
+	ExitQueryParameterName(c *QueryParameterNameContext)
+
+	// ExitQueryParameterDefault is called when exiting the queryParameterDefault production.
+	ExitQueryParameterDefault(c *QueryParameterDefaultContext)
 
 	// ExitPatternStatement is called when exiting the patternStatement production.
 	ExitPatternStatement(c *PatternStatementContext)

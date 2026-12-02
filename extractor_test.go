@@ -1,6 +1,7 @@
 package kql
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -411,18 +412,87 @@ SecurityEvent | where EventID == 4624 and AccountName == Account`
 	}
 
 	result := ExtractConditions(query)
-	if errors := unexpectedParserErrors(result.Errors); len(errors) > 0 {
-		t.Fatalf("unexpected parser errors: %v", errors)
+	if len(result.Errors) == 0 || !strings.Contains(strings.Join(result.Errors, " "), "query parameter references are unresolved") {
+		t.Fatalf("expected explicit unresolved-parameter diagnostic, got %v", result.Errors)
 	}
-	assertConditionValue(t, result.Conditions, "EventID", "==", "4624")
-	foundReference := false
-	for _, condition := range result.Conditions {
-		if condition.Field == "AccountName" && condition.ValueReference == "Account" {
-			foundReference = true
+	if len(result.Conditions) != 1 || result.Conditions[0].Field != "EventID" || result.Conditions[0].Value != "4624" {
+		t.Fatalf("unrelated condition should remain while parameter condition is withheld: %+v", result.Conditions)
+	}
+	if result.Dataflow != nil || !result.ExpressionIncomplete {
+		t.Fatalf("parameter use must withhold ambiguous dataflow and mark expression incomplete: %+v", result)
+	}
+	condition := result.Conditions[0]
+	if condition.StageID != "" || condition.InputScopeID != "" || condition.FieldBinding != nil || condition.Pipeline < 0 || condition.Pipeline >= len(result.Pipelines) {
+		t.Fatalf("retained condition has dangling graph references: %+v, pipelines=%+v", condition, result.Pipelines)
+	}
+}
+
+func TestExtractConditions_QueryParameterWithholdsNestedScopeOnly(t *testing.T) {
+	query := `declare query_parameters(p:long = 1); T | mv-apply v=arr on (where v > p and v < 5)`
+	result := ExtractConditions(query)
+	if len(result.Errors) == 0 || !strings.Contains(strings.Join(result.Errors, " "), "query parameter references are unresolved") {
+		t.Fatalf("expected unresolved-parameter diagnostic, got %v", result.Errors)
+	}
+	if len(result.MvApplyPredicateScopes) != 0 {
+		t.Fatalf("root mv-apply scopes must be withheld with their missing dataflow owners: %+v", result.MvApplyPredicateScopes)
+	}
+	if result.Dataflow != nil || !result.ExpressionIncomplete {
+		t.Fatalf("expected ambiguous root lineage withheld: %+v", result)
+	}
+}
+
+func TestExtractConditions_QueryParameterUnionKeepsSourceInventoryAligned(t *testing.T) {
+	queries := []string{
+		`declare query_parameters(p:long=1); union (T | where A==1), (U | where B==p)`,
+		`declare query_parameters(p:long=1); find in ((T | where A == 1)) where B == p`,
+		`let seed = 1; declare query_parameters(p:long=1); union (T | where A==1), (U | where B==p)`,
+	}
+	for _, query := range queries {
+		if diagnostics := ValidateBatch(query); len(diagnostics) != 0 {
+			t.Errorf("valid query-parameter batch rejected: %v; query=%q", diagnostics, query)
+			continue
+		}
+		result := ExtractConditions(query)
+		if len(result.Errors) == 0 || !strings.Contains(strings.Join(result.Errors, " "), "query parameter references are unresolved") {
+			t.Errorf("expected unresolved parameter diagnostic without source-map failure, got %v; query=%q", result.Errors, query)
 		}
 	}
-	if !foundReference {
-		t.Fatalf("expected AccountName field reference to Account parameter, got %+v", result.Conditions)
+	batch := ParseBatch(queries[0])
+	if len(batch.Errors) != 0 || len(batch.Results) != 1 || batch.Results[0].Result == nil || !strings.Contains(strings.Join(batch.Results[0].Result.Errors, " "), "query parameter references are unresolved") {
+		t.Fatalf("ParseBatch failed to preserve mapped union result: %+v", batch)
+	}
+}
+
+func TestExtractConditions_QueryParameterRetainsOnlyNecessaryBooleanPredicates(t *testing.T) {
+	for _, test := range []struct {
+		query string
+		want  []string
+	}{
+		{`declare query_parameters(p:long=1); T | where X == p or Y == 2`, nil},
+		{`declare query_parameters(p:long=1); T | where X == 1 and (Y == p or Z == 2)`, []string{"X"}},
+		{`declare query_parameters(p:long=1); T | where X == 1 and Y == p`, []string{"X"}},
+		{`declare query_parameters(p:long=1); T | where not (X == p or Y == 2)`, nil},
+	} {
+		result := ExtractConditions(test.query)
+		var got []string
+		for _, condition := range result.Conditions {
+			got = append(got, condition.Field)
+		}
+		if strings.Join(got, ",") != strings.Join(test.want, ",") {
+			t.Errorf("conditions for %q = %v, want only necessary predicates %v", test.query, got, test.want)
+		}
+	}
+}
+
+func TestExtractConditions_QueryParameterBooleanSafetyScalesWithTree(t *testing.T) {
+	terms := make([]string, 40)
+	for i := range terms {
+		terms[i] = "F" + strconv.Itoa(i) + " == 1"
+	}
+	query := `declare query_parameters(p:long=1); T | where ` + strings.Join(terms, " and ") + " and X == p"
+	result := ExtractConditions(query)
+	if len(result.Conditions) != len(terms) {
+		t.Fatalf("retained %d independent conjunctions, want %d", len(result.Conditions), len(terms))
 	}
 }
 

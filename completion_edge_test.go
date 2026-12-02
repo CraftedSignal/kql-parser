@@ -83,7 +83,7 @@ func TestKQLCompletionDatasourceBooleanDeclareAndSearchEdges(t *testing.T) {
 		t.Fatalf("escaped string boolean split = %#v", escapedParts)
 	}
 
-	declareInput := "declare query_parameters \n (x:dynamic = dynamic((1))) \n ;\nSecurityEvent | where EventID == 4688"
+	declareInput := "declare query_parameters \n (x:dynamic = dynamic([1])) \n ;\nSecurityEvent | where EventID == 4688"
 	if got, want := stripDeclareStatements(declareInput), "SecurityEvent | where EventID == 4688"; got != want {
 		t.Fatalf("stripDeclareStatements(nested/whitespace) = %q, want %q", got, want)
 	}

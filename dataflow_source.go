@@ -424,7 +424,7 @@ func checkedKQLSpan(span kqlByteSpan, text string) {
 
 func newKQLMappedSource(query string, budget *parseBudget) *kqlMappedSource {
 	budget.input(query)
-	selected := mainQuerySpan(query)
+	selected := mainQuerySpanForSource(query, budget)
 	checkedKQLSpan(selected, query)
 	src := &kqlMappedSource{Original: query, Text: query, SelectedOwnerID: 0, Protected: make(map[string][]kqlSourcePiece)}
 	budget.reserveMetadataStrings(1, "query")
