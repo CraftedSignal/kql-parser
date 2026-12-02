@@ -6,12 +6,14 @@ import (
 	"strings"
 )
 
-// Validate reports the syntax errors Kusto would raise for a query. Unlike
-// ExtractConditions, which reads what it can from messy text, it rejects text
-// that is not a single query: a write-up around the query, a second query after
-// the first, a query that starts with an operator, or another language. Kusto
-// queries must include at least one tabular expression statement. The bodies
-// of let statements are not semantically validated.
+// Validate checks the supported syntax of a single query. Unlike
+// ExtractConditions, which reads what it can from messy text, it rejects a
+// write-up around the query, a second query after the first, an operator-first
+// query, or another language. A query must include a tabular expression.
+// Statement delimiter checks apply at the top level. Leading let declarations
+// are removed before parsing the main query; their expression bodies, including
+// nested function-body statement syntax and semantics, are not validated.
+// A successful result therefore does not certify all Kusto syntax or semantics.
 func Validate(query string) []string {
 	return ValidateContext(context.Background(), query)
 }
@@ -57,6 +59,10 @@ func validateContext(ctx context.Context, query string, limits parseLimits) (err
 		budget.reserveOutput(1)
 		return []string{"invalid index expression"}
 	}
+	if adjacentStatementDeclarations(rawStream.GetAllTokens(), budget) {
+		budget.reserveOutput(1)
+		return []string{"query statements must be separated by a semicolon"}
+	}
 	if reservedLetDeclaration(rawStream.GetAllTokens(), budget) {
 		budget.reserveOutput(1)
 		return []string{"reserved keyword let declaration requires quoting"}
@@ -73,6 +79,18 @@ func validateContext(ctx context.Context, query string, limits parseLimits) (err
 		budget.check()
 		budget.reserveOutput(1)
 		return []string{"query must contain at least one tabular expression statement"}
+	}
+	// The extraction grammar makes statement delimiters optional for recovery.
+	// Strict validation must enforce Kusto's delimiter requirement between
+	// statements. Leading lets have already been removed by normalization.
+	if len(listener.errors) == 0 && tree != nil {
+		for _, statement := range tree.AllStatement() {
+			budget.step()
+			if statement.SEMICOLON() == nil {
+				budget.reserveOutput(1)
+				return []string{"query statements must be separated by a semicolon"}
+			}
+		}
 	}
 	if len(listener.errors) == 0 {
 		if diagnostic := reservedIdentifierDiagnostic(tree, normalization.mapped, budget); diagnostic != "" {
