@@ -98,10 +98,9 @@ func TestSelectorComputedMetadataSkipsCommentAndLiteralKeys(t *testing.T) {
 	}
 }
 
-func TestSelectorComputedMetadataKeepsQuotedColumnNamesConservative(t *testing.T) {
-	// These are accepted by the pinned Kusto oracle, but source-field metadata
-	// currently recognizes only simple identifiers. Keep the result unknown
-	// rather than decoding a quoted name as a literal or function name.
+func TestSelectorComputedMetadataDecodesQuotedColumnNames(t *testing.T) {
+	// Quoted column references use their canonical decoded identity, including
+	// when nested in a function argument or selector expression.
 	for _, query := range []string{
 		`T | project A=['P Name']`,
 		`T | project A='abc'[strlen(['P Name'])]`,
@@ -112,8 +111,8 @@ func TestSelectorComputedMetadataKeepsQuotedColumnNamesConservative(t *testing.T
 			if len(result.Errors) != 0 {
 				t.Fatalf("valid quoted selector rejected: %v", result.Errors)
 			}
-			if got := result.ComputedFields["A"]; got != "" {
-				t.Errorf("quoted column source = %q, want conservative unknown", got)
+			if got := result.ComputedFields["A"]; got != "P Name" {
+				t.Errorf("quoted column source = %q, want P Name", got)
 			}
 		})
 	}

@@ -9012,6 +9012,10 @@ func (e *conditionExtractor) EnterExtendItem(ctx *ExtendItemContext) {
 			if hasSelector || e.typed.hasGeneratedShieldText(typedSource) {
 				sourceField = firstFieldInSelectorExpression(expression, e.budget)
 			}
+			sourceField = earlierQuotedColumnField(expression, sourceField, e.budget)
+			if sourceField == "" {
+				sourceField = e.firstFieldFromExpression(ctx.Expression())
+			}
 		}
 
 		e.computedFields[field] = sourceField
@@ -9029,6 +9033,120 @@ func extractFirstFieldFromExpression(ctx IExpressionContext) string {
 	return firstFieldInExpressionText(ctx.GetText())
 }
 
+// firstFieldFromExpression reads column references from the parsed expression
+// in source order. Quoted column names are primary expressions; bracket
+// property keys are postfix operators, so this preserves the distinction.
+func (e *conditionExtractor) firstFieldFromExpression(ctx IExpressionContext) string {
+	if ctx == nil {
+		return ""
+	}
+	var visit func(antlr.Tree) string
+	visit = func(tree antlr.Tree) string {
+		e.budget.step()
+		if primary, ok := tree.(IPrimaryExpressionContext); ok {
+			if identifier := primary.Identifier(); identifier != nil {
+				field := e.authoredIdentifier(identifier)
+				if isSimpleIdentifier(field) && !kqlKeywords[strings.ToLower(field)] && !e.typed.opaqueValueIn(ctx, field) {
+					return field
+				}
+			} else if primary.QUOTED_IDENTIFIER() != nil {
+				if field := e.authoredIdentifier(primary); field != "" {
+					if !e.typed.opaqueValueIn(ctx, field) {
+						return field
+					}
+				}
+			}
+		}
+		for i := 0; i < tree.GetChildCount(); i++ {
+			e.budget.step()
+			if field := visit(tree.GetChild(i)); field != "" {
+				return field
+			}
+		}
+		return ""
+	}
+	field := visit(ctx)
+	// Some authored selectors are lexed as a single QUOTED_IDENTIFIER by the
+	// grammar (for example dynamic({})[strlen(['P Name'])]). In that case the
+	// parser tree cannot expose the nested primary expression. Recover only a
+	// quoted column that begins a subexpression; property keys remain excluded.
+	if e.sourceOwners != nil {
+		if authored, ok := e.sourceOwners.authoredContext(ctx, e.budget); ok {
+			return earlierQuotedColumnField(authored, field, e.budget)
+		}
+	}
+	return field
+}
+
+func firstQuotedColumnInExpressionText(expr string, budget *parseBudget) string {
+	name, _ := firstQuotedColumnPosition(expr, budget)
+	return name
+}
+
+func firstQuotedColumnPosition(expr string, budget *parseBudget) (string, int) {
+	lastValue := false
+	for i := 0; i+1 < len(expr); i++ {
+		budget.step()
+		if next, lexical := skipKQLLexicalRegion(expr, i, len(expr), budget); lexical {
+			if !isKQLCommentStart(expr, i, len(expr)) {
+				lastValue = true
+			}
+			i = next - 1
+			continue
+		}
+		if isKQLSpaceByte(expr[i]) {
+			continue
+		}
+		if isIdentStart(expr[i]) || (expr[i] >= '0' && expr[i] <= '9') {
+			for i+1 < len(expr) && (isIdentChar(expr[i+1]) || expr[i+1] == '.') {
+				budget.step()
+				i++
+			}
+			lastValue = true
+			continue
+		}
+		if expr[i] == '[' && (expr[i+1] == '\'' || expr[i+1] == '"') {
+			quote := expr[i+1]
+			if !lastValue {
+				for end := i + 2; end < len(expr); end++ {
+					budget.step()
+					if expr[end] == '\\' {
+						end++
+						continue
+					}
+					if expr[end] == quote && end+1 < len(expr) && expr[end+1] == ']' {
+						if name, ok := decodedColumnName(expr[i:end+2], budget); ok {
+							return name, i
+						}
+						break
+					}
+				}
+			}
+			lastValue = false
+			continue
+		}
+		switch expr[i] {
+		case ')', ']', '}':
+			lastValue = true
+		default:
+			lastValue = false
+		}
+	}
+	return "", -1
+}
+
+func earlierQuotedColumnField(expr, field string, budget *parseBudget) string {
+	quoted, quotedAt := firstQuotedColumnPosition(expr, budget)
+	if quoted == "" {
+		return field
+	}
+	ordinary, ordinaryAt := firstFieldInExpressionTextAtBudgeted(expr, budget)
+	if ordinary != "" && ordinaryAt < quotedAt {
+		return ordinary
+	}
+	return quoted
+}
+
 // firstFieldInExpressionText returns the first raw field argument inside an expression,
 // skipping function names, string literals, and numeric literals.
 func firstFieldInExpressionText(expr string) string {
@@ -9036,30 +9154,37 @@ func firstFieldInExpressionText(expr string) string {
 }
 
 func firstFieldInExpressionTextBudgeted(expr string, budget *parseBudget) string {
+	field, _ := firstFieldInExpressionTextAtBudgeted(expr, budget)
+	return field
+}
+
+func firstFieldInExpressionTextAtBudgeted(expr string, budget *parseBudget) (string, int) {
+	leading := len(expr) - len(strings.TrimLeft(expr, " \t\r\n"))
 	expr = strings.TrimSpace(expr)
 	if expr == "" {
-		return ""
+		return "", -1
 	}
 
 	// Simple identifier by itself (e.g., the right-hand side of "extend Account = AccountName").
 	if isSimpleIdentifier(expr) && !kqlKeywords[strings.ToLower(expr)] {
-		return expr
+		return expr, leading
 	}
 
 	parenDepth := 0
 	inString := byte(0)
 	identStart := -1
 
-	flushIdent := func(end int) string {
+	flushIdent := func(end int) (string, int) {
 		if identStart < 0 {
-			return ""
+			return "", -1
 		}
 		field := expr[identStart:end]
+		start := identStart
 		identStart = -1
 		if isSimpleIdentifier(field) && !kqlKeywords[strings.ToLower(field)] {
-			return field
+			return field, start + leading
 		}
-		return ""
+		return "", -1
 	}
 
 	for i := 0; i < len(expr); {
@@ -9070,8 +9195,8 @@ func firstFieldInExpressionTextBudgeted(expr string, budget *parseBudget) string
 					if identStart >= 0 {
 						if kqlTriviaFollowedByCall(expr, next, budget) {
 							identStart = -1
-						} else if field := flushIdent(i); field != "" {
-							return field
+						} else if field, at := flushIdent(i); field != "" {
+							return field, at
 						}
 					}
 				} else {
@@ -9087,8 +9212,8 @@ func firstFieldInExpressionTextBudgeted(expr string, budget *parseBudget) string
 		if budget != nil && identStart >= 0 && isKQLSpaceByte(ch) {
 			if kqlTriviaFollowedByCall(expr, i, budget) {
 				identStart = -1
-			} else if field := flushIdent(i); field != "" {
-				return field
+			} else if field, at := flushIdent(i); field != "" {
+				return field, at
 			}
 		}
 
@@ -9114,20 +9239,20 @@ func firstFieldInExpressionTextBudgeted(expr string, budget *parseBudget) string
 			parenDepth++
 			identStart = -1
 		case ')':
-			if field := flushIdent(i); field != "" {
-				return field
+			if field, at := flushIdent(i); field != "" {
+				return field, at
 			}
 			parenDepth--
 			identStart = -1
 		case ',':
-			if field := flushIdent(i); field != "" {
-				return field
+			if field, at := flushIdent(i); field != "" {
+				return field, at
 			}
 			identStart = -1
 		default:
 			if !isIdentChar(ch) {
-				if field := flushIdent(i); field != "" {
-					return field
+				if field, at := flushIdent(i); field != "" {
+					return field, at
 				}
 				identStart = -1
 			} else if identStart < 0 && isIdentStart(ch) {
@@ -9137,11 +9262,11 @@ func firstFieldInExpressionTextBudgeted(expr string, budget *parseBudget) string
 		i++
 	}
 
-	if field := flushIdent(len(expr)); field != "" {
-		return field
+	if field, at := flushIdent(len(expr)); field != "" {
+		return field, at
 	}
 
-	return ""
+	return "", -1
 }
 
 func kqlTriviaFollowedByCall(text string, at int, budget *parseBudget) bool {
@@ -9211,6 +9336,10 @@ func (e *conditionExtractor) EnterProjectItem(ctx *ProjectItemContext) {
 			}
 			if hasSelector || e.typed.hasGeneratedShieldText(typedSource) {
 				sourceField = firstFieldInSelectorExpression(expression, e.budget)
+			}
+			sourceField = earlierQuotedColumnField(expression, sourceField, e.budget)
+			if sourceField == "" {
+				sourceField = e.firstFieldFromExpression(ctx.Expression())
 			}
 		}
 		e.computedFields[field] = sourceField

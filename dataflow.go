@@ -97,11 +97,12 @@ type kqlDataflowBuilder struct {
 	tombstones      map[int]bool
 	ownerPipeline   map[int]int
 	lastPipeStage   map[int]int
+	bindingSources  map[string]string
 }
 
 func buildKQLDataflow(tree antlr.Tree, owners *kqlSourceOwners, extractor *conditionExtractor, budget *parseBudget) *QueryDataflow {
 	budget.reserveMetadata(1, 0)
-	b := &kqlDataflowBuilder{flow: &QueryDataflow{Complete: true}, extractor: extractor, owners: owners, budget: budget, current: make(map[int]string), opaqueInputs: make(map[int]bool), aliasInputs: make(map[int]bool), stageByPosition: make(map[dataflowOperatorInfo]int), stageBySearch: make(map[ISearchOperatorContext]int), stageByOwner: make(map[int]int), tombstones: make(map[int]bool), ownerPipeline: make(map[int]int), lastPipeStage: make(map[int]int)}
+	b := &kqlDataflowBuilder{flow: &QueryDataflow{Complete: true}, extractor: extractor, owners: owners, budget: budget, current: make(map[int]string), opaqueInputs: make(map[int]bool), aliasInputs: make(map[int]bool), stageByPosition: make(map[dataflowOperatorInfo]int), stageBySearch: make(map[ISearchOperatorContext]int), stageByOwner: make(map[int]int), tombstones: make(map[int]bool), ownerPipeline: make(map[int]int), lastPipeStage: make(map[int]int), bindingSources: make(map[string]string)}
 	for pipeline := range extractor.sourceAliasPipelines {
 		budget.step()
 		budget.reserveMetadata(1, 0)
@@ -390,6 +391,30 @@ func (b *kqlDataflowBuilder) addBinding(stage *DataflowStage, field, kind, expre
 	return id
 }
 
+func (b *kqlDataflowBuilder) addExpressionBinding(stage *DataflowStage, field, expression, readScope string, source IExpressionContext) {
+	id := b.addBinding(stage, field, "assignment", expression, readScope)
+	if source == nil || b.owners == nil {
+		return
+	}
+	authored, ok := b.owners.authoredContext(source, b.budget)
+	if !ok {
+		return
+	}
+	quotedSource := firstQuotedColumnInExpressionText(authored, b.budget)
+	if quotedSource == "" {
+		return
+	}
+	// Retain the old first-reference ordering when the expression also has an
+	// ordinary identifier before the quoted column. The quoted-source override
+	// is needed only when lexical scanning cannot see the quoted operand.
+	if first := earlierQuotedColumnField(authored, firstFieldInSelectorExpression(authored, b.budget), b.budget); first != quotedSource {
+		return
+	}
+	b.budget.step()
+	b.budget.reserveMetadataStrings(1, quotedSource)
+	b.bindingSources[id] = quotedSource
+}
+
 func (b *kqlDataflowBuilder) authoredIdentifier(ctx antlr.ParserRuleContext) string {
 	return b.extractor.authoredIdentifier(ctx)
 }
@@ -516,7 +541,7 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 			if !ok {
 				sourceAbort("extend RHS lacks authored occurrence")
 			}
-			b.addBinding(&stage, b.authoredIdentifier(item.ColumnName()), "assignment", expression, input)
+			b.addExpressionBinding(&stage, b.authoredIdentifier(item.ColumnName()), expression, input, item.Expression())
 		}
 	case "project":
 		if projection := ctx.ProjectOperator(); projection != nil {
@@ -543,7 +568,7 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 					sourceAbort("project expression lacks authored source")
 				}
 				if item.ColumnName() != nil {
-					b.addBinding(&stage, b.authoredIdentifier(item.ColumnName()), "assignment", expression, input)
+					b.addExpressionBinding(&stage, b.authoredIdentifier(item.ColumnName()), expression, input, item.Expression())
 				} else if b.extractor.typed != nil && b.extractor.typed.hasOpaqueReference(item.Expression()) {
 					stage.Effect = "opaque"
 					break
@@ -1017,7 +1042,11 @@ func (b *kqlDataflowBuilder) annotate(conditions []Condition) {
 			binding := b.flow.Bindings[index]
 			condition.IsComputed = binding.Kind != "passthrough" || b.lookupValue(binding.InputScopeID, binding.Field).Kind == "binding"
 			if condition.IsComputed {
-				condition.SourceField = sourceFieldForBinding(binding.Expression)
+				if sourceField, found := b.bindingSources[binding.ID]; found {
+					condition.SourceField = sourceField
+				} else {
+					condition.SourceField = sourceFieldForBinding(binding.Expression)
+				}
 			} else {
 				condition.SourceField = ""
 			}
