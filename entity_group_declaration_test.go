@@ -196,10 +196,15 @@ func TestEntityGroupParserContextIsRestoredAfterMalformedDeclaration(t *testing.
 
 func TestDynamicCallParserContextIsRestoredAfterDepthFailure(t *testing.T) {
 	depth := 129
-	query := "print x=dynamic(" + strings.Repeat("(", depth) + "1" + strings.Repeat(")", depth) + "); print y=1"
+	query := strings.Repeat("(", depth) + "1" + strings.Repeat(")", depth)
 	parser := NewKQLParser(antlr.NewCommonTokenStream(NewKQLLexer(antlr.NewInputStream(query)), antlr.TokenDefaultChannel))
 	parser.RemoveErrorListeners()
-	parser.Query()
+	listener := &errorListener{}
+	parser.AddErrorListener(listener)
+	parser.DynamicCallContent()
+	if len(listener.errors) == 0 {
+		t.Fatal("balanced nested groups did not exercise the dynamic-call depth guard")
+	}
 	if parser.dynamicCallDepth != 0 {
 		t.Fatalf("dynamic-call parser context leaked after a depth failure: depth=%d", parser.dynamicCallDepth)
 	}
