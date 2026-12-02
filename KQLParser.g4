@@ -82,7 +82,7 @@ letStatement
     ;
 
 setStatement
-    : SET identifier (ASSIGN | EQ) expression
+    : SET identifier ((ASSIGN | EQ) expression)?
     ;
 
 aliasStatement

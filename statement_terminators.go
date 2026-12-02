@@ -29,7 +29,7 @@ func adjacentStatementDeclarations(tokens []antlr.Token, budget *parseBudget) bo
 					header++
 					continue
 				}
-				if next.GetTokenType() == KQLLexerASSIGN {
+				if next.GetTokenType() == KQLLexerASSIGN || (kind == KQLLexerSET && next.GetTokenType() == KQLLexerSEMICOLON) {
 					return true
 				}
 				break

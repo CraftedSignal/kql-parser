@@ -90,8 +90,15 @@ func validateContext(ctx context.Context, query string, limits parseLimits) (err
 				budget.reserveOutput(1)
 				return []string{"query statements must be separated by a semicolon"}
 			}
+			// Preserve generated EQ() and tolerant extraction recovery, while
+			// enforcing Kusto's assignment spelling in strict validation.
+			if set := statement.SetStatement(); set != nil && set.EQ() != nil {
+				budget.reserveOutput(1)
+				return []string{"set statement assignments require =, not =="}
+			}
 		}
 	}
+
 	if len(listener.errors) == 0 {
 		if diagnostic := reservedIdentifierDiagnostic(tree, normalization.mapped, budget); diagnostic != "" {
 			budget.reserveOutput(1)
