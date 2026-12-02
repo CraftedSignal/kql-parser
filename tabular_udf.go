@@ -42,10 +42,18 @@ func usedTabularUDFs(declarations, usages antlr.Tree, tokens []antlr.Token, budg
 		for _, statement := range query.AllStatement() {
 			budget.step()
 			let := statement.LetStatement()
-			if let == nil || let.Identifier() == nil {
+			if let == nil {
 				continue
 			}
-			name := let.Identifier().GetText()
+			var name string
+			if let.Identifier() != nil {
+				name = let.Identifier().GetText()
+			} else if let.QUOTED_IDENTIFIER() != nil {
+				name = let.QUOTED_IDENTIFIER().GetText()
+			} else {
+				continue
+			}
+			name = tabularBindingName(name, budget)
 			budget.reserveMetadataStrings(1, name)
 			astKnown[name] = true
 			astTabular[name] = isTabularUDFLet(let) || let.ViewExpression() != nil
@@ -63,7 +71,7 @@ func usedTabularUDFs(declarations, usages antlr.Tree, tokens []antlr.Token, budg
 		if i+2 >= len(tokens) || tokens[i+2].GetTokenType() != KQLLexerASSIGN {
 			break
 		}
-		name := tokens[i+1].GetText()
+		name := tabularBindingName(tokens[i+1].GetText(), budget)
 		budget.reserveMetadataStrings(1, name)
 		rhsStart := i + 3
 		rhsEnd := findLetRHSBoundary(tokens, rhsStart, budget)
@@ -200,7 +208,7 @@ func letRHSBindingReferences(tokens []antlr.Token, bindings map[string]tabularUD
 	seen := make(map[tabularUDFReference]bool)
 	for i, token := range tokens {
 		budget.step()
-		name := token.GetText()
+		name := tabularBindingName(token.GetText(), budget)
 		_, found := bindings[name]
 		if !found {
 			continue
@@ -468,6 +476,16 @@ func tabularBodyIsExpression(rhs []antlr.Token, open, close, bodyClose int, budg
 	return isTabularFunctionBody(parsed) && stream.LA(1) == antlr.TokenEOF && len(errors.errors) == 0
 }
 
+// Equivalent bracket quoting denotes the same case-sensitive binding identity.
+func tabularBindingName(name string, budget *parseBudget) string {
+	if strings.HasPrefix(name, "[") {
+		if decoded, valid := decodedColumnName(name, budget); valid {
+			return decoded
+		}
+	}
+	return name
+}
+
 func tableNameIdentifier(ctx ITableNameContext, budget *parseBudget) (string, bool) {
 	if ctx == nil || ctx.QualifiedTableName() != nil || ctx.DatabaseTableName() != nil {
 		return "", false
@@ -478,7 +496,7 @@ func tableNameIdentifier(ctx ITableNameContext, budget *parseBudget) (string, bo
 	}
 	if ctx.QUOTED_IDENTIFIER() != nil {
 		budget.step()
-		return ctx.QUOTED_IDENTIFIER().GetText(), true
+		return tabularBindingName(ctx.QUOTED_IDENTIFIER().GetText(), budget), true
 	}
 	return "", false
 }
