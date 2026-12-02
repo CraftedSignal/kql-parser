@@ -38,6 +38,26 @@ func (s *BaseKQLParserListener) EnterLetStatement(ctx *LetStatementContext) {}
 // ExitLetStatement is called when production letStatement is exited.
 func (s *BaseKQLParserListener) ExitLetStatement(ctx *LetStatementContext) {}
 
+// EnterEntityGroupDeclaration is called when production entityGroupDeclaration is entered.
+func (s *BaseKQLParserListener) EnterEntityGroupDeclaration(ctx *EntityGroupDeclarationContext) {}
+
+// ExitEntityGroupDeclaration is called when production entityGroupDeclaration is exited.
+func (s *BaseKQLParserListener) ExitEntityGroupDeclaration(ctx *EntityGroupDeclarationContext) {}
+
+// EnterEntityGroupMember is called when production entityGroupMember is entered.
+func (s *BaseKQLParserListener) EnterEntityGroupMember(ctx *EntityGroupMemberContext) {}
+
+// ExitEntityGroupMember is called when production entityGroupMember is exited.
+func (s *BaseKQLParserListener) ExitEntityGroupMember(ctx *EntityGroupMemberContext) {}
+
+// EnterEntityGroupIndexExpression is called when production entityGroupIndexExpression is entered.
+func (s *BaseKQLParserListener) EnterEntityGroupIndexExpression(ctx *EntityGroupIndexExpressionContext) {
+}
+
+// ExitEntityGroupIndexExpression is called when production entityGroupIndexExpression is exited.
+func (s *BaseKQLParserListener) ExitEntityGroupIndexExpression(ctx *EntityGroupIndexExpressionContext) {
+}
+
 // EnterFunctionBody is called when production functionBody is entered.
 func (s *BaseKQLParserListener) EnterFunctionBody(ctx *FunctionBodyContext) {}
 

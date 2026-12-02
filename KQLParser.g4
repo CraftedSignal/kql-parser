@@ -7,6 +7,24 @@ func (p *KQLParser) validateQuotedLetBinding(ctx interface{ QUOTED_IDENTIFIER() 
     validateQuotedLetBinding(p, ctx.QUOTED_IDENTIFIER())
 }
 
+func (p *KQLParser) validateEntityGroupMember(ctx *EntityGroupMemberContext) {
+    stream := p.GetTokenStream()
+    start, stop := ctx.GetStart().GetTokenIndex(), ctx.GetStop().GetTokenIndex()
+    previous := antlr.Token(nil)
+    var budget *parseBudget
+    if charged, ok := stream.(*budgetTokenStream); ok { budget = charged.budget }
+    for index := start; index <= stop; index++ {
+        token := stream.Get(index)
+        if token.GetChannel() == antlr.TokenDefaultChannel && token.GetTokenType() == KQLParserQUOTED_IDENTIFIER {
+            if malformed, _ := malformedIndexToken(token, previous, false, budget); malformed {
+                p.NotifyErrorListeners("invalid entity_group member index", token, nil)
+                return
+            }
+        }
+        if token.GetChannel() == antlr.TokenDefaultChannel { previous = token }
+    }
+}
+
 // Only contextual branch bodies inherit their input rowset. Ordinary sources
 // and scalar parentheses must continue to require a tabular source.
 func (p *KQLParser) implicitInputAhead() bool {
@@ -81,7 +99,8 @@ statement
 // Prefer the complete union RHS before expressions, where UNION is also an identifier.
 letStatement
 @after {p.validateQuotedLetBinding($ctx)}
-    : LET (identifier | QUOTED_IDENTIFIER) ASSIGN unionOperator (PIPE tabularOperator)*
+    : LET (identifier | QUOTED_IDENTIFIER) ASSIGN entityGroupDeclaration
+    | LET (identifier | QUOTED_IDENTIFIER) ASSIGN unionOperator (PIPE tabularOperator)*
     | LET (identifier | QUOTED_IDENTIFIER) ASSIGN LPAREN functionParameters? RPAREN LBRACE unionOperator (PIPE tabularOperator)* SEMICOLON? RBRACE
     | LET (identifier | QUOTED_IDENTIFIER) ASSIGN expression
     | LET (identifier | QUOTED_IDENTIFIER) ASSIGN tabularExpression
@@ -89,6 +108,21 @@ letStatement
     | LET (identifier | QUOTED_IDENTIFIER) ASSIGN LPAREN functionParameters? RPAREN LBRACE tabularExpression RBRACE
     | LET (identifier | QUOTED_IDENTIFIER) ASSIGN LPAREN functionParameters? RPAREN functionBody
     | LET (identifier | QUOTED_IDENTIFIER) ASSIGN viewExpression
+    ;
+
+entityGroupDeclaration
+    : IDENTIFIER ENTITY_GROUP_OPEN entityGroupMember (COMMA entityGroupMember)* RBRACKET
+    ;
+
+entityGroupMember
+@after {p.validateEntityGroupMember($ctx)}
+    : entityGroupIndexExpression
+    | QUOTED_IDENTIFIER
+    | expression
+    ;
+
+entityGroupIndexExpression
+    : (identifier | functionCall) (DOT identifier | QUOTED_IDENTIFIER)+ ((PLUS | MINUS) multiplicativeExpression)*
     ;
 
 // Function-local declarations require terminators; the final expression may be
@@ -102,7 +136,7 @@ functionBody
 // Keep union-first prediction consistent with top-level let declarations.
 functionBodyLet
 @after {p.validateQuotedLetBinding($ctx)}
-    : LET (identifier | QUOTED_IDENTIFIER) ASSIGN (unionOperator (PIPE tabularOperator)* | LPAREN functionParameters? RPAREN functionBody | viewExpression | tabularExpression | expression) SEMICOLON
+    : LET (identifier | QUOTED_IDENTIFIER) ASSIGN (entityGroupDeclaration | unionOperator (PIPE tabularOperator)* | LPAREN functionParameters? RPAREN functionBody | viewExpression | tabularExpression | expression) SEMICOLON
     ;
 
 setStatement

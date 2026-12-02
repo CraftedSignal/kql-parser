@@ -3,6 +3,101 @@
   "reference_version": "12.4.1",
   "cases": [
     {
+      "name": "entity group as let value",
+      "query": "let G = entity_group [cluster('C1').database('DB1'), cluster('C2').database('DB2')]; Events | where X == 1",
+      "valid": true
+    },
+    {
+      "name": "entity group binding table keyword",
+      "query": "let table = entity_group [T, U]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group binding extend keyword",
+      "query": "let extend = entity_group [T, U]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group binding type keyword",
+      "query": "let type = entity_group [T, U]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group binding take keyword",
+      "query": "let take = entity_group [T, U]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group binding inner keyword",
+      "query": "let inner = entity_group [T, U]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group binding outer keyword",
+      "query": "let outer = entity_group [T, U]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group binding left keyword",
+      "query": "let left = entity_group [T, U]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group binding right keyword",
+      "query": "let right = entity_group [T, U]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group with quoted binding and member",
+      "query": "let ['G'] = entity_group ['Event Table', cluster('C1').database('DB1')]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group with trivia between opener pieces",
+      "query": "let G = entity_group // entities\n [cluster('C1').database('DB1')]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group rejects empty members",
+      "query": "let G = entity_group []; Events",
+      "valid": false
+    },
+    {
+      "name": "entity group rejects trailing comma",
+      "query": "let G = entity_group [cluster('C1').database('DB1'),]; Events",
+      "valid": false
+    },
+    {
+      "name": "entity group rejects query member",
+      "query": "let G = entity_group [Events | where X == 1]; Events",
+      "valid": false
+    },
+    {
+      "name": "entity group name remains an indexable let value",
+      "query": "let entity_group = dynamic([1]); print x = entity_group[0]",
+      "valid": true
+    },
+    {
+      "name": "entity group member nested index and arithmetic",
+      "query": "let G = entity_group [T[0][1] + 1]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group member indexes after member access",
+      "query": "let G = entity_group [T.a[0], T[0].a, call()[0], T[0] + 1]; Events",
+      "valid": true
+    },
+    {
+      "name": "entity group member comma index expression",
+      "query": "let G = entity_group [T[0,1]]; Events",
+      "valid": false
+    },
+    {
+      "name": "entity group member incomplete index expression",
+      "query": "let G = entity_group [T[foo+]]; Events",
+      "valid": false
+    },
+    {
       "name": "union function after pipeline table selector",
       "query": "union (T | where X==1), table(\"T\")",
       "valid": true

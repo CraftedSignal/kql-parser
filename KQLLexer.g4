@@ -494,3 +494,12 @@ MATERIALIZED_BOOL_HINT
 fragment AS_HINT_TRIVIA
     : [ \t\r\n\f] | '//' ~[\r\n]* | '/*' .*? '*/'
     ;
+
+// Only the opener is emitted in this mode. The rest of the entity list returns
+// to the default lexer, where quoted identifiers and strings keep their usual
+// tokenization and authored source spans.
+mode ENTITY_GROUP_CONTEXT;
+ENTITY_GROUP_OPEN : '[' -> mode(DEFAULT_MODE) ;
+ENTITY_GROUP_LINE_COMMENT : '//' ~[\r\n]* -> type(LINE_COMMENT), channel(HIDDEN) ;
+ENTITY_GROUP_BLOCK_COMMENT : '/*' .*? '*/' -> type(BLOCK_COMMENT), channel(HIDDEN) ;
+ENTITY_GROUP_WS : [ \t\r\n\u000C]+ -> skip ;

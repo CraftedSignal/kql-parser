@@ -16,6 +16,15 @@ type KQLParserVisitor interface {
 	// Visit a parse tree produced by KQLParser#letStatement.
 	VisitLetStatement(ctx *LetStatementContext) interface{}
 
+	// Visit a parse tree produced by KQLParser#entityGroupDeclaration.
+	VisitEntityGroupDeclaration(ctx *EntityGroupDeclarationContext) interface{}
+
+	// Visit a parse tree produced by KQLParser#entityGroupMember.
+	VisitEntityGroupMember(ctx *EntityGroupMemberContext) interface{}
+
+	// Visit a parse tree produced by KQLParser#entityGroupIndexExpression.
+	VisitEntityGroupIndexExpression(ctx *EntityGroupIndexExpressionContext) interface{}
+
 	// Visit a parse tree produced by KQLParser#functionBody.
 	VisitFunctionBody(ctx *FunctionBodyContext) interface{}
 
