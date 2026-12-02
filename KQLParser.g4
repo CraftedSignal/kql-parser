@@ -93,8 +93,9 @@ functionBody
     | LBRACE functionBodyLet* (tabularExpression | expression)? SEMICOLON? RBRACE
     ;
 
+// Keep union-first prediction consistent with top-level let declarations.
 functionBodyLet
-    : LET identifier ASSIGN (LPAREN functionParameters? RPAREN functionBody | viewExpression | tabularExpression | expression) SEMICOLON
+    : LET identifier ASSIGN (unionOperator (PIPE tabularOperator)* | LPAREN functionParameters? RPAREN functionBody | viewExpression | tabularExpression | expression) SEMICOLON
     ;
 
 setStatement
@@ -118,8 +119,10 @@ restrictStatement
     : RESTRICT ACCESS TO LPAREN identifierList RPAREN
     ;
 
+// Preserve the simple tabular accessor while allowing the full function body.
 viewExpression
     : VIEW LPAREN RPAREN LBRACE tabularExpression RBRACE
+    | VIEW LPAREN RPAREN functionBody
     ;
 
 patternDefinition
