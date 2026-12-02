@@ -77,6 +77,7 @@ statement
 // Prefer the complete union RHS before expressions, where UNION is also an identifier.
 letStatement
     : LET identifier ASSIGN unionOperator (PIPE tabularOperator)*
+    | LET identifier ASSIGN LPAREN functionParameters? RPAREN LBRACE unionOperator (PIPE tabularOperator)* SEMICOLON? RBRACE
     | LET identifier ASSIGN expression
     | LET identifier ASSIGN tabularExpression
     | LET identifier ASSIGN LBRACE tabularExpression RBRACE
@@ -90,7 +91,7 @@ letStatement
 // for consumers of LetStatementContext.TabularExpression.
 functionBody
     : CLIENT_PARAMETER // The lexer coalesces an unspaced single-name body, e.g. {t}.
-    | LBRACE functionBodyLet* (tabularExpression | expression)? SEMICOLON? RBRACE
+    | LBRACE functionBodyLet* (unionOperator (PIPE tabularOperator)* | tabularExpression | expression)? SEMICOLON? RBRACE
     ;
 
 // Keep union-first prediction consistent with top-level let declarations.
@@ -121,7 +122,8 @@ restrictStatement
 
 // Preserve the simple tabular accessor while allowing the full function body.
 viewExpression
-    : VIEW LPAREN RPAREN LBRACE tabularExpression RBRACE
+    : VIEW LPAREN RPAREN LBRACE unionOperator (PIPE tabularOperator)* SEMICOLON? RBRACE
+    | VIEW LPAREN RPAREN LBRACE tabularExpression RBRACE
     | VIEW LPAREN RPAREN functionBody
     ;
 
