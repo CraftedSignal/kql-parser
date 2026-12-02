@@ -1162,12 +1162,6 @@ func (s *BaseKQLParserListener) EnterLiteral(ctx *LiteralContext) {}
 // ExitLiteral is called when production literal is exited.
 func (s *BaseKQLParserListener) ExitLiteral(ctx *LiteralContext) {}
 
-// EnterDynamicLiteral is called when production dynamicLiteral is entered.
-func (s *BaseKQLParserListener) EnterDynamicLiteral(ctx *DynamicLiteralContext) {}
-
-// ExitDynamicLiteral is called when production dynamicLiteral is exited.
-func (s *BaseKQLParserListener) ExitDynamicLiteral(ctx *DynamicLiteralContext) {}
-
 // EnterBooleanLiteral is called when production booleanLiteral is entered.
 func (s *BaseKQLParserListener) EnterBooleanLiteral(ctx *BooleanLiteralContext) {}
 

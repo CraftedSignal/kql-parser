@@ -27,8 +27,12 @@ func (p *KQLParser) validateDynamicSource(ctx interface { GetStart() antlr.Token
     }
 }
 
-func (p *KQLParser) validateDynamicLiteral(ctx interface { GetStart() antlr.Token; GetStop() antlr.Token }) {
-	p.validateDynamicSource(ctx, KQLParserDYNAMIC_LITERAL)
+func (p *KQLParser) validateDynamicLiteral(ctx interface {
+    GetStart() antlr.Token
+    GetStop() antlr.Token
+    DYNAMIC_LITERAL() antlr.TerminalNode
+}) {
+    if ctx.DYNAMIC_LITERAL() != nil { p.validateDynamicSource(ctx, KQLParserDYNAMIC_LITERAL) }
 }
 
 func (p *KQLParser) validateDynamicCall(ctx interface { GetStart() antlr.Token; GetStop() antlr.Token }) {
@@ -1188,8 +1192,8 @@ primaryExpression
 
 functionCall
 @after {p.validateDynamicCall($ctx)}
-    : TYPE_DYNAMIC LPAREN dynamicCallContent RPAREN
-    | identifier LPAREN argumentList? RPAREN
+    : identifier LPAREN argumentList? RPAREN
+    | TYPE_DYNAMIC LPAREN dynamicCallContent RPAREN
     | builtinFunction
     ;
 
@@ -1303,6 +1307,7 @@ typeSpecifier
 // -----------------------------------------------------------------------------
 
 literal
+@after {p.validateDynamicLiteral($ctx)}
     : STRING_LITERAL
     | VERBATIM_STRING
     | MULTILINE_STRING
@@ -1317,12 +1322,7 @@ literal
     | TIMESPAN_LITERAL
     | TIMESPAN_SHORT
     | GUID_LITERAL
-    | dynamicLiteral
-    ;
-
-dynamicLiteral
-@after {p.validateDynamicLiteral($ctx)}
-    : DYNAMIC_LITERAL
+    | DYNAMIC_LITERAL
     ;
 
 booleanLiteral

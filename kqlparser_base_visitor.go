@@ -767,10 +767,6 @@ func (v *BaseKQLParserVisitor) VisitLiteral(ctx *LiteralContext) interface{} {
 	return v.VisitChildren(ctx)
 }
 
-func (v *BaseKQLParserVisitor) VisitDynamicLiteral(ctx *DynamicLiteralContext) interface{} {
-	return v.VisitChildren(ctx)
-}
-
 func (v *BaseKQLParserVisitor) VisitBooleanLiteral(ctx *BooleanLiteralContext) interface{} {
 	return v.VisitChildren(ctx)
 }

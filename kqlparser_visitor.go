@@ -577,9 +577,6 @@ type KQLParserVisitor interface {
 	// Visit a parse tree produced by KQLParser#literal.
 	VisitLiteral(ctx *LiteralContext) interface{}
 
-	// Visit a parse tree produced by KQLParser#dynamicLiteral.
-	VisitDynamicLiteral(ctx *DynamicLiteralContext) interface{}
-
 	// Visit a parse tree produced by KQLParser#booleanLiteral.
 	VisitBooleanLiteral(ctx *BooleanLiteralContext) interface{}
 

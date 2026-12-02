@@ -291,3 +291,19 @@ func TestDynamicScalarCallKeepsExistingPublicLexerTokens(t *testing.T) {
 		t.Fatalf("scalar dynamic call tokenization changed: %d %q, %d %q", first.GetTokenType(), first.GetText(), second.GetTokenType(), second.GetText())
 	}
 }
+
+func TestDynamicLiteralKeepsPublicLiteralContextGetter(t *testing.T) {
+	parser := NewKQLParser(antlr.NewCommonTokenStream(NewKQLLexer(antlr.NewInputStream(`dynamic([1])`)), antlr.TokenDefaultChannel))
+	literal := parser.Literal()
+	if got := literal.DYNAMIC_LITERAL(); got == nil || got.GetText() != `dynamic([1])` {
+		t.Fatalf("literal dynamic token getter missing or changed: %v", got)
+	}
+}
+
+func TestDynamicScalarCallKeepsStandardFunctionCallContext(t *testing.T) {
+	parser := NewKQLParser(antlr.NewCommonTokenStream(NewKQLLexer(antlr.NewInputStream(`dynamic(1)`)), antlr.TokenDefaultChannel))
+	call := parser.FunctionCall()
+	if call.Identifier() == nil || call.ArgumentList() == nil {
+		t.Fatalf("valid scalar dynamic call lost standard function-call children: identifier=%v arguments=%v", call.Identifier(), call.ArgumentList())
+	}
+}

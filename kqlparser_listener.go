@@ -577,9 +577,6 @@ type KQLParserListener interface {
 	// EnterLiteral is called when entering the literal production.
 	EnterLiteral(c *LiteralContext)
 
-	// EnterDynamicLiteral is called when entering the dynamicLiteral production.
-	EnterDynamicLiteral(c *DynamicLiteralContext)
-
 	// EnterBooleanLiteral is called when entering the booleanLiteral production.
 	EnterBooleanLiteral(c *BooleanLiteralContext)
 
@@ -1167,9 +1164,6 @@ type KQLParserListener interface {
 
 	// ExitLiteral is called when exiting the literal production.
 	ExitLiteral(c *LiteralContext)
-
-	// ExitDynamicLiteral is called when exiting the dynamicLiteral production.
-	ExitDynamicLiteral(c *DynamicLiteralContext)
 
 	// ExitBooleanLiteral is called when exiting the booleanLiteral production.
 	ExitBooleanLiteral(c *BooleanLiteralContext)
