@@ -1,0 +1,101 @@
+{
+  "reference_package": "@kusto/language-service-next",
+  "reference_version": "12.4.1",
+  "cases": [
+    {
+      "name": "nested local subquery",
+      "query": "let U=datatable(v:long)[1]; let F=(n:long){let G=(x:long){let Q=toscalar(U|count); Q+x}; G(n)}; T | where a==F(1)",
+      "want_hidden_dependency": true
+    },
+    {
+      "name": "nested function captures outer local subquery",
+      "query": "let U=datatable(v:long)[1]; let F=(n:long){let Q=toscalar(U|count); let G=(x:long){Q+x}; G(n)}; T | where a==F(1)",
+      "want_hidden_dependency": true
+    },
+    {
+      "name": "nested local alias captures outer subquery",
+      "query": "let U=datatable(v:long)[1]; let F=(n:long){let Q=toscalar(U|count); let G=(x:long){let A=Q; A+x}; G(n)}; T | where a==F(1)",
+      "want_hidden_dependency": true
+    },
+    {
+      "name": "nested formal shadows outer subquery",
+      "query": "let U=datatable(v:long)[1]; let F=(n:long){let Q=toscalar(U|count); let G=(Q:long){toscalar(Q)}; G(1)}; T | where F(1)==1",
+      "want_hidden_dependency": false
+    },
+    {
+      "name": "nested function captures outer formal",
+      "query": "let U=datatable(v:long)[1]; let n=toscalar(U|count); let F=(n:long){let G=(x:long){n+x}; G(1)}; T | where F(1)==1",
+      "want_hidden_dependency": false
+    },
+    {
+      "name": "nested toscalar captures outer formal",
+      "query": "let F=(n:long){let G=(x:long){toscalar(n)}; G(1)}; T | where F(1)==1",
+      "want_hidden_dependency": false
+    },
+    {
+      "name": "nested formal shadows global subquery",
+      "query": "let U=datatable(v:long)[1]; let Q=toscalar(U|count); let F=(n:long){let G=(Q:long){Q}; G(1)}; T | where F(1)==1",
+      "want_hidden_dependency": false
+    },
+    {
+      "name": "two-level nested scalar subquery",
+      "query": "let U=datatable(v:long)[1]; let Outer=(){let Mid=(){let Inner=(){toscalar(U|count)}; Inner()}; Mid()}; T | where a==Outer()",
+      "want_hidden_dependency": true
+    },
+    {
+      "name": "two-level local shadows global subquery",
+      "query": "let U=datatable(v:long)[1]; let Q=toscalar(U|count); let Outer=(){let Mid=(){let Q=1; Q}; Mid()}; T | where a==Outer()",
+      "want_hidden_dependency": false
+    },
+    {
+      "name": "nested local shadows captured formal",
+      "query": "let U=datatable(v:long)[1]; let V=datatable(v:long)[1]; let F=(){let Q=toscalar(U|count); let G=(Q:long){let H=(){let Q=toscalar(V|count); Q}; H()}; G(1)}; T | where a==F()",
+      "want_hidden_dependency": true
+    },
+    {
+      "name": "nested function captures nearest formal",
+      "query": "let U=datatable(v:long)[1]; let F=(){let Q=toscalar(U|count); let G=(Q:long){let H=(){toscalar(Q)}; H()}; G(1)}; T | where a==F()",
+      "want_hidden_dependency": false
+    },
+    {
+      "name": "nested scalar function returns formal",
+      "query": "let F=(n:long){let G=(q:long){q}; toscalar(G(n))}; T | where a==F(1)",
+      "want_hidden_dependency": false
+    },
+    {
+      "name": "scalar function returns formal alias",
+      "query": "let G=(q:long){let a=q; a}; let F=(n:long){toscalar(G(n))}; T | where a==F(1)",
+      "want_hidden_dependency": false
+    },
+    {
+      "name": "nested local captures global before later shadow",
+      "query": "let U=datatable(v:long)[1]; let Q=toscalar(U|count); let F=(){let G=(){Q}; let Q=1; G()}; T | where F()>0",
+      "want_hidden_dependency": true
+    },
+    {
+      "name": "scalar function returns global subquery let",
+      "query": "let U=datatable(v:long)[1]; let Q=toscalar(U|count); let F=(){Q}; T | where F()==1",
+      "want_hidden_dependency": true
+    },
+    {
+      "name": "scalar function adds global subquery let",
+      "query": "let U=datatable(v:long)[1]; let Q=toscalar(U|count); let F=(){Q+1}; T | where F()==1",
+      "want_hidden_dependency": true
+    },
+    {
+      "name": "scalar function returns formal",
+      "query": "let G=(q:long){q}; let F=(n:long){toscalar(G(n))}; T | where a==F(1)",
+      "want_hidden_dependency": false
+    },
+    {
+      "name": "spaced body captures global subquery let",
+      "query": "let U=datatable(v:long)[1]; let Q=toscalar(U|count); let F=(){ Q }; T | where F()==1",
+      "want_hidden_dependency": true
+    },
+    {
+      "name": "compact body returns scalar formal",
+      "query": "let F=(q:long){q}; T | where F(1)==1",
+      "want_hidden_dependency": false
+    }
+  ]
+}
