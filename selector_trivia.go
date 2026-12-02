@@ -239,7 +239,7 @@ func normalizeFilterSelectorTrivia(query string, p *typedProtection, budget *par
 			valueEnd := base.GetTokenType() == KQLLexerIDENTIFIER || base.GetTokenType() == KQLLexerQUOTED_IDENTIFIER || base.GetTokenType() == KQLLexerRPAREN || base.GetTokenType() == KQLLexerRBRACKET
 			if valueEnd && token.GetStart() > base.GetStop()+1 {
 				gapStart, gapEnd := offsets[base.GetStop()+1], offsets[token.GetStart()]
-				if !state.filter && strings.Contains(query[gapStart:gapEnd], "/*") {
+				if strings.Contains(query[gapStart:gapEnd], "/*") {
 					previous = i
 					continue
 				}

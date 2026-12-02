@@ -10,7 +10,7 @@ import (
 )
 
 func TestLiteralSelectorTriviaWhere(t *testing.T) {
-	for _, gap := range []string{" ", "\t", "\f", " /* gap */ ", " // gap\n "} {
+	for _, gap := range []string{" ", "\t", "\f", " // gap\n "} {
 		query := `T | where Bag` + gap + `["key"] == "x"`
 		r := ExtractConditions(query)
 		if len(r.Errors) > 0 || len(r.Conditions) != 1 || r.Conditions[0].Field != "Bag.key" || r.Expression == nil || r.Expression.Operator != BooleanCondition {
@@ -36,7 +36,7 @@ func TestLiteralSelectorTriviaSourceAndChains(t *testing.T) {
 
 func TestLiteralSelectorTriviaAPIsAndSource(t *testing.T) {
 	for _, selector := range []string{`["key"]`, `['key']`, `["\u006bey"]`} {
-		authored := `Bag /* gap */ ` + selector
+		authored := "Bag // gap\n" + selector
 		query := `T | filter (User == ` + authored + ` or Other == "y")`
 		r := ExtractConditions(query)
 		if len(r.Errors) > 0 || len(r.Conditions) != 2 || r.Conditions[0].RHS == nil || r.Conditions[0].RHS.Value != "Bag.key" || r.Conditions[0].RHS.Source != authored || r.Expression == nil || r.Expression.Operator != BooleanOr {
@@ -94,17 +94,17 @@ func TestLiteralSelectorTriviaSyntaxControls(t *testing.T) {
 
 func TestLiteralSelectorTriviaCandidateAndStages(t *testing.T) {
 	for _, selector := range []string{`[ "key" ]`, "[ // inside\n 'key']", `[@"key"]`, `[h'key']`} {
-		query := `T | where Flag == "[hidden]" | project Bag, Flag | where tolower(Bag /* "[fake]" */ ` + selector + `) == "x"`
+		query := "T | where Flag == \"[hidden]\" | project Bag, Flag | where tolower(Bag // \"[fake]\"\n " + selector + `) == "x"`
 		r := ExtractConditions(query)
 		if len(r.Errors) > 0 || len(r.Conditions) != 1 || r.Expression == nil {
 			t.Fatalf("candidate %s: %#v errors=%v", selector, r.Conditions, r.Errors)
 		}
 		leaves := scalarLeaves(r.Expression)
-		if len(leaves) != 1 || leaves[0].Text != `tolower(Bag /* "[fake]" */ `+selector+`) == "x"` {
+		if len(leaves) != 1 || leaves[0].Text != "tolower(Bag // \"[fake]\"\n "+selector+") == \"x\"" {
 			t.Fatalf("candidate source %s: %#v", selector, leaves)
 		}
 	}
-	for _, gap := range []string{`/* no whitespace */`, "\u00a0", " /* a */\n /* b */ "} {
+	for _, gap := range []string{"// no whitespace\n", "\u00a0", " // a\n // b\n "} {
 		r := ExtractConditions(`T | where (Bag` + gap + `["key"] == "x" and Flag == "y") | where Bag` + gap + `["other"] == "z"`)
 		if len(r.Errors) > 0 || len(r.Conditions) != 3 || r.Conditions[0].Field != "Bag.key" || r.Conditions[2].Field != "Bag.other" {
 			t.Fatalf("multiple stage %q: %#v errors=%v", gap, r.Conditions, r.Errors)
@@ -113,7 +113,7 @@ func TestLiteralSelectorTriviaCandidateAndStages(t *testing.T) {
 }
 
 func TestLiteralSelectorTriviaResourceBoundaries(t *testing.T) {
-	query := `T | where Bag /* gap */ ["key"] == "x" and Other == "y"`
+	query := "T | where Bag // gap\n[\"key\"] == \"x\" and Other == \"y\""
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	r := ExtractConditionsContext(ctx, query)
@@ -137,12 +137,12 @@ func TestLiteralSelectorTriviaResourceBoundaries(t *testing.T) {
 	// bound, independent of the exact lexer callback count.
 	previousWork := 0
 	for _, count := range []int{25, 50, 100} {
-		repeated := `T | where ` + strings.Repeat(`Bag /* ["fake"] | where (( */ ["key"] == "x" and `, count) + `true`
+		repeated := "T | where " + strings.Repeat("Bag // [\"fake\"] | where ((\n [\"key\"] == \"x\" and ", count) + `true`
 		limits := defaultParseLimits()
 		budget, done := newParseBudget(context.Background(), limits)
 		normalized := normalizeFilterSelectorTrivia(repeated, nil, budget, nil)
 		done()
-		if strings.Contains(normalized, `*/ ["key"]`) || previousWork > 0 && budget.work > 3*previousWork {
+		if strings.Contains(normalized, `["key"]`) || previousWork > 0 && budget.work > 3*previousWork {
 			t.Fatalf("nonlinear/missed normalization at %d: work=%d previous=%d", count, budget.work, previousWork)
 		}
 		previousWork = budget.work

@@ -34,12 +34,17 @@ func TestSeparatedSingleQuotedSelectorTriviaMatchesReference(t *testing.T) {
 }
 
 func TestBlockCommentBetweenProjectionSelectorBaseAndKeyRemainsInvalid(t *testing.T) {
-	query := `T | project A=Payload /* selector gap */ ['key']`
-	diagnostics := Validate(query)
-	if len(diagnostics) == 0 || diagnostics[0] != "block comments are not valid Kusto syntax; use // comments" {
-		t.Fatalf("block-comment selector diagnostics = %v", diagnostics)
-	}
-	if result := ExtractConditions(query); len(result.Errors) == 0 {
-		t.Fatalf("block-comment selector accepted by extraction: %+v", result)
+	for _, query := range []string{
+		`T | project A=Payload /* selector gap */ ['key']`,
+		`T | where Payload /* selector gap */ ['key'] == 'x'`,
+		`T | where Bag /* selector gap */ ["key"] == "x"`,
+	} {
+		diagnostics := Validate(query)
+		if len(diagnostics) == 0 || diagnostics[0] != "block comments are not valid Kusto syntax; use // comments" {
+			t.Errorf("Validate(%q) diagnostics = %v", query, diagnostics)
+		}
+		if result := ExtractConditions(query); len(result.Errors) == 0 {
+			t.Errorf("ExtractConditions(%q) accepted invalid selector trivia: %+v", query, result)
+		}
 	}
 }

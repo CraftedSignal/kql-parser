@@ -13,6 +13,11 @@
       "valid": true
     },
     {
+      "name": "single-quoted static selector after line comment in filter expression",
+      "query": "T | where Payload// selector gap\n['key'] == 'x'",
+      "valid": true
+    },
+    {
       "name": "single-quoted static selector in unaliased project expression",
       "query": "T | project Payload ['key']",
       "valid": true
@@ -50,6 +55,12 @@
     {
       "name": "block comment between project selector base and key",
       "query": "T | project A=Payload /* selector gap */ ['key']",
+      "valid": false,
+      "diagnostic": "block comments"
+    },
+    {
+      "name": "block comment between filter selector base and key",
+      "query": "T | where Payload /* selector gap */ ['key'] == 'x'",
       "valid": false,
       "diagnostic": "block comments"
     },
