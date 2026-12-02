@@ -57,6 +57,10 @@ func validateContext(ctx context.Context, query string, limits parseLimits) (err
 		budget.reserveOutput(1)
 		return []string{"invalid index expression"}
 	}
+	if adjacentStatementDeclarations(rawStream.GetAllTokens(), budget) {
+		budget.reserveOutput(1)
+		return []string{"query statements must be separated by a semicolon"}
+	}
 	if reservedLetDeclaration(rawStream.GetAllTokens(), budget) {
 		budget.reserveOutput(1)
 		return []string{"reserved keyword let declaration requires quoting"}
@@ -73,6 +77,18 @@ func validateContext(ctx context.Context, query string, limits parseLimits) (err
 		budget.check()
 		budget.reserveOutput(1)
 		return []string{"query must contain at least one tabular expression statement"}
+	}
+	// The extraction grammar makes statement delimiters optional for recovery.
+	// Strict validation must enforce Kusto's delimiter requirement between
+	// statements. Leading lets have already been removed by normalization.
+	if len(listener.errors) == 0 && tree != nil {
+		for _, statement := range tree.AllStatement() {
+			budget.step()
+			if statement.SEMICOLON() == nil {
+				budget.reserveOutput(1)
+				return []string{"query statements must be separated by a semicolon"}
+			}
+		}
 	}
 	if len(listener.errors) == 0 {
 		if diagnostic := reservedIdentifierDiagnostic(tree, normalization.mapped, budget); diagnostic != "" {
