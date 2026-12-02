@@ -16,6 +16,12 @@ type KQLParserListener interface {
 	// EnterLetStatement is called when entering the letStatement production.
 	EnterLetStatement(c *LetStatementContext)
 
+	// EnterFunctionBody is called when entering the functionBody production.
+	EnterFunctionBody(c *FunctionBodyContext)
+
+	// EnterFunctionBodyLet is called when entering the functionBodyLet production.
+	EnterFunctionBodyLet(c *FunctionBodyLetContext)
+
 	// EnterSetStatement is called when entering the setStatement production.
 	EnterSetStatement(c *SetStatementContext)
 
@@ -553,6 +559,9 @@ type KQLParserListener interface {
 	// EnterFunctionParameter is called when entering the functionParameter production.
 	EnterFunctionParameter(c *FunctionParameterContext)
 
+	// EnterTabularParameterType is called when entering the tabularParameterType production.
+	EnterTabularParameterType(c *TabularParameterTypeContext)
+
 	// EnterTypeSpecifier is called when entering the typeSpecifier production.
 	EnterTypeSpecifier(c *TypeSpecifierContext)
 
@@ -585,6 +594,12 @@ type KQLParserListener interface {
 
 	// ExitLetStatement is called when exiting the letStatement production.
 	ExitLetStatement(c *LetStatementContext)
+
+	// ExitFunctionBody is called when exiting the functionBody production.
+	ExitFunctionBody(c *FunctionBodyContext)
+
+	// ExitFunctionBodyLet is called when exiting the functionBodyLet production.
+	ExitFunctionBodyLet(c *FunctionBodyLetContext)
 
 	// ExitSetStatement is called when exiting the setStatement production.
 	ExitSetStatement(c *SetStatementContext)
@@ -1122,6 +1137,9 @@ type KQLParserListener interface {
 
 	// ExitFunctionParameter is called when exiting the functionParameter production.
 	ExitFunctionParameter(c *FunctionParameterContext)
+
+	// ExitTabularParameterType is called when exiting the tabularParameterType production.
+	ExitTabularParameterType(c *TabularParameterTypeContext)
 
 	// ExitTypeSpecifier is called when exiting the typeSpecifier production.
 	ExitTypeSpecifier(c *TypeSpecifierContext)

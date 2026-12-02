@@ -16,6 +16,12 @@ type KQLParserVisitor interface {
 	// Visit a parse tree produced by KQLParser#letStatement.
 	VisitLetStatement(ctx *LetStatementContext) interface{}
 
+	// Visit a parse tree produced by KQLParser#functionBody.
+	VisitFunctionBody(ctx *FunctionBodyContext) interface{}
+
+	// Visit a parse tree produced by KQLParser#functionBodyLet.
+	VisitFunctionBodyLet(ctx *FunctionBodyLetContext) interface{}
+
 	// Visit a parse tree produced by KQLParser#setStatement.
 	VisitSetStatement(ctx *SetStatementContext) interface{}
 
@@ -552,6 +558,9 @@ type KQLParserVisitor interface {
 
 	// Visit a parse tree produced by KQLParser#functionParameter.
 	VisitFunctionParameter(ctx *FunctionParameterContext) interface{}
+
+	// Visit a parse tree produced by KQLParser#tabularParameterType.
+	VisitTabularParameterType(ctx *TabularParameterTypeContext) interface{}
 
 	// Visit a parse tree produced by KQLParser#typeSpecifier.
 	VisitTypeSpecifier(ctx *TypeSpecifierContext) interface{}

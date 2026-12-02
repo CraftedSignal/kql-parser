@@ -78,7 +78,20 @@ letStatement
     : LET identifier ASSIGN expression
     | LET identifier ASSIGN LBRACE tabularExpression RBRACE
     | LET identifier ASSIGN LPAREN functionParameters? RPAREN LBRACE tabularExpression RBRACE
+    | LET identifier ASSIGN LPAREN functionParameters? RPAREN functionBody
     | LET identifier ASSIGN viewExpression
+    ;
+
+// Function-local declarations require terminators; the final expression may be
+// scalar, tabular, or absent. Keep the existing simple tabular alternative above
+// for consumers of LetStatementContext.TabularExpression.
+functionBody
+    : CLIENT_PARAMETER // The lexer coalesces an unspaced single-name body, e.g. {t}.
+    | LBRACE functionBodyLet* (tabularExpression | expression)? SEMICOLON? RBRACE
+    ;
+
+functionBodyLet
+    : LET identifier ASSIGN (LPAREN functionParameters? RPAREN functionBody | viewExpression | tabularExpression | expression) SEMICOLON
     ;
 
 setStatement
@@ -1176,7 +1189,11 @@ functionParameters
     ;
 
 functionParameter
-    : identifier COLON typeSpecifier (ASSIGN expression)?
+    : identifier COLON (typeSpecifier (ASSIGN expression)? | tabularParameterType)
+    ;
+
+tabularParameterType
+    : LPAREN (STAR | identifier COLON typeSpecifier (COMMA identifier COLON typeSpecifier)*) RPAREN
     ;
 
 // -----------------------------------------------------------------------------

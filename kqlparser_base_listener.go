@@ -38,6 +38,18 @@ func (s *BaseKQLParserListener) EnterLetStatement(ctx *LetStatementContext) {}
 // ExitLetStatement is called when production letStatement is exited.
 func (s *BaseKQLParserListener) ExitLetStatement(ctx *LetStatementContext) {}
 
+// EnterFunctionBody is called when production functionBody is entered.
+func (s *BaseKQLParserListener) EnterFunctionBody(ctx *FunctionBodyContext) {}
+
+// ExitFunctionBody is called when production functionBody is exited.
+func (s *BaseKQLParserListener) ExitFunctionBody(ctx *FunctionBodyContext) {}
+
+// EnterFunctionBodyLet is called when production functionBodyLet is entered.
+func (s *BaseKQLParserListener) EnterFunctionBodyLet(ctx *FunctionBodyLetContext) {}
+
+// ExitFunctionBodyLet is called when production functionBodyLet is exited.
+func (s *BaseKQLParserListener) ExitFunctionBodyLet(ctx *FunctionBodyLetContext) {}
+
 // EnterSetStatement is called when production setStatement is entered.
 func (s *BaseKQLParserListener) EnterSetStatement(ctx *SetStatementContext) {}
 
@@ -1113,6 +1125,12 @@ func (s *BaseKQLParserListener) EnterFunctionParameter(ctx *FunctionParameterCon
 
 // ExitFunctionParameter is called when production functionParameter is exited.
 func (s *BaseKQLParserListener) ExitFunctionParameter(ctx *FunctionParameterContext) {}
+
+// EnterTabularParameterType is called when production tabularParameterType is entered.
+func (s *BaseKQLParserListener) EnterTabularParameterType(ctx *TabularParameterTypeContext) {}
+
+// ExitTabularParameterType is called when production tabularParameterType is exited.
+func (s *BaseKQLParserListener) ExitTabularParameterType(ctx *TabularParameterTypeContext) {}
 
 // EnterTypeSpecifier is called when production typeSpecifier is entered.
 func (s *BaseKQLParserListener) EnterTypeSpecifier(ctx *TypeSpecifierContext) {}

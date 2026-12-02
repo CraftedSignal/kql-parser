@@ -19,6 +19,14 @@ func (v *BaseKQLParserVisitor) VisitLetStatement(ctx *LetStatementContext) inter
 	return v.VisitChildren(ctx)
 }
 
+func (v *BaseKQLParserVisitor) VisitFunctionBody(ctx *FunctionBodyContext) interface{} {
+	return v.VisitChildren(ctx)
+}
+
+func (v *BaseKQLParserVisitor) VisitFunctionBodyLet(ctx *FunctionBodyLetContext) interface{} {
+	return v.VisitChildren(ctx)
+}
+
 func (v *BaseKQLParserVisitor) VisitSetStatement(ctx *SetStatementContext) interface{} {
 	return v.VisitChildren(ctx)
 }
@@ -732,6 +740,10 @@ func (v *BaseKQLParserVisitor) VisitFunctionParameters(ctx *FunctionParametersCo
 }
 
 func (v *BaseKQLParserVisitor) VisitFunctionParameter(ctx *FunctionParameterContext) interface{} {
+	return v.VisitChildren(ctx)
+}
+
+func (v *BaseKQLParserVisitor) VisitTabularParameterType(ctx *TabularParameterTypeContext) interface{} {
 	return v.VisitChildren(ctx)
 }
 
