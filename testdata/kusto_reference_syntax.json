@@ -98,6 +98,102 @@
       "valid": false
     },
     {
+      "name": "batch multiple tabular results",
+      "query": "T | where X == 1; U | where Y == 2;",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch interleaved let and set",
+      "query": "let x = 1; T | where X == x; set query_take_max_records=10; U | where Y == 2;",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch semicolon in nested constructs",
+      "query": "let f = (x:string) { let y = ';'; print y }; T | where X == ';'; print dynamic({'v': ';'});",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch trailing delimiter",
+      "query": "T | where X == 1;",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch leading empty delimiter",
+      "query": "; T | where X == 1;",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "batch empty middle delimiter",
+      "query": "T | where X == 1;; U | where Y == 2;",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "batch print empty middle delimiter",
+      "query": "print 1;; print 2",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "batch trailing declaration",
+      "query": "T | where X == 1; let x = 2;",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch trailing declaration without prior result",
+      "query": "let x = 2;",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch function let",
+      "query": "let f = (x:string) { print x }; T | where X == f('a');",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch entity group let",
+      "query": "let G = entity_group [T, U]; T | where X == 1; U",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch unparenthesized tabular let",
+      "query": "let q = T | where X == 1; q; U",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch malformed let name",
+      "query": "let =; T | where X == 1;",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "batch malformed let expression",
+      "query": "let x = ; T | where X == 1;",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "batch malformed declaration header",
+      "query": "declare query_parameters(x:string=); T | where X == 1;",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "batch malformed trailing let",
+      "query": "T | where X == 1; let = 2;",
+      "valid": false,
+      "batch": true
+    },
+    {
       "name": "union function after pipeline table selector",
       "query": "union (T | where X==1), table(\"T\")",
       "valid": true

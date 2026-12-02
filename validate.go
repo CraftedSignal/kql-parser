@@ -31,6 +31,10 @@ func validateContext(ctx context.Context, query string, limits parseLimits) (err
 	}()
 	budget, cancel := newParseBudget(ctx, limits)
 	defer cancel()
+	return validateWithBudget(query, budget)
+}
+
+func validateWithBudget(query string, budget *parseBudget) []string {
 	budget.input(query)
 	selectorInventory := &kqlSelectorPreflight{}
 	rawStream := preflight(query, budget, false, nil, selectorInventory)

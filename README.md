@@ -846,6 +846,16 @@ They diagnose block comments (`/* ... */`), which Kusto does not support;
 `ExtractConditions` can still recover conditions from such input. Validation
 does not check whether referenced tables, columns, or functions exist.
 
+For semicolon-separated KQL batches, use `ParseBatch`/`ParseBatchContext` and
+`ValidateBatch`/`ValidateBatchContext`. Each top-level tabular expression gets
+an independent `ParseResult` in authored order, with a UTF-8 byte `SourceSpan`
+into the original batch. `let` and `set` statements apply only to later results;
+each result keeps its own conditions, pipelines, and dataflow IDs. As with
+`ExtractConditions`, a result's `DataSources` includes physical sources from
+visible let RHSs even when those bindings are unused or later shadowed. Batch
+validation checks every result under one shared parser budget. The existing
+single-query APIs retain their one-result behavior.
+
 ### Advanced Usage
 
 ```go

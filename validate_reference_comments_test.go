@@ -23,6 +23,7 @@ func assertReferenceCommentValidation(t *testing.T, query string, blockComment b
 type referenceSyntaxCase struct {
 	Name, Query, Diagnostic string
 	Valid                   *bool
+	Batch                   bool
 }
 
 // Expected syntax validity is checked against the pinned Microsoft language
@@ -78,6 +79,16 @@ func TestValidateMatchesReferenceSyntax(t *testing.T) {
 		}
 		seen[tc.Name] = true
 		t.Run(tc.Name, func(t *testing.T) {
+			if tc.Batch {
+				diagnostics := ValidateBatchContext(context.Background(), tc.Query)
+				if *tc.Valid && len(diagnostics) != 0 {
+					t.Fatalf("reference-valid batch rejected: %v", diagnostics)
+				}
+				if !*tc.Valid && len(diagnostics) == 0 {
+					t.Fatal("reference-invalid batch accepted")
+				}
+				return
+			}
 			for _, diagnostics := range [][]string{Validate(tc.Query), ValidateContext(context.Background(), tc.Query)} {
 				if *tc.Valid && len(diagnostics) != 0 {
 					t.Fatalf("reference-valid query rejected: %v", diagnostics)
