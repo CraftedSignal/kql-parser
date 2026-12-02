@@ -2,6 +2,7 @@ package kql
 
 import (
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/antlr4-go/antlr/v4"
@@ -14,8 +15,10 @@ type tabularUDFBinding struct {
 }
 
 type tabularUDFUsage struct {
-	functions map[string]bool
-	symbols   map[string]bool
+	functions               map[string]bool
+	symbols                 map[string]bool
+	scalarSubquery          bool
+	scalarSubqueryAmbiguous bool
 }
 
 func significantKQLTokens(tokens []antlr.Token, budget *parseBudget) []antlr.Token {
@@ -193,9 +196,440 @@ func usedTabularUDFs(declarations, usages antlr.Tree, tokens []antlr.Token, budg
 		resolve(reference.name, reference.bare)
 	}
 	if len(usage.functions) == 0 {
-		return nil
+		usage.scalarSubquery, usage.scalarSubqueryAmbiguous = reachableScalarSubquery(query, usages, tokens, budget)
+		if !usage.scalarSubquery {
+			return nil
+		}
+		return usage
 	}
+	usage.scalarSubquery, usage.scalarSubqueryAmbiguous = reachableScalarSubquery(query, usages, tokens, budget)
 	return usage
+}
+
+// reachableScalarSubquery follows local scalar bindings and function calls from
+// the selected query. A reachable toscalar expression depends on a tabular
+// result that the rowset dataflow model does not represent.
+type scalarSubqueryBinding struct {
+	rhs               []antlr.Token
+	parameters        map[string]bool
+	tabularParameters map[string]bool
+	env               *scalarSubqueryScope
+	localEnv          *scalarSubqueryScope
+	body              []antlr.Token
+	function          bool
+	tabular           bool
+	id                string
+}
+
+type scalarSubqueryScope struct {
+	parent  *scalarSubqueryScope
+	name    string
+	binding scalarSubqueryBinding
+}
+
+func scalarSubqueryLookup(scope *scalarSubqueryScope, name string, budget *parseBudget) (scalarSubqueryBinding, bool) {
+	for current := scope; current != nil; current = current.parent {
+		budget.step()
+		if current.name == name {
+			return current.binding, true
+		}
+	}
+	return scalarSubqueryBinding{}, false
+}
+
+func reachableScalarSubquery(_ antlr.Tree, usages antlr.Tree, tokens []antlr.Token, budget *parseBudget) (bool, bool) {
+	var parseBinding func([]antlr.Token, *scalarSubqueryScope, string) scalarSubqueryBinding
+	parseBinding = func(rhs []antlr.Token, env *scalarSubqueryScope, id string) scalarSubqueryBinding {
+		budget.reserveMetadata(3, 0)
+		entry := scalarSubqueryBinding{rhs: rhs, parameters: make(map[string]bool), tabularParameters: make(map[string]bool), env: env, id: id}
+		if _, open, close, bodyClose, candidate := tabularFunctionShape(rhs, budget); candidate {
+			entry.function = true
+			entry.tabular = tabularBodyIsExpression(rhs, open, close, bodyClose, budget)
+			paramExpected, depth := true, 0
+			for j := open + 1; j < close; j++ {
+				budget.step()
+				typeOf := rhs[j].GetTokenType()
+				if typeOf == KQLLexerLPAREN || typeOf == KQLLexerLBRACKET || typeOf == KQLLexerLBRACE {
+					depth++
+				}
+				if typeOf == KQLLexerRPAREN || typeOf == KQLLexerRBRACKET || typeOf == KQLLexerRBRACE {
+					depth--
+				}
+				if depth == 0 && typeOf == KQLLexerCOMMA {
+					paramExpected = true
+					continue
+				}
+				if paramExpected && depth == 0 && isKQLNameToken(rhs[j]) {
+					name := tabularBindingName(rhs[j].GetText(), budget)
+					budget.reserveMetadata(1, len(name))
+					entry.parameters[name] = true
+					if j+2 < close && rhs[j+1].GetTokenType() == KQLLexerCOLON && rhs[j+2].GetTokenType() == KQLLexerLPAREN {
+						entry.tabularParameters[name] = true
+					}
+					paramExpected = false
+				}
+			}
+			bodyStart := close + 2
+			if bodyClose >= bodyStart {
+				body := rhs[bodyStart:bodyClose]
+				for i := 0; i < len(body); {
+					budget.step()
+					if body[i].GetTokenType() != KQLLexerLET || i+2 >= len(body) || body[i+2].GetTokenType() != KQLLexerASSIGN {
+						break
+					}
+					localName := tabularBindingName(body[i+1].GetText(), budget)
+					localStart := i + 3
+					localEnd := findLetRHSBoundary(body, localStart, budget)
+					if localEnd < localStart {
+						break
+					}
+					budget.reserveMetadata(1, len(localName)+32)
+					localID := id + "/local@" + strconv.Itoa(body[localStart].GetTokenIndex()) + ":" + localName
+					local := parseBinding(body[localStart:localEnd], env, localID)
+					local.localEnv = entry.localEnv
+					entry.localEnv = &scalarSubqueryScope{parent: entry.localEnv, name: localName, binding: local}
+					i = localEnd
+					if i < len(body) && body[i].GetTokenType() == KQLLexerSEMICOLON {
+						i++
+						continue
+					}
+					break
+				}
+				bodyStart := 0
+				for bodyStart < len(body) && body[bodyStart].GetTokenType() == KQLLexerLET {
+					end := findLetRHSBoundary(body, bodyStart+3, budget)
+					if end >= len(body) || body[end].GetTokenType() != KQLLexerSEMICOLON {
+						bodyStart = len(body)
+						break
+					}
+					bodyStart = end + 1
+				}
+				entry.body = body[bodyStart:]
+				if len(entry.body) == 1 && isKQLNameToken(entry.body[0]) {
+					bodyName := tabularBindingName(entry.body[0].GetText(), budget)
+					if !entry.parameters[bodyName] {
+						binding, found := scalarSubqueryLookup(entry.localEnv, bodyName, budget)
+						if !found {
+							binding, found = scalarSubqueryLookup(env, bodyName, budget)
+						}
+						if found && !binding.tabular {
+							entry.tabular = false
+						}
+					}
+				}
+			}
+		} else {
+			entry.tabular = expressionIsTabular(rhs, env, budget)
+		}
+		return entry
+	}
+	var scalarSubqueryBindings *scalarSubqueryScope
+	usageStart := 0
+	for i := 0; i < len(tokens); {
+		budget.step()
+		if tokens[i].GetTokenType() != KQLLexerLET {
+			usageStart = i
+			break
+		}
+		if i+2 >= len(tokens) || tokens[i+2].GetTokenType() != KQLLexerASSIGN {
+			usageStart = i
+			break
+		}
+		name := tabularBindingName(tokens[i+1].GetText(), budget)
+		rhsStart := i + 3
+		rhsEnd := findLetRHSBoundary(tokens, rhsStart, budget)
+		if rhsEnd < rhsStart {
+			return false, false
+		}
+		budget.reserveMetadata(1, len(name)+32)
+		entryID := "let@" + strconv.Itoa(tokens[i+1].GetTokenIndex()) + ":" + name
+		entry := parseBinding(tokens[rhsStart:rhsEnd], scalarSubqueryBindings, entryID)
+		scalarSubqueryBindings = &scalarSubqueryScope{parent: scalarSubqueryBindings, name: name, binding: entry}
+		i = rhsEnd
+		if i < len(tokens) && tokens[i].GetTokenType() == KQLLexerSEMICOLON {
+			i++
+			continue
+		}
+		usageStart = i
+		break
+	}
+	if usageStart == 0 {
+		usageStart = len(tokens)
+	}
+	if usageStart >= len(tokens) || scalarSubqueryBindings == nil {
+		return false, false
+	}
+	rootReferences := scalarExpressionReferenceTokens(usages, budget)
+
+	budget.reserveMetadata(1, 0)
+	visited := make(map[string]bool)
+	var inspect func([]antlr.Token, *scalarSubqueryScope, *scalarSubqueryScope, map[string]bool, map[string]bool, string, bool) bool
+	inspect = func(expression []antlr.Token, env, locals *scalarSubqueryScope, shadowed, tabularFormals map[string]bool, scope string, checkScalar bool) bool {
+		if checkScalar && hasTabularToScalar(expression, env, locals, shadowed, tabularFormals, budget) {
+			return true
+		}
+		ignored := make(map[int]bool)
+		if !checkScalar {
+			markTabularToScalarArguments(expression, env, locals, shadowed, tabularFormals, ignored, budget)
+		}
+		for i, token := range expression {
+			budget.step()
+			if ignored[i] || !isKQLNameToken(token) {
+				continue
+			}
+			name := tabularBindingName(token.GetText(), budget)
+			// At the selected query level, follow only function calls. Bare scalar
+			// names are handled separately as possible let-vs-column ambiguity.
+			if scope == "root" && rootReferences[name]&1 == 0 {
+				continue
+			}
+			if i > 0 && (expression[i-1].GetTokenType() == KQLLexerDOT || expression[i-1].GetTokenType() == KQLLexerQUESTIONDOT || expression[i-1].GetTokenType() == KQLLexerPIPE) {
+				continue
+			}
+			local, ok := scalarSubqueryLookup(locals, name, budget)
+			if ok {
+				key := local.id
+				if !visited[key] {
+					budget.reserveMetadata(1, len(key))
+					visited[key] = true
+					if local.function {
+						if inspect(local.body, local.env, local.localEnv, local.parameters, local.tabularParameters, key, true) {
+							return true
+						}
+					} else if inspect(local.rhs, local.env, local.localEnv, shadowed, nil, key, true) {
+						return true
+					}
+				}
+				continue
+			}
+			if shadowed[name] {
+				continue
+			}
+			entry, ok := scalarSubqueryLookup(env, name, budget)
+			if !ok || visited[entry.id] {
+				continue
+			}
+			if entry.function && (i+1 >= len(expression) || expression[i+1].GetTokenType() != KQLLexerLPAREN) && (scope == "root" || len(expression) != 1) {
+				continue
+			}
+			budget.reserveMetadata(1, len(entry.id))
+			visited[entry.id] = true
+			if entry.function {
+				if inspect(entry.body, entry.env, entry.localEnv, entry.parameters, entry.tabularParameters, entry.id, true) {
+					return true
+				}
+			} else if inspect(entry.rhs, entry.env, entry.localEnv, shadowed, nil, entry.id, true) {
+				return true
+			}
+		}
+		return false
+	}
+	possible := false
+	root := tokens[usageStart:]
+	for i, token := range root {
+		budget.step()
+		if !isKQLNameToken(token) {
+			continue
+		}
+		name := tabularBindingName(token.GetText(), budget)
+		if rootReferences[name]&2 == 0 {
+			continue
+		}
+		if entry, ok := scalarSubqueryLookup(scalarSubqueryBindings, name, budget); ok && !entry.function {
+			if inspect(root[i:i+1], scalarSubqueryBindings, nil, nil, nil, "binding-probe", true) {
+				possible = true
+			}
+		}
+	}
+	return inspect(root, scalarSubqueryBindings, nil, nil, nil, "root", false) || possible, possible
+}
+
+func scalarExpressionReferenceTokens(tree antlr.Tree, budget *parseBudget) map[string]uint8 {
+	budget.reserveMetadata(1, 0)
+	references := make(map[string]uint8)
+	var visit func(antlr.Tree)
+	visit = func(node antlr.Tree) {
+		if node == nil {
+			return
+		}
+		budget.step()
+		if _, ok := node.(*LetStatementContext); ok {
+			return
+		}
+		if call, ok := node.(*FunctionCallContext); ok && call.Identifier() != nil && call.Identifier().GetStart() != nil {
+			name := tabularBindingName(call.Identifier().GetText(), budget)
+			if _, ok := references[name]; !ok {
+				budget.reserveMetadataStrings(1, name)
+			}
+			references[name] |= 1
+		}
+		if primary, ok := node.(*PrimaryExpressionContext); ok {
+			if call := primary.FunctionCall(); call != nil && call.Identifier() != nil && call.Identifier().GetStart() != nil {
+				name := tabularBindingName(call.Identifier().GetText(), budget)
+				if _, ok := references[name]; !ok {
+					budget.reserveMetadataStrings(1, name)
+				}
+				references[name] |= 1
+			} else if identifier := primary.Identifier(); identifier != nil && identifier.GetStart() != nil {
+				name := tabularBindingName(identifier.GetText(), budget)
+				if _, ok := references[name]; !ok {
+					budget.reserveMetadataStrings(1, name)
+				}
+				references[name] |= 2
+			}
+		}
+		for i := 0; i < node.GetChildCount(); i++ {
+			visit(node.GetChild(i))
+		}
+	}
+	visit(tree)
+	return references
+}
+
+func expressionIsTabular(tokens []antlr.Token, env *scalarSubqueryScope, budget *parseBudget) bool {
+	for len(tokens) >= 2 && tokens[0].GetTokenType() == KQLLexerLPAREN && matchingKQLToken(tokens, 0, budget) == len(tokens)-1 {
+		tokens = tokens[1 : len(tokens)-1]
+	}
+	if len(tokens) == 0 {
+		return false
+	}
+	if containsKQLTokenType(tokens, KQLLexerPIPE, budget) {
+		return true
+	}
+	switch tokens[0].GetTokenType() {
+	case KQLLexerDATATABLE, KQLLexerEXTERNALDATA, KQLLexerUNION:
+		return true
+	}
+	if !isKQLNameToken(tokens[0]) {
+		return false
+	}
+	name := tabularBindingName(tokens[0].GetText(), budget)
+	if len(tokens) == 1 {
+		if binding, ok := scalarSubqueryLookup(env, name, budget); ok {
+			return binding.tabular
+		}
+		return true
+	}
+	if len(tokens) > 1 && tokens[1].GetTokenType() == KQLLexerLPAREN {
+		if binding, ok := scalarSubqueryLookup(env, name, budget); ok {
+			return binding.function && binding.tabular
+		}
+		switch strings.ToLower(name) {
+		case "materialize", "table", "database", "cluster", "workspace", "app", "externaldata", "datatable":
+			return true
+		}
+	}
+	return false
+}
+
+func matchingKQLToken(tokens []antlr.Token, open int, budget *parseBudget) int {
+	if open < 0 || open >= len(tokens) || tokens[open].GetTokenType() != KQLLexerLPAREN {
+		return -1
+	}
+	depth := 0
+	for i := open; i < len(tokens); i++ {
+		budget.step()
+		switch tokens[i].GetTokenType() {
+		case KQLLexerLPAREN:
+			depth++
+		case KQLLexerRPAREN:
+			depth--
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+func scalarToScalarArgument(tokens []antlr.Token, start int, budget *parseBudget) (int, []antlr.Token, bool) {
+	if start+1 >= len(tokens) || tokens[start].GetTokenType() != KQLLexerTOSCALAR || tokens[start+1].GetTokenType() != KQLLexerLPAREN {
+		return start, nil, false
+	}
+	end := matchingKQLToken(tokens, start+1, budget)
+	if end < 0 {
+		return start, nil, false
+	}
+	return end, tokens[start+2 : end], true
+}
+
+func isTabularToScalarArgument(argument []antlr.Token, env, locals *scalarSubqueryScope, shadowed, tabularFormals map[string]bool, budget *parseBudget) bool {
+	for len(argument) >= 2 && argument[0].GetTokenType() == KQLLexerLPAREN && matchingKQLToken(argument, 0, budget) == len(argument)-1 {
+		argument = argument[1 : len(argument)-1]
+	}
+	if containsKQLTokenType(argument, KQLLexerPIPE, budget) {
+		return true
+	}
+	if len(argument) == 1 && isKQLNameToken(argument[0]) {
+		name := tabularBindingName(argument[0].GetText(), budget)
+		if shadowed[name] {
+			return tabularFormals[name]
+		}
+		if binding, ok := scalarSubqueryLookup(locals, name, budget); ok {
+			return binding.tabular
+		}
+		return expressionIsTabular(argument, env, budget)
+	}
+	if len(argument) > 0 && isKQLNameToken(argument[0]) {
+		name := tabularBindingName(argument[0].GetText(), budget)
+		if len(argument) > 1 && argument[1].GetTokenType() == KQLLexerLPAREN {
+			if binding, ok := scalarSubqueryLookup(locals, name, budget); ok {
+				return binding.function && binding.tabular
+			}
+			if binding, ok := scalarSubqueryLookup(env, name, budget); ok {
+				return binding.function && binding.tabular
+			}
+			switch strings.ToLower(name) {
+			case "materialize", "table", "database", "cluster", "workspace", "app", "externaldata", "datatable":
+				return true
+			}
+		}
+	}
+	return expressionIsTabular(argument, env, budget)
+}
+
+func hasTabularToScalar(tokens []antlr.Token, env, locals *scalarSubqueryScope, shadowed, tabularFormals map[string]bool, budget *parseBudget) bool {
+	for i := 0; i < len(tokens); i++ {
+		budget.step()
+		end, argument, ok := scalarToScalarArgument(tokens, i, budget)
+		if !ok {
+			continue
+		}
+		if isTabularToScalarArgument(argument, env, locals, shadowed, tabularFormals, budget) {
+			return true
+		}
+		i = end
+	}
+	return false
+}
+
+func markTabularToScalarArguments(tokens []antlr.Token, env, locals *scalarSubqueryScope, shadowed, tabularFormals map[string]bool, ignored map[int]bool, budget *parseBudget) {
+	for i := 0; i < len(tokens); i++ {
+		budget.step()
+		end, argument, ok := scalarToScalarArgument(tokens, i, budget)
+		if !ok {
+			continue
+		}
+		if isTabularToScalarArgument(argument, env, locals, shadowed, tabularFormals, budget) {
+			for j := i; j <= end; j++ {
+				budget.step()
+				ignored[j] = true
+			}
+		}
+		i = end
+	}
+}
+
+func isKQLNameToken(token antlr.Token) bool {
+	if token == nil {
+		return false
+	}
+	switch token.GetTokenType() {
+	case KQLLexerIDENTIFIER, KQLLexerQUOTED_IDENTIFIER, KQLLexerCLIENT_PARAMETER:
+		return true
+	default:
+		return false
+	}
 }
 
 type tabularUDFReference struct {
@@ -555,7 +989,7 @@ func tabularUDFDefinitionTokens(tokens []antlr.Token, budget *parseBudget) ([]an
 		}
 		end := findLetRHSBoundary(tokens, i+3, budget)
 		rhs := tokens[i+3 : end]
-		if _, _, _, _, candidate := tabularFunctionShape(rhs, budget); candidate {
+		if _, _, _, _, candidate := tabularFunctionShape(rhs, budget); candidate || containsKQLTokenType(rhs, KQLLexerTOSCALAR, budget) {
 			return tokens, true
 		}
 		i = end
@@ -565,6 +999,16 @@ func tabularUDFDefinitionTokens(tokens []antlr.Token, budget *parseBudget) ([]an
 		i++
 	}
 	return nil, false
+}
+
+func containsKQLTokenType(tokens []antlr.Token, tokenType int, budget *parseBudget) bool {
+	for _, token := range tokens {
+		budget.step()
+		if token.GetTokenType() == tokenType {
+			return true
+		}
+	}
+	return false
 }
 
 // walkKQLQuery skips function bodies while retaining the existing walk for
@@ -602,13 +1046,25 @@ func removeUsedUDFSourceNames(sources []string, usage *tabularUDFUsage, budget *
 }
 
 func tabularUDFDiagnostic(errors []string, usage *tabularUDFUsage, budget *parseBudget) []string {
-	if usage == nil || len(usage.functions) == 0 {
+	if usage == nil || len(usage.functions) == 0 && !usage.scalarSubquery {
 		return errors
 	}
 	for _, message := range errors {
 		if strings.Contains(message, "tabular user-defined function dataflow") {
 			return errors
 		}
+	}
+	if usage.scalarSubquery {
+		message := "unsupported scalar subquery dataflow: reachable toscalar expressions over tabular results are not represented"
+		if usage.scalarSubqueryAmbiguous {
+			message = "incomplete scalar subquery dataflow: a scalar let reference may resolve to a toscalar tabular subquery or a row column; the binding is unresolved without schema"
+		}
+		budget.reserveMetadataStrings(1, message)
+		budget.reserveOutput(1)
+		errors = append(errors, message)
+	}
+	if len(usage.functions) == 0 {
+		return errors
 	}
 	names := make([]string, 0, len(usage.functions))
 	budget.reserveWork(len(usage.functions))

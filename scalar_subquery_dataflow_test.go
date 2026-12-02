@@ -1,0 +1,172 @@
+package kql
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestReachableScalarTabularSubqueriesMakeDataflowIncomplete(t *testing.T) {
+	queries := map[string]string{
+		"scalar function":                  `let X=(n:long){toscalar(U | count)}; T | where A==X(1)`,
+		"zero argument scalar function":    `let X=(){toscalar(U|count)}; T|where X()==1`,
+		"scalar let":                       `let n=toscalar(U | count); T | where A==n`,
+		"nested tabular udf":               `let F=(){U | where V==1}; let X=(n:long){toscalar(F() | count)}; T | where A==X(1)`,
+		"compact tabular udf":              `let F=(){U}; let X=(n:long){toscalar(F() | count)}; T | where A==X(1)`,
+		"tabular let alias":                `let Y=U; let F=(n:long){toscalar(Y | count)}; T | where A==F(1)`,
+		"nested scalar udf":                `let Inner=(n:long){toscalar(U | count)}; let X=(n:long){Inner(n)}; T | where A==X(1)`,
+		"global scalar let":                `let Q=toscalar(U | count); let X=(n:long){Q+n}; T | where A==X(1)`,
+		"global scalar let transitive":     `let Q=toscalar(U | count); let X=(n:long){Q+n}; let Outer=(n:long){X(n)}; T | where A==Outer(1)`,
+		"datatable subquery":               `let F=(n:long){toscalar(datatable(x:long)[1] | count)}; T | where A==F(1)`,
+		"pipe-free datatable argument":     `let F=(n:long){toscalar(datatable(x:long)[1])}; T | where A==F(1)`,
+		"bare table argument":              `let F=(n:long){toscalar(U)}; T | where A==F(1)`,
+		"tabular UDF argument":             `let F2=(){U}; let X=(n:long){toscalar(F2())}; T | where A==X(1)`,
+		"tabular formal argument":          `let F=(T:(a:int)){toscalar(T)}; U | where A==F(U)`,
+		"function call shares column name": `let X=(n:long){toscalar(U|count)}; T|extend X=1|where X(1)==2`,
+		"nested call shares column name":   `let X=(n:long){toscalar(U|count)}; let Outer=(){X(1)}; T|extend X=1|where Outer()==2`,
+		"bare scalar column ambiguity":     `let U=datatable(v:long)[1]; let X=toscalar(U|count); T|extend X=1|where B==X`,
+		"datatable column ambiguity":       `let U=datatable(v:long)[1]; let X=toscalar(U|count); datatable(X:long)[1]|where X==1`,
+		"referenced local scalar alias":    `let Q=toscalar(U | count); let F=(n:long){let A=Q; A}; T | where A==F(1)`,
+	}
+	for name, query := range queries {
+		t.Run(name, func(t *testing.T) {
+			if errors := Validate(query); len(errors) != 0 {
+				t.Fatalf("Microsoft-valid KQL rejected by syntax validator: %v", errors)
+			}
+			extract := ExtractConditions(query)
+			extractContext := ExtractConditionsContext(context.Background(), query)
+			analyze := AnalyzeQuery(query)
+			analyzeContext := AnalyzeQueryContext(context.Background(), query)
+			for api, result := range map[string]struct {
+				errors  []string
+				sources []string
+				flow    *QueryDataflow
+			}{
+				"extract":         {extract.Errors, extract.DataSources, extract.Dataflow},
+				"extract context": {extractContext.Errors, extractContext.DataSources, extractContext.Dataflow},
+				"analyze":         {analyze.Errors, analyze.DataSources, analyze.Dataflow},
+				"analyze context": {analyzeContext.Errors, analyzeContext.DataSources, analyzeContext.Dataflow},
+			} {
+				joinedErrors := strings.Join(result.errors, " ")
+				if !strings.Contains(joinedErrors, "scalar subquery dataflow") && !strings.Contains(joinedErrors, "scalar let reference may resolve") {
+					t.Errorf("%s errors = %q, want explicit incomplete scalar-subquery or binding-ambiguity diagnostic", api, result.errors)
+				}
+				if result.flow != nil && result.flow.Complete {
+					t.Errorf("%s published complete rowset dataflow: %+v", api, result.flow)
+				}
+				wantSources := []string{"T"}
+				if name == "tabular formal argument" {
+					wantSources = []string{"U"}
+				}
+				if name == "scalar let" || name == "global scalar let" || name == "global scalar let transitive" || name == "tabular let alias" || name == "referenced local scalar alias" {
+					wantSources = []string{"U", "T"}
+				}
+				if name == "datatable column ambiguity" {
+					wantSources = nil
+				}
+				if !reflect.DeepEqual(result.sources, wantSources) {
+					t.Errorf("%s sources = %q, want %q", api, result.sources, wantSources)
+				}
+			}
+		})
+	}
+}
+
+func TestUnreachableAndScalarOnlyBindingsKeepCompleteDataflow(t *testing.T) {
+	for name, query := range map[string]string{
+		"unused subquery let":            `let n=toscalar(U | count); T | where A==1`,
+		"unused scalar function":         `let X=(n:long){toscalar(U | count)}; T | where A==1`,
+		"scalar formal shadows global":   `let Q=toscalar(U | count); let F=(Q:long){Q + 1}; T | where A==F(1)`,
+		"nested formal shadows global":   `let Q=toscalar(U | count); let Inner=(Q:long){Q}; let Outer=(Q:long){Inner(1)}; T | where A==Outer(1)`,
+		"scalar toscalar argument":       `let F=(n:long){toscalar(n)}; T | where A==F(1)`,
+		"grouped scalar formal":          `let F=(n:long){toscalar((((n))))}; T | where A==F(1)`,
+		"grouped second scalar formal":   `let F=(a:long,b:string){toscalar(((b)))}; T | where A==F(1,"x")`,
+		"scalar toscalar expression":     `let F=(n:long){toscalar(1+2)}; T | where A==F(1)`,
+		"member name not a binding":      `let Q=toscalar(U | count); T | where Payload.Q==1`,
+		"project alias is not a read":    `let X=toscalar(U|count); T|project X=1`,
+		"project field list role":        `let X=toscalar(U|count); T|project-away X`,
+		"extend alias is not a read":     `let X=toscalar(U|count); T|extend X=1`,
+		"rename target is not a read":    `let X=toscalar(U|count); T|project-rename X=A`,
+		"summarize alias is not a read":  `let X=toscalar(U|count); T|summarize X=count()`,
+		"uninvoked scalar function name": `let X=(){toscalar(U | count)}; T | where X==1`,
+		"member function name":           `let X=(){toscalar(U | count)}; T | where Payload.X(1)==1`,
+		"local declaration order":        `let Q=1; let U=datatable(x:int)[1]; let F=(){let A=Q; let Q=toscalar(U|count); A}; T | where B==F()`,
+		"used ordinary scalar function":  `let Add=(n:long){n+1}; T | where A==Add(1)`,
+		"unused local subquery":          `let U=datatable(B:long)[2]; let F=(n:long){let Q=toscalar(U | count); n}; T | where A==F(1)`,
+		"local shadows global subquery":  `let Q=toscalar(U | count); let F=(n:long){let Q=n; Q}; T | where A==F(1)`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			extract := ExtractConditions(query)
+			analyze := AnalyzeQuery(query)
+			for api, result := range map[string]struct {
+				errors  []string
+				sources []string
+				flow    *QueryDataflow
+			}{
+				"extract": {extract.Errors, extract.DataSources, extract.Dataflow},
+				"analyze": {analyze.Errors, analyze.DataSources, analyze.Dataflow},
+			} {
+				if len(result.errors) != 0 || result.flow == nil || !result.flow.Complete {
+					t.Errorf("%s should retain a complete dataflow: errors=%q flow=%+v", api, result.errors, result.flow)
+				}
+				wantSources := []string{"T"}
+				if name == "unused subquery let" || name == "scalar formal shadows global" || name == "nested formal shadows global" || name == "local shadows global subquery" || name == "member name not a binding" || strings.Contains(name, "alias is not a read") || name == "rename target is not a read" || name == "project field list role" {
+					wantSources = []string{"U", "T"}
+				}
+				if !reflect.DeepEqual(result.sources, wantSources) {
+					t.Errorf("%s sources = %q, want %q", api, result.sources, wantSources)
+				}
+			}
+		})
+	}
+}
+
+func TestInlineToScalarKeepsExistingNestedPipelineDataflow(t *testing.T) {
+	query := `let a=1; T | extend x=toscalar(U | count)`
+	type resultView struct {
+		errors  []string
+		sources []string
+		flow    *QueryDataflow
+	}
+	queries := map[string]string{
+		"extract":                      query,
+		"analyze":                      query,
+		"extract with scalar function": "let Add=(n:long){n+1}; T | extend x=toscalar(U | count)",
+		"analyze with scalar function": "let Add=(n:long){n+1}; T | extend x=toscalar(U | count)",
+	}
+	for name, input := range queries {
+		var result resultView
+		if strings.HasPrefix(name, "analyze") {
+			parsed := AnalyzeQuery(input)
+			result = resultView{parsed.Errors, parsed.DataSources, parsed.Dataflow}
+		} else {
+			parsed := ExtractConditions(input)
+			result = resultView{parsed.Errors, parsed.DataSources, parsed.Dataflow}
+		}
+		if strings.Contains(strings.Join(result.errors, " "), "scalar subquery dataflow") {
+			t.Errorf("%s mislabeled an already represented inline subquery: %v", name, result.errors)
+		}
+		if result.flow == nil || result.flow.Complete {
+			t.Errorf("%s should retain the existing incomplete nested-pipeline model: %+v", name, result.flow)
+		}
+		if !reflect.DeepEqual(result.sources, []string{"T", "U"}) {
+			t.Errorf("%s sources = %q, want [T U]", name, result.sources)
+		}
+	}
+}
+
+func TestLongScalarLetPrefixUsesBoundedLexicalEnvironment(t *testing.T) {
+	var query strings.Builder
+	for i := 0; i < 500; i++ {
+		fmt.Fprintf(&query, "let v%d=1;", i)
+	}
+	query.WriteString("let U=datatable(v:long)[1]; let F=(n:long){toscalar(U|count)}; T | where A==F(1)")
+	limits := defaultParseLimits()
+	limits.maxWork = 2000000
+	result := extractConditionsContext(context.Background(), query.String(), limits)
+	if !strings.Contains(strings.Join(result.Errors, " "), "scalar subquery dataflow") {
+		t.Fatalf("long let prefix should exercise bounded reachable-function analysis: errors=%q flow=%+v", result.Errors, result.Dataflow)
+	}
+}

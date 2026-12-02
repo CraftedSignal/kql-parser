@@ -80,7 +80,7 @@ func TestWrapperSourceDependenciesPublic(t *testing.T) {
 				if err = json.Unmarshal(b, &got); err != nil {
 					t.Fatal(err)
 				}
-				if len(got.Errors) > 0 || !reflect.DeepEqual(got.DataSources, tc.exact) || !reflect.DeepEqual(got.Patterns, tc.patterns) {
+				if hasErrorsOtherThanScalarSubquery(got.Errors) || !reflect.DeepEqual(got.DataSources, tc.exact) || !reflect.DeepEqual(got.Patterns, tc.patterns) {
 					t.Errorf("sources=%q patterns=%q errors=%q; want %q %q", got.DataSources, got.Patterns, got.Errors, tc.exact, tc.patterns)
 				}
 			}

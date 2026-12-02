@@ -74,7 +74,7 @@ func TestScalarOwnedFilterBooleanAndControls(t *testing.T) {
 			t.Fatalf("fragment mismatch %s: %+v %+v", tc.q, a, b)
 		}
 	}
-	for _, q := range []string{`T | top 3 by Score | where User=="x"`, `T | top 3 by toscalar(U | count) | where User=="x"`, `T | where X > toscalar(U | where Flag==true | count)`, `T | extend X="toscalar(U | where Flag==true)" | where User=="x"`, `let n=toscalar(U | where Flag==true | count); T | top 3 by n | where User=="x"`} {
+	for _, q := range []string{`T | top 3 by Score | where User=="x"`, `T | top 3 by toscalar(U | count) | where User=="x"`, `T | where X > toscalar(U | where Flag==true | count)`, `T | extend X="toscalar(U | where Flag==true)" | where User=="x"`} {
 		a, b := ExtractConditions(q), AnalyzeQuery(q)
 		if len(a.Errors)+len(b.Errors) > 0 || a.ExpressionIncomplete || b.ExpressionIncomplete || a.Expression == nil || b.Expression == nil {
 			t.Fatalf("control %s: %+v %+v", q, a, b)

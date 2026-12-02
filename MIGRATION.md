@@ -45,6 +45,13 @@ cannot be represented faithfully; the following opaque scope does not imply
 the field is raw input. A nil graph accompanies syntax or resource failures.
 This metadata does not implement query execution. Consumers should preserve
 the expression tree and reject predicates or stage effects they cannot run.
+Reachable scalar function calls whose bodies contain `toscalar` over a tabular
+subquery now produce a bounded diagnostic and incomplete rowset dataflow, because
+the inner stages are not part of the outer graph. A bare scalar let reference
+that may reach such a subquery produces an ambiguity diagnostic when its name
+could also resolve to a row column. Unused bindings and scalar-only `toscalar`
+expressions remain complete; inline subqueries retain their existing
+nested-pipeline representation.
 
 `ComputedFields` and `ComputedExpressions` now index parser-produced names by
 their exact spelling. A query assigning `Fresh` does not also define `fresh`.
