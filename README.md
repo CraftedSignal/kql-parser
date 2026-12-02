@@ -849,12 +849,19 @@ does not check whether referenced tables, columns, or functions exist.
 For semicolon-separated KQL batches, use `ParseBatch`/`ParseBatchContext` and
 `ValidateBatch`/`ValidateBatchContext`. Each top-level tabular expression gets
 an independent `ParseResult` in authored order, with a UTF-8 byte `SourceSpan`
-into the original batch. `let` and `set` statements apply only to later results;
-each result keeps its own conditions, pipelines, and dataflow IDs. As with
+into the original batch. `let`, `set`, and `declare query_parameters(...)` statements apply only to later results;
+each result keeps its own conditions, pipelines, and dataflow IDs. Batch validation
+is syntax-only: it does not bind parameter types or enforce semantic constraints
+such as the documented restriction against defaults for `dynamic` parameters. As with
 `ExtractConditions`, a result's `DataSources` includes physical sources from
 visible let RHSs even when those bindings are unused or later shadowed. Batch
-validation checks every result under one shared parser budget. The existing
-single-query APIs retain their one-result behavior.
+validation checks every result under one shared parser budget. The extractor
+retains conditions proven necessary and independent of query parameter references,
+withholds affected conditions and dataflow, and marks the expression incomplete
+because it cannot resolve column-versus-variable precedence without an input schema.
+Root partition and mv-apply scopes are withheld with their missing dataflow owners.
+It returns an explicit diagnostic for these cases.
+The existing single-query APIs retain their one-result behavior.
 
 ### Advanced Usage
 

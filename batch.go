@@ -50,7 +50,7 @@ func ParseBatchContext(ctx context.Context, query string) (result *ParseBatchRes
 	prefixBytes := 0
 	for _, segment := range segments {
 		budget.step()
-		if isKQLBatchDeclaration(segment.firstToken) {
+		if isKQLBatchDeclaration(segment.firstToken) || strings.EqualFold(segment.firstText, "declare") {
 			declaration := query[segment.start:segment.end]
 			if diagnostics := validateBatchDeclaration(declaration, budget); len(diagnostics) != 0 {
 				result.Errors = diagnostics
@@ -146,7 +146,7 @@ func ValidateBatchContext(ctx context.Context, query string) (errs []string) {
 	results := 0
 	for _, segment := range segments {
 		budget.step()
-		if isKQLBatchDeclaration(segment.firstToken) {
+		if isKQLBatchDeclaration(segment.firstToken) || strings.EqualFold(segment.firstText, "declare") {
 			if diagnostics := validateBatchDeclaration(query[segment.start:segment.end], budget); len(diagnostics) != 0 {
 				return diagnostics
 			}
@@ -235,6 +235,7 @@ func isKQLBatchDeclaration(kind int) bool {
 type kqlBatchSegment struct {
 	start, end int
 	firstToken int
+	firstText  string
 }
 
 // kqlBatchSegments uses lexer tokens so semicolons in strings and comments are
@@ -270,7 +271,7 @@ func kqlBatchSegments(query string, budget *parseBudget) ([]kqlBatchSegment, str
 		if startToken < 0 {
 			return
 		}
-		segments = append(segments, kqlBatchSegment{start: startByte, end: endByte, firstToken: tokens[startToken].GetTokenType()})
+		segments = append(segments, kqlBatchSegment{start: startByte, end: endByte, firstToken: tokens[startToken].GetTokenType(), firstText: tokens[startToken].GetText()})
 		startToken = -1
 	}
 	for i, token := range tokens {

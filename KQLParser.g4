@@ -91,6 +91,24 @@ func (p *KQLParser) makeSeriesMissingAggregationAhead() bool {
     return stream.LA(1) == KQLParserKIND && stream.LA(2) == KQLParserASSIGN && stream.LA(4) == KQLParserON
 }
 
+func (p *KQLParser) queryParameterDefaultConstructorAhead() bool {
+    name, open := p.GetTokenStream().LT(1), p.GetTokenStream().LT(2)
+    if name == nil || open == nil || open.GetTokenType() != KQLParserLPAREN { return false }
+    switch name.GetText() {
+    case "bool", "date", "datetime", "decimal", "double", "dynamic", "guid", "int", "long", "real", "timespan":
+        return true
+    }
+    return false
+}
+
+func (p *KQLParser) queryParametersDeclarationAhead() bool {
+    name, open := p.GetTokenStream().LT(1), p.GetTokenStream().LT(2)
+    if name == nil || open == nil || open.GetTokenType() != KQLParserLPAREN {
+        return false
+    }
+    return name.GetText() == "query_parameters"
+}
+
 func (p *KQLParser) scanOutputAhead() bool {
     token := p.GetTokenStream().LT(1)
     if token == nil || token.GetStop()-token.GetStart()+1 > 4 { return false }
@@ -178,7 +196,26 @@ aliasStatement
 
 declareStatement
     : DECLARE PATTERN identifier ASSIGN patternDefinition
+    | DECLARE {p.queryParametersDeclarationAhead()}? identifier LPAREN queryParameterDeclaration (COMMA queryParameterDeclaration)* RPAREN
     | DECLARE identifier COLON typeSpecifier
+    ;
+
+queryParameterDeclaration
+    : queryParameterName COLON typeSpecifier (ASSIGN queryParameterDefault)?
+    ;
+
+queryParameterName
+    : identifier
+    | QUOTED_IDENTIFIER
+    ;
+
+// Kusto query-parameter defaults are scalar constants (or a bare identifier),
+// not arbitrary arithmetic or function expressions. Keep this syntax-only;
+// type compatibility, including dynamic defaults, belongs to semantic binding.
+queryParameterDefault
+    : (PLUS | MINUS)? (literal | {p.queryParameterDefaultConstructorAhead()}? typeSpecifier LPAREN literal RPAREN)
+    | TYPEOF LPAREN typeSpecifier RPAREN
+    | identifier
     ;
 
 patternStatement

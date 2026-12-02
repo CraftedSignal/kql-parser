@@ -140,6 +140,150 @@
       "batch": true
     },
     {
+      "name": "batch query parameters multiple scalar defaults",
+      "query": "declare query_parameters(s:string='x', n:long=-1, d:datetime=datetime(2020-01-01)); T | where X == s",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameters with declaration trivia",
+      "query": "declare  query_parameters\n(p:string='x' // end default\n); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameter default +1",
+      "query": "declare query_parameters(p:long=+1); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameter default -1d",
+      "query": "declare query_parameters(p:long=-1d); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameter default long(1)",
+      "query": "declare query_parameters(p:long=long(1)); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameter default real(1.2)",
+      "query": "declare query_parameters(p:long=real(1.2)); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameter default datetime(2020-01-01)",
+      "query": "declare query_parameters(p:long=datetime(2020-01-01)); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameter default timespan(1d)",
+      "query": "declare query_parameters(p:long=timespan(1d)); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameter default guid(00000000-0000-0000-0000-000000000001)",
+      "query": "declare query_parameters(p:long=guid(00000000-0000-0000-0000-000000000001)); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameter rejects arithmetic default",
+      "query": "declare query_parameters(p:long=1+2); T | where X == p",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "batch query parameter constructor typeof(long)",
+      "query": "declare query_parameters(p:long=typeof(long)); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameter constructor typeof(foo)",
+      "query": "declare query_parameters(p:long=typeof(foo)); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameter constructor date(1)",
+      "query": "declare query_parameters(p:long=date(1)); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameter constructor bool(true)",
+      "query": "declare query_parameters(p:long=bool(true)); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameter constructor dynamic(1)",
+      "query": "declare query_parameters(p:long=dynamic(1)); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameter rejects function default sin(1)",
+      "query": "declare query_parameters(p:long=sin(1)); T | where X == p",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "batch query parameter rejects function default string('x')",
+      "query": "declare query_parameters(p:long=string('x')); T | where X == p",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "batch query parameters rejects uppercase declare",
+      "query": "DECLARE query_parameters(p:string='x'); T | where X == p",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "batch query parameters rejects uppercase keyword",
+      "query": "declare QUERY_PARAMETERS(p:string='x'); T | where X == p",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "batch query parameters quoted name",
+      "query": "declare query_parameters(['p']:string='x'); T | where X == 1",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameters case-insensitive use",
+      "query": "declare query_parameters(P:string='x'); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameters requires semicolon before result",
+      "query": "declare query_parameters(p:string='x') T | where X == p",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "batch query parameters rejects missing default",
+      "query": "declare query_parameters(p:string=); T | where X == p",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "batch query parameters rejects trailing comma",
+      "query": "declare query_parameters(p:string='x',); T | where X == p",
+      "valid": false,
+      "batch": true
+    },
+    {
       "name": "batch trailing declaration",
       "query": "T | where X == 1; let x = 2;",
       "valid": true,
@@ -190,6 +334,36 @@
     {
       "name": "batch malformed trailing let",
       "query": "T | where X == 1; let = 2;",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "batch query parameters scalar defaults",
+      "query": "declare query_parameters(start:datetime = datetime(2026-01-01), count:long = -1, enabled:bool = true, label:string = 'x'); T | where Count == count;",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameters without defaults",
+      "query": "declare query_parameters(p:dynamic, id:guid, amount:decimal); T | where X == p;",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameters dynamic literal default",
+      "query": "declare query_parameters(p:dynamic = dynamic({'x': 1})); T | where X == p;",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch malformed query parameters default",
+      "query": "declare query_parameters(p:long = ); T | where X == 1;",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "batch malformed query parameters list",
+      "query": "declare query_parameters(p:string = 'x',); T | where X == p;",
       "valid": false,
       "batch": true
     },
