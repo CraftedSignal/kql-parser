@@ -46,6 +46,9 @@ type KQLParserListener interface {
 	// EnterQueryParameterDefault is called when entering the queryParameterDefault production.
 	EnterQueryParameterDefault(c *QueryParameterDefaultContext)
 
+	// EnterQueryParameterDefaultConstructorBody is called when entering the queryParameterDefaultConstructorBody production.
+	EnterQueryParameterDefaultConstructorBody(c *QueryParameterDefaultConstructorBodyContext)
+
 	// EnterPatternStatement is called when entering the patternStatement production.
 	EnterPatternStatement(c *PatternStatementContext)
 
@@ -642,6 +645,9 @@ type KQLParserListener interface {
 
 	// ExitQueryParameterDefault is called when exiting the queryParameterDefault production.
 	ExitQueryParameterDefault(c *QueryParameterDefaultContext)
+
+	// ExitQueryParameterDefaultConstructorBody is called when exiting the queryParameterDefaultConstructorBody production.
+	ExitQueryParameterDefaultConstructorBody(c *QueryParameterDefaultConstructorBodyContext)
 
 	// ExitPatternStatement is called when exiting the patternStatement production.
 	ExitPatternStatement(c *PatternStatementContext)

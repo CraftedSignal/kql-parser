@@ -100,6 +100,14 @@ func (s *BaseKQLParserListener) EnterQueryParameterDefault(ctx *QueryParameterDe
 // ExitQueryParameterDefault is called when production queryParameterDefault is exited.
 func (s *BaseKQLParserListener) ExitQueryParameterDefault(ctx *QueryParameterDefaultContext) {}
 
+// EnterQueryParameterDefaultConstructorBody is called when production queryParameterDefaultConstructorBody is entered.
+func (s *BaseKQLParserListener) EnterQueryParameterDefaultConstructorBody(ctx *QueryParameterDefaultConstructorBodyContext) {
+}
+
+// ExitQueryParameterDefaultConstructorBody is called when production queryParameterDefaultConstructorBody is exited.
+func (s *BaseKQLParserListener) ExitQueryParameterDefaultConstructorBody(ctx *QueryParameterDefaultConstructorBodyContext) {
+}
+
 // EnterPatternStatement is called when production patternStatement is entered.
 func (s *BaseKQLParserListener) EnterPatternStatement(ctx *PatternStatementContext) {}
 

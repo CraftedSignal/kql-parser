@@ -1545,6 +1545,270 @@
       "name": "dynamic comment around scalar accepted",
       "query": "print x=dynamic(1 //comment\n)",
       "valid": true
+    },
+    {
+      "name": "signed integer default minus",
+      "query": "declare query_parameters(p:long=-1); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "signed decimal default plus",
+      "query": "declare query_parameters(p:long=+1.2); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "signed hex default minus",
+      "query": "declare query_parameters(p:long=-0x10); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "signed timespan defaults",
+      "query": "declare query_parameters(p:timespan=-1d, q:timespan=+1.2m); T | where X == 1",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "signed default rejects separated operator sign",
+      "query": "declare query_parameters(p:long=- 1); T | where X == 1",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "signed default rejects boolean",
+      "query": "declare query_parameters(p:long=-true); T | where X == 1",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "signed default rejects string",
+      "query": "declare query_parameters(p:string=+'abc'); T | where X == 1",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "signed default rejects null",
+      "query": "declare query_parameters(p:long=-null); T | where X == 1",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "signed default rejects datetime constructor",
+      "query": "declare query_parameters(p:datetime=-datetime(2020-01-01)); T | where X == 1",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "signed default rejects guid constructor",
+      "query": "declare query_parameters(p:guid=-guid(00000000-0000-0000-0000-000000000000)); T | where X == 1",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "signed default rejects long constructor",
+      "query": "declare query_parameters(p:long=-long(1)); T | where X == 1",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "datetime constructor default",
+      "query": "declare query_parameters(p:datetime=date(2022-01-01)); print p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "time constructor default",
+      "query": "declare query_parameters(p:timespan=time(1d)); print p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "int constructor empty body",
+      "query": "declare query_parameters(p:int=int()); print p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "int constructor opaque body",
+      "query": "declare query_parameters(p:int=int(foo)); print p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "int constructor arithmetic opaque body",
+      "query": "declare query_parameters(p:int=int(1+1)); print p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "int constructor comma opaque body",
+      "query": "declare query_parameters(p:int=int(1,2)); print p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "int constructor array body",
+      "query": "declare query_parameters(p:int=int([1,2])); print p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "int constructor object body",
+      "query": "declare query_parameters(p:int=int({\"x\":1})); print p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "int constructor string body",
+      "query": "declare query_parameters(p:int=int('abc')); print p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "int constructor allows open paren in string body",
+      "query": "declare query_parameters(p:int=int('a(b')); print p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "int constructor doubled quote string body",
+      "query": "declare query_parameters(p:int=int('a''b')); print p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "int constructor rejects nested calls",
+      "query": "declare query_parameters(p:int=int(foo(1))); print p",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "int constructor rejects nested call after comma",
+      "query": "declare query_parameters(p:int=int(1,foo(2))); print p",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "int constructor rejects newline before operator",
+      "query": "declare query_parameters(p:int=int(1\n+2)); print p",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "int constructor rejects newline after operator",
+      "query": "declare query_parameters(p:int=int(1 +\n2)); print p",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "int constructor rejects newline after comma",
+      "query": "declare query_parameters(p:int=int(1,\n2)); print p",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "int constructor rejects newline before close",
+      "query": "declare query_parameters(p:int=int(1 \n)); print p",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "int constructor rejects newline before empty close",
+      "query": "declare query_parameters(p:int=int(\n)); print p",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "int constructor rejects close paren in string body",
+      "query": "declare query_parameters(p:int=int('a)b')); print p",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "int constructor rejects close paren after doubled quote",
+      "query": "declare query_parameters(p:int=int('a''b)c')); print p",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "int constructor rejects whitespace before opener",
+      "query": "declare query_parameters(p:int=int (1)); print p",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "dynamic constructor accepts negative integer",
+      "query": "declare query_parameters(p:dynamic=dynamic(-1)); T | where X == 1",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "dynamic constructor accepts spaced negative integer",
+      "query": "declare query_parameters(p:dynamic=dynamic(- 1)); T | where X == 1",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "dynamic constructor accepts negative real",
+      "query": "declare query_parameters(p:dynamic=dynamic( -1.5 )); T | where X == 1",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "dynamic constructor rejects positive signed integer",
+      "query": "declare query_parameters(p:dynamic=dynamic(+1)); T | where X == 1",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "dynamic constructor rejects negative timespan",
+      "query": "declare query_parameters(p:dynamic=dynamic(-1d)); T | where X == 1",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "dynamic constructor rejects negative boolean",
+      "query": "declare query_parameters(p:dynamic=dynamic(-true)); T | where X == 1",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "dynamic constructor rejects negative null",
+      "query": "declare query_parameters(p:dynamic=dynamic(-null)); T | where X == 1",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "dynamic constructor rejects negative datetime",
+      "query": "declare query_parameters(p:dynamic=dynamic(-datetime(2020-01-01))); T | where X == 1",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "dynamic constructor accepts negative hex",
+      "query": "declare query_parameters(p:dynamic=dynamic(-0x10)); T | where X == 1",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "dynamic constructor accepts negative number across newline",
+      "query": "declare query_parameters(p:dynamic=dynamic(-\n1)); T | where X == 1",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "dynamic constructor rejects negative leading decimal",
+      "query": "declare query_parameters(p:dynamic=dynamic(-.5)); T | where X == 1",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "signed default rejects negative leading decimal",
+      "query": "declare query_parameters(p:real=-.5); T | where X == 1",
+      "valid": false,
+      "batch": true
     }
   ],
   "matrices": [
