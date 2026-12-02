@@ -9,6 +9,11 @@ import (
 
 func TestUsedTabularUDFHasExplicitIncompleteDataflowDiagnostic(t *testing.T) {
 	queries := map[string]string{
+		"alias unicode body":             `let F=(){let x="🙂"; Hidden}; F() | as A | join (A) on K`,
+		"body final terminator":          `let F=(){Hidden | where X==1;}; F()`,
+		"body local let":                 `let F=(){let x=1; Hidden | where X==x}; F()`,
+		"body compact name":              `let F=(){Hidden}; F()`,
+		"body spaced name":               `let F=(){ Hidden }; F()`,
 		"bare root":                      `let F = () { T | where X == 1 }; F`,
 		"empty call":                     `let F = () { T | where X == 1 }; F()`,
 		"union bare":                     `let F = () { T | where X == 1 }; union F, Events`,
@@ -96,6 +101,12 @@ func TestTabularUDFResolutionHonorsCaseAndShadowing(t *testing.T) {
 
 func TestUnusedTabularUDFBodyDoesNotLeakIntoQueryResults(t *testing.T) {
 	for label, query := range map[string]string{
+		"unicode prefix":            `let text="é"; let F=(){let x=1; HiddenTable | where Hidden==x}; Events | where Visible==2`,
+		"multiline local table":     "let F=(){\nlet t=HiddenTable | where Hidden==1;\nt\n}; Events | where Visible==2",
+		"local scalar body":         `let F=(){let t=HiddenTable | where Hidden==1; 42}; Events | where Visible==2`,
+		"local tabular body":        `let F=(){let x=1; HiddenTable | where Hidden==x}; Events | where Visible==2`,
+		"terminated body":           `let F=(){HiddenTable | where Hidden==1;}; Events | where Visible==2`,
+		"compact body":              `let F=(){HiddenTable}; Events | where Visible==2`,
 		"lambda":                    `let F = () { HiddenTable | where Hidden == 1 }; Events | where Visible == 2`,
 		"view":                      `let F = view () { HiddenTable | where Hidden == 1 }; Events | where Visible == 2`,
 		"unused materialized alias": `let F = () { HiddenTable | where Hidden == 1 }; let A = materialize(F); Events | where Visible == 2`,
@@ -147,5 +158,22 @@ func TestScalarUDFCallsAreNotTabularSourceDiagnostics(t *testing.T) {
 	}
 	if got := AnalyzeQueryContext(context.Background(), query); len(got.Errors) != 0 {
 		t.Errorf("context analysis errors = %q", got.Errors)
+	}
+}
+
+func TestFunctionBodyMaskKeepsUnicodeAliasCoordinates(t *testing.T) {
+	for _, value := range []string{"abc", "é", "🙂"} {
+		q := `let F=(){let x="` + value + `"; Hidden}; Events | as A | join (A) on K`
+		t.Run(value, func(t *testing.T) {
+			parsed, semantic := ExtractConditions(q), AnalyzeQuery(q)
+			for api, sources := range map[string][]string{"extract": parsed.DataSources, "analyze": semantic.DataSources} {
+				if !reflect.DeepEqual(sources, []string{"Events"}) {
+					t.Errorf("%s sources=%v", api, sources)
+				}
+			}
+			if len(parsed.Errors) > 0 || len(semantic.Errors) > 0 {
+				t.Fatalf("unexpected errors: %v %v", parsed.Errors, semantic.Errors)
+			}
+		})
 	}
 }
