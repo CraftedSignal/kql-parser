@@ -23,10 +23,10 @@ func TestTypedReviewOpaqueReferenceMetadata(t *testing.T) {
 		join                                                     bool
 	}{
 		{query: `T | project bag['a'][0]`},
-		{query: `T | extend d=bag['a'][0] | where d == 1`, computed: `bag['a'][0]`, sourceField: `bag['a'][0]`},
-		{query: `T | project d=bag['a'][0] | where d == 1`, projected: `d`, computed: `bag['a'][0]`, sourceField: `bag['a'][0]`},
-		{query: `T | extend d=bag['a'][0]+1 | where d == 1`, computed: `bag['a'][0]+1`},
-		{query: `T | project d=bag['a'][0]+1 | where d == 1`, projected: `d`, computed: `bag['a'][0]+1`},
+		{query: `T | extend d=bag['a'][0] | where d == 1`, computed: `bag['a'][0]`, sourceField: `bag`},
+		{query: `T | project d=bag['a'][0] | where d == 1`, projected: `d`, computed: `bag['a'][0]`, sourceField: `bag`},
+		{query: `T | extend d=bag['a'][0]+1 | where d == 1`, computed: `bag['a'][0]+1`, sourceField: `bag`},
+		{query: `T | project d=bag['a'][0]+1 | where d == 1`, projected: `d`, computed: `bag['a'][0]+1`, sourceField: `bag`},
 		{query: `T | extend d=a+bag['a'][0] | where d == 1`, computed: `a+bag['a'][0]`, sourceField: `a`},
 		{query: `T | summarize count() by bag['a'][0]`, groupExpression: `bag['a'][0]`},
 		{query: `T | join (U | project bag['a'][0]) on id`, join: true},

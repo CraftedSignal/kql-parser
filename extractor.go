@@ -1438,13 +1438,20 @@ func convertBracketAccessProtected(query string, protection *typedProtection, bu
 					// Check if key is a valid identifier (alphanumeric + underscore
 					// only) the grammar does not read as a keyword
 					if isValidPropertyKey(key) && !grammarReservedWords[strings.ToLower(key)] {
-						before := result.Len()
+						replacement := key
 						if precededByIdent {
-							result.WriteByte('.')
+							budget.reserveWork(len(replacement) + 1)
+							budget.step()
+							replacement = "." + replacement
 						}
-						result.WriteString(key)
+						if protection != nil && precededByIdent {
+							marker := protection.mark(letOrigin{source: query[i:bracketEnd], normalized: replacement, bracketReference: true}, budget)
+							budget.reserveWork(len(marker) + len(replacement))
+							replacement = marker + replacement
+						}
+						result.WriteString(replacement)
 						if recorder != nil {
-							recorder.Replace(i, bracketEnd, result.String()[before:], "")
+							recorder.Replace(i, bracketEnd, replacement, "")
 						}
 						i = bracketEnd
 						continue
@@ -1471,13 +1478,20 @@ func convertBracketAccessProtected(query string, protection *typedProtection, bu
 					// Property access with special characters in key (like obj['$kind'])
 					// Sanitize the key name
 					sanitized := sanitizeIdentifier(key)
-					before := result.Len()
+					replacement := sanitized
 					if precededByIdent {
-						result.WriteByte('.')
+						budget.reserveWork(len(replacement) + 1)
+						budget.step()
+						replacement = "." + replacement
 					}
-					result.WriteString(sanitized)
+					if protection != nil && precededByIdent {
+						marker := protection.mark(letOrigin{source: query[i:bracketEnd], normalized: replacement, bracketReference: true}, budget)
+						budget.reserveWork(len(marker) + len(replacement))
+						replacement = marker + replacement
+					}
+					result.WriteString(replacement)
 					if recorder != nil {
-						recorder.Replace(i, bracketEnd, result.String()[before:], "")
+						recorder.Replace(i, bracketEnd, replacement, "")
 					}
 					i = bracketEnd
 					continue
@@ -1498,19 +1512,29 @@ func convertBracketAccessProtected(query string, protection *typedProtection, bu
 				// Check if it ends with ]
 				if end < len(query) && query[end] == ']' {
 					// Convert [0] to ._idx0 or _idx0 depending on context
-					before := result.Len()
+					replacement := "_idx"
 					if precededByIdent {
-						result.WriteByte('.')
+						budget.reserveWork(len(replacement) + 1)
+						budget.step()
+						replacement = "." + replacement
 					}
-					result.WriteString("_idx")
 					if query[i+1] == '-' {
-						result.WriteByte('n') // n for negative
-						result.WriteString(query[i+2 : end])
+						budget.reserveWork(1 + end - i - 2)
+						budget.step()
+						replacement += "n" + query[i+2:end] // n for negative
 					} else {
-						result.WriteString(query[i+1 : end])
+						budget.reserveWork(end - i - 1)
+						budget.step()
+						replacement += query[i+1 : end]
 					}
+					if protection != nil && precededByIdent {
+						marker := protection.mark(letOrigin{source: query[i : end+1], normalized: replacement, bracketReference: true}, budget)
+						budget.reserveWork(len(marker) + len(replacement))
+						replacement = marker + replacement
+					}
+					result.WriteString(replacement)
 					if recorder != nil {
-						recorder.Replace(i, end+1, result.String()[before:], "")
+						recorder.Replace(i, end+1, replacement, "")
 					}
 					i = end + 1
 					continue
@@ -8966,7 +8990,8 @@ func (e *conditionExtractor) EnterExtendItem(ctx *ExtendItemContext) {
 		if ctx.Expression() != nil {
 			expression = ctx.Expression().GetText()
 			typedSource := e.typed.sourceOf(ctx.Expression())
-			needsAuthored := e.typed.hasOpaqueReference(ctx.Expression()) || e.typed.hasGeneratedShieldText(typedSource)
+			hasSelector := e.typed.hasBracketReference(ctx.Expression())
+			needsAuthored := hasSelector || e.typed.hasOpaqueReference(ctx.Expression()) || e.typed.hasGeneratedShieldText(typedSource)
 			if needsAuthored {
 				if authored, ok := e.sourceOwners.authoredContext(ctx.Expression(), e.budget); ok {
 					expression = authored
@@ -8984,7 +9009,7 @@ func (e *conditionExtractor) EnterExtendItem(ctx *ExtendItemContext) {
 			} else if e.typed.opaqueValueIn(ctx.Expression(), sourceField) {
 				sourceField = ""
 			}
-			if e.typed.hasNonLiteralBracketReference(ctx.Expression()) || e.typed.hasGeneratedShieldText(typedSource) {
+			if hasSelector || e.typed.hasGeneratedShieldText(typedSource) {
 				sourceField = firstFieldInSelectorExpression(expression, e.budget)
 			}
 		}
@@ -9007,6 +9032,10 @@ func extractFirstFieldFromExpression(ctx IExpressionContext) string {
 // firstFieldInExpressionText returns the first raw field argument inside an expression,
 // skipping function names, string literals, and numeric literals.
 func firstFieldInExpressionText(expr string) string {
+	return firstFieldInExpressionTextBudgeted(expr, nil)
+}
+
+func firstFieldInExpressionTextBudgeted(expr string, budget *parseBudget) string {
 	expr = strings.TrimSpace(expr)
 	if expr == "" {
 		return ""
@@ -9034,7 +9063,34 @@ func firstFieldInExpressionText(expr string) string {
 	}
 
 	for i := 0; i < len(expr); {
+		if budget != nil {
+			budget.step()
+			if next, lexical := skipKQLLexicalRegion(expr, i, len(expr), budget); lexical {
+				if isKQLCommentStart(expr, i, len(expr)) {
+					if identStart >= 0 {
+						if kqlTriviaFollowedByCall(expr, next, budget) {
+							identStart = -1
+						} else if field := flushIdent(i); field != "" {
+							return field
+						}
+					}
+				} else {
+					// Quoted literals are opaque values; comments are whitespace
+					// but cannot contribute identifiers.
+					identStart = -1
+				}
+				i = next
+				continue
+			}
+		}
 		ch := expr[i]
+		if budget != nil && identStart >= 0 && isKQLSpaceByte(ch) {
+			if kqlTriviaFollowedByCall(expr, i, budget) {
+				identStart = -1
+			} else if field := flushIdent(i); field != "" {
+				return field
+			}
+		}
 
 		if inString != 0 {
 			if ch == '\\' && i+1 < len(expr) {
@@ -9088,49 +9144,31 @@ func firstFieldInExpressionText(expr string) string {
 	return ""
 }
 
-func firstFieldInSelectorExpression(expr string, budget *parseBudget) string {
-	for i := 0; i < len(expr); i++ {
+func kqlTriviaFollowedByCall(text string, at int, budget *parseBudget) bool {
+	for at < len(text) {
 		budget.step()
-		if next, lexical := skipKQLLexicalRegion(expr, i, len(expr), budget); lexical {
-			i = next - 1
+		if isKQLSpaceByte(text[at]) {
+			at++
 			continue
 		}
-		if expr[i] != '[' {
-			continue
-		}
-		previous := i - 1
-		for previous >= 0 && (expr[previous] == ' ' || expr[previous] == '\t' || expr[previous] == '\r' || expr[previous] == '\n') {
-			previous--
-		}
-		if previous < 0 || (!isIdentChar(expr[previous]) && !strings.ContainsRune(")]'\"", rune(expr[previous]))) {
-			continue
-		}
-		depth, end := 1, i+1
-		for ; end < len(expr) && depth > 0; end++ {
-			budget.step()
-			if next, lexical := skipKQLLexicalRegion(expr, end, len(expr), budget); lexical {
-				end = next - 1
-				continue
+		if isKQLCommentStart(text, at, len(text)) {
+			next, lexical := skipKQLLexicalRegion(text, at, len(text), budget)
+			if !lexical {
+				return false
 			}
-			switch expr[end] {
-			case '[':
-				depth++
-			case ']':
-				depth--
-			}
+			at = next
+			continue
 		}
-		if depth != 0 {
-			return firstFieldInExpressionText(expr)
-		}
-		if field := firstFieldInExpressionText(expr[:i]); field != "" {
-			return field
-		}
-		if field := firstFieldInExpressionText(expr[i+1 : end-1]); field != "" {
-			return field
-		}
-		i = end - 1
+		return text[at] == '('
 	}
-	return firstFieldInExpressionText(expr)
+	return false
+}
+
+func firstFieldInSelectorExpression(expr string, budget *parseBudget) string {
+	// This is one lexical pass over the authored expression. It preserves the
+	// ordinary first-column ordering while excluding comments and quoted
+	// literals, and avoids rescanning every prefix for chained selectors.
+	return firstFieldInExpressionTextBudgeted(expr, budget)
 }
 
 func isIdentStart(c byte) bool {
@@ -9152,7 +9190,8 @@ func (e *conditionExtractor) EnterProjectItem(ctx *ProjectItemContext) {
 		if ctx.Expression() != nil {
 			expression = ctx.Expression().GetText()
 			typedSource := e.typed.sourceOf(ctx.Expression())
-			needsAuthored := e.typed.hasOpaqueReference(ctx.Expression()) || e.typed.hasGeneratedShieldText(typedSource)
+			hasSelector := e.typed.hasBracketReference(ctx.Expression())
+			needsAuthored := hasSelector || e.typed.hasOpaqueReference(ctx.Expression()) || e.typed.hasGeneratedShieldText(typedSource)
 			if needsAuthored {
 				if authored, ok := e.sourceOwners.authoredContext(ctx.Expression(), e.budget); ok {
 					expression = authored
@@ -9170,7 +9209,7 @@ func (e *conditionExtractor) EnterProjectItem(ctx *ProjectItemContext) {
 			} else if e.typed.opaqueValueIn(ctx.Expression(), sourceField) {
 				sourceField = ""
 			}
-			if e.typed.hasNonLiteralBracketReference(ctx.Expression()) || e.typed.hasGeneratedShieldText(typedSource) {
+			if hasSelector || e.typed.hasGeneratedShieldText(typedSource) {
 				sourceField = firstFieldInSelectorExpression(expression, e.budget)
 			}
 		}
