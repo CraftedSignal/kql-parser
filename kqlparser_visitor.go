@@ -22,9 +22,6 @@ type KQLParserVisitor interface {
 	// Visit a parse tree produced by KQLParser#entityGroupMember.
 	VisitEntityGroupMember(ctx *EntityGroupMemberContext) interface{}
 
-	// Visit a parse tree produced by KQLParser#entityGroupIndexExpression.
-	VisitEntityGroupIndexExpression(ctx *EntityGroupIndexExpressionContext) interface{}
-
 	// Visit a parse tree produced by KQLParser#functionBody.
 	VisitFunctionBody(ctx *FunctionBodyContext) interface{}
 
@@ -529,6 +526,9 @@ type KQLParserVisitor interface {
 	// Visit a parse tree produced by KQLParser#functionCall.
 	VisitFunctionCall(ctx *FunctionCallContext) interface{}
 
+	// Visit a parse tree produced by KQLParser#dynamicCallContent.
+	VisitDynamicCallContent(ctx *DynamicCallContentContext) interface{}
+
 	// Visit a parse tree produced by KQLParser#builtinFunction.
 	VisitBuiltinFunction(ctx *BuiltinFunctionContext) interface{}
 
@@ -576,6 +576,9 @@ type KQLParserVisitor interface {
 
 	// Visit a parse tree produced by KQLParser#literal.
 	VisitLiteral(ctx *LiteralContext) interface{}
+
+	// Visit a parse tree produced by KQLParser#dynamicLiteral.
+	VisitDynamicLiteral(ctx *DynamicLiteralContext) interface{}
 
 	// Visit a parse tree produced by KQLParser#booleanLiteral.
 	VisitBooleanLiteral(ctx *BooleanLiteralContext) interface{}

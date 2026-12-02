@@ -2,9 +2,37 @@ parser grammar KQLParser;
 
 options { tokenVocab=KQLLexer; }
 
+@structmembers {
+entityGroupExpressionDepth int
+dynamicCallDepth int
+}
+
 @members {
 func (p *KQLParser) validateQuotedLetBinding(ctx interface{ QUOTED_IDENTIFIER() antlr.TerminalNode }) {
     validateQuotedLetBinding(p, ctx.QUOTED_IDENTIFIER())
+}
+
+func (p *KQLParser) validateDynamicSource(ctx interface { GetStart() antlr.Token; GetStop() antlr.Token }, expectedToken int) {
+	start, stop := ctx.GetStart(), ctx.GetStop()
+	if start == nil || stop == nil || start.GetTokenType() != expectedToken || start.GetInputStream() == nil { return }
+    stream := p.GetTokenStream()
+    var budget *parseBudget
+    if charged, ok := stream.(*budgetTokenStream); ok { budget = charged.budget }
+	span := stop.GetStop() - start.GetStart() + 1
+	if span <= 0 { return }
+	if budget != nil { budget.reserveWork(span * 4) }
+	raw := start.GetInputStream().GetTextFromInterval(antlr.NewInterval(start.GetStart(), stop.GetStop()))
+	if !validKustoDynamicLiteralSourceCharged(raw, budget) {
+		p.NotifyErrorListeners("invalid dynamic literal", start, nil)
+    }
+}
+
+func (p *KQLParser) validateDynamicLiteral(ctx interface { GetStart() antlr.Token; GetStop() antlr.Token }) {
+	p.validateDynamicSource(ctx, KQLParserDYNAMIC_LITERAL)
+}
+
+func (p *KQLParser) validateDynamicCall(ctx interface { GetStart() antlr.Token; GetStop() antlr.Token }) {
+	p.validateDynamicSource(ctx, KQLParserTYPE_DYNAMIC)
 }
 
 func (p *KQLParser) validateEntityGroupMember(ctx *EntityGroupMemberContext) {
@@ -15,13 +43,14 @@ func (p *KQLParser) validateEntityGroupMember(ctx *EntityGroupMemberContext) {
     if charged, ok := stream.(*budgetTokenStream); ok { budget = charged.budget }
     for index := start; index <= stop; index++ {
         token := stream.Get(index)
-        if token.GetChannel() == antlr.TokenDefaultChannel && token.GetTokenType() == KQLParserQUOTED_IDENTIFIER {
+        if token.GetChannel() != antlr.TokenDefaultChannel { continue }
+        if token.GetTokenType() == KQLParserQUOTED_IDENTIFIER {
             if malformed, _ := malformedIndexToken(token, previous, false, budget); malformed {
                 p.NotifyErrorListeners("invalid entity_group member index", token, nil)
                 return
             }
         }
-        if token.GetChannel() == antlr.TokenDefaultChannel { previous = token }
+        previous = token
     }
 }
 
@@ -111,18 +140,14 @@ letStatement
     ;
 
 entityGroupDeclaration
+@init {p.entityGroupExpressionDepth++; defer func() { p.entityGroupExpressionDepth-- }()}
     : IDENTIFIER ENTITY_GROUP_OPEN entityGroupMember (COMMA entityGroupMember)* RBRACKET
     ;
 
 entityGroupMember
 @after {p.validateEntityGroupMember($ctx)}
-    : entityGroupIndexExpression
-    | QUOTED_IDENTIFIER
+    : QUOTED_IDENTIFIER
     | expression
-    ;
-
-entityGroupIndexExpression
-    : (identifier | functionCall) (DOT identifier | QUOTED_IDENTIFIER)+ ((PLUS | MINUS) multiplicativeExpression)*
     ;
 
 // Function-local declarations require terminators; the final expression may be
@@ -1137,6 +1162,7 @@ postfixOperator
     : DOT identifier
     | DOT functionCall
     | LBRACKET expression RBRACKET
+    | {p.entityGroupExpressionDepth > 0}? QUOTED_IDENTIFIER
     | QUESTIONDOT identifier
     ;
 
@@ -1161,8 +1187,17 @@ primaryExpression
 // -----------------------------------------------------------------------------
 
 functionCall
-    : identifier LPAREN argumentList? RPAREN
+@after {p.validateDynamicCall($ctx)}
+    : TYPE_DYNAMIC LPAREN dynamicCallContent RPAREN
+    | identifier LPAREN argumentList? RPAREN
     | builtinFunction
+    ;
+
+// Dynamic scalar constructors accept opaque nested constructor material. The
+// validator checks the complete original source slice after this balanced parse.
+dynamicCallContent
+@init {p.dynamicCallDepth++; defer func() { p.dynamicCallDepth-- }()}
+    : ({p.dynamicCallDepth < 128}? LPAREN dynamicCallContent RPAREN | ~(LPAREN | RPAREN))*
     ;
 
 builtinFunction
@@ -1282,7 +1317,12 @@ literal
     | TIMESPAN_LITERAL
     | TIMESPAN_SHORT
     | GUID_LITERAL
-    | DYNAMIC_LITERAL
+    | dynamicLiteral
+    ;
+
+dynamicLiteral
+@after {p.validateDynamicLiteral($ctx)}
+    : DYNAMIC_LITERAL
     ;
 
 booleanLiteral

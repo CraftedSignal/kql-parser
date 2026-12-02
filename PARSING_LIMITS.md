@@ -21,6 +21,11 @@ consume it too; typed operand recognition, scalar expression scans, let shadowin
 checks, and generated subquery-marker provenance use the same work budget.
 Syntax diagnostics are capped at 32 per listener, with each message truncated to 1,024 bytes.
 
+Nested arrays and objects inside a `dynamic(...)` literal remain part of one
+lexer token. Their characters are still covered by the input, work and
+cancellation limits; strict literal validation separately caps their structural
+nesting at 128 levels.
+
 Kusto's semantic limits for `has_all` (256 distinct inputs) and `has_any`
 (10,000) are checked separately from these resource allowances. If the literal
 inputs cannot be proven to fit, extraction retains the complete authored scalar

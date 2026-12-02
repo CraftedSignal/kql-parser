@@ -324,8 +324,24 @@ DYNAMIC_LITERAL
     ;
 
 fragment DYNAMIC_NULL   : 'null' ;
-fragment DYNAMIC_ARRAY  : '[' .*? ']' ;
-fragment DYNAMIC_OBJECT : '{' .*? '}' ;
+fragment DYNAMIC_ARRAY
+    : '[' (DYNAMIC_ARRAY | DYNAMIC_OBJECT | DYNAMIC_PARENS | DYNAMIC_STRING
+         | ~('[' | ']' | '{' | '}' | '(' | ')' | '\'' | '"'))* ']'
+    ;
+fragment DYNAMIC_OBJECT
+    : '{' (DYNAMIC_ARRAY | DYNAMIC_OBJECT | DYNAMIC_PARENS | DYNAMIC_STRING
+         | ~('[' | ']' | '{' | '}' | '(' | ')' | '\'' | '"'))* '}'
+    ;
+fragment DYNAMIC_PARENS
+    : '(' (DYNAMIC_ARRAY | DYNAMIC_OBJECT | DYNAMIC_PARENS | DYNAMIC_STRING
+         | ~('[' | ']' | '{' | '}' | '(' | ')' | '\'' | '"'))* ')'
+    ;
+fragment DYNAMIC_STRING
+    : [hH]? '@'? '"' ('""' | '\\' . | ~["\\])* '"'
+    | [hH]? '@'? '\'' ('\'\'' | '\\' . | ~['\\])* '\''
+    | '```' .*? '```'
+    | '"""' .*? '"""'
+    ;
 
 // -----------------------------------------------------------------------------
 // GUID LITERAL

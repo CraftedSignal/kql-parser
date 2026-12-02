@@ -22,9 +22,6 @@ type KQLParserListener interface {
 	// EnterEntityGroupMember is called when entering the entityGroupMember production.
 	EnterEntityGroupMember(c *EntityGroupMemberContext)
 
-	// EnterEntityGroupIndexExpression is called when entering the entityGroupIndexExpression production.
-	EnterEntityGroupIndexExpression(c *EntityGroupIndexExpressionContext)
-
 	// EnterFunctionBody is called when entering the functionBody production.
 	EnterFunctionBody(c *FunctionBodyContext)
 
@@ -529,6 +526,9 @@ type KQLParserListener interface {
 	// EnterFunctionCall is called when entering the functionCall production.
 	EnterFunctionCall(c *FunctionCallContext)
 
+	// EnterDynamicCallContent is called when entering the dynamicCallContent production.
+	EnterDynamicCallContent(c *DynamicCallContentContext)
+
 	// EnterBuiltinFunction is called when entering the builtinFunction production.
 	EnterBuiltinFunction(c *BuiltinFunctionContext)
 
@@ -577,6 +577,9 @@ type KQLParserListener interface {
 	// EnterLiteral is called when entering the literal production.
 	EnterLiteral(c *LiteralContext)
 
+	// EnterDynamicLiteral is called when entering the dynamicLiteral production.
+	EnterDynamicLiteral(c *DynamicLiteralContext)
+
 	// EnterBooleanLiteral is called when entering the booleanLiteral production.
 	EnterBooleanLiteral(c *BooleanLiteralContext)
 
@@ -609,9 +612,6 @@ type KQLParserListener interface {
 
 	// ExitEntityGroupMember is called when exiting the entityGroupMember production.
 	ExitEntityGroupMember(c *EntityGroupMemberContext)
-
-	// ExitEntityGroupIndexExpression is called when exiting the entityGroupIndexExpression production.
-	ExitEntityGroupIndexExpression(c *EntityGroupIndexExpressionContext)
 
 	// ExitFunctionBody is called when exiting the functionBody production.
 	ExitFunctionBody(c *FunctionBodyContext)
@@ -1117,6 +1117,9 @@ type KQLParserListener interface {
 	// ExitFunctionCall is called when exiting the functionCall production.
 	ExitFunctionCall(c *FunctionCallContext)
 
+	// ExitDynamicCallContent is called when exiting the dynamicCallContent production.
+	ExitDynamicCallContent(c *DynamicCallContentContext)
+
 	// ExitBuiltinFunction is called when exiting the builtinFunction production.
 	ExitBuiltinFunction(c *BuiltinFunctionContext)
 
@@ -1164,6 +1167,9 @@ type KQLParserListener interface {
 
 	// ExitLiteral is called when exiting the literal production.
 	ExitLiteral(c *LiteralContext)
+
+	// ExitDynamicLiteral is called when exiting the dynamicLiteral production.
+	ExitDynamicLiteral(c *DynamicLiteralContext)
 
 	// ExitBooleanLiteral is called when exiting the booleanLiteral production.
 	ExitBooleanLiteral(c *BooleanLiteralContext)

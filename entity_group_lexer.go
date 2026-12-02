@@ -1,6 +1,12 @@
 package kql
 
-import "github.com/antlr4-go/antlr/v4"
+import (
+	"regexp"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/antlr4-go/antlr/v4"
+)
 
 // statefulKQLLexer keeps the lexical context on the lexer instance. The ANTLR
 // runtime's Virt hook is already used for virtual Emit calls; embedding the
@@ -58,19 +64,21 @@ func (state *statefulKQLLexer) observeEntityGroupPrefix(token antlr.Token) {
 			state.entityGroupPrefix = 1
 		}
 	case 1:
-		if entityGroupBindingIdentifier(kind) {
+		switch {
+		case entityGroupBindingIdentifier(kind):
 			state.entityGroupPrefix = 2
-		} else if kind == KQLLexerLET {
+		case kind == KQLLexerLET:
 			state.entityGroupPrefix = 1
-		} else {
+		default:
 			state.entityGroupPrefix = 0
 		}
 	case 2:
-		if kind == KQLLexerASSIGN {
+		switch kind {
+		case KQLLexerASSIGN:
 			state.entityGroupPrefix = 3
-		} else if kind == KQLLexerLET {
+		case KQLLexerLET:
 			state.entityGroupPrefix = 1
-		} else {
+		default:
 			state.entityGroupPrefix = 0
 		}
 	case 3:
@@ -214,4 +222,353 @@ func parseEntityGroupTokens(tokens []antlr.Token, budget *parseBudget) antlr.Tre
 		return nil
 	}
 	return tree
+}
+
+// validKustoDynamicLiteral checks the JSON-like constant structure inside
+// Kusto's single-token dynamic(...) literal, including typed scalar extensions.
+func validKustoDynamicLiteral(raw string, budget *parseBudget) bool {
+	if budget != nil {
+		budget.reserveWork(len(raw))
+	}
+	return validKustoDynamicLiteralSourceCharged(raw, budget)
+}
+
+func validKustoDynamicLiteralSourceCharged(raw string, budget *parseBudget) bool {
+	const name = "dynamic"
+	if len(raw) < len(name)+2 || raw[:len(name)] != name || raw[len(raw)-1] != ')' {
+		return false
+	}
+	parser := kustoDynamicLiteralParser{source: raw[len(name) : len(raw)-1], budget: budget}
+	parser.skipSpace()
+	if parser.pos >= len(parser.source) || parser.source[parser.pos] != '(' {
+		return false
+	}
+	parser.pos++
+	if !parser.value() {
+		return false
+	}
+	parser.skipSpace()
+	return parser.pos == len(parser.source)
+}
+
+type kustoDynamicLiteralParser struct {
+	source string
+	pos    int
+	budget *parseBudget
+	depth  int
+}
+
+func (p *kustoDynamicLiteralParser) step() {
+	if p.budget != nil {
+		p.budget.step()
+	}
+}
+
+func (p *kustoDynamicLiteralParser) skipSpace() {
+	for p.pos < len(p.source) {
+		if p.source[p.pos] == '/' && p.pos+1 < len(p.source) {
+			if p.source[p.pos+1] == '/' {
+				p.pos += 2
+				for p.pos < len(p.source) && p.source[p.pos] != '\r' && p.source[p.pos] != '\n' {
+					p.step()
+					p.pos++
+				}
+				continue
+			}
+			if p.source[p.pos+1] == '*' {
+				p.pos += 2
+				for p.pos+1 < len(p.source) && (p.source[p.pos] != '*' || p.source[p.pos+1] != '/') {
+					p.step()
+					p.pos++
+				}
+				if p.pos+1 >= len(p.source) {
+					return
+				}
+				p.pos += 2
+				continue
+			}
+		}
+		r, size := utf8.DecodeRuneInString(p.source[p.pos:])
+		if !strings.ContainsRune(" \t\r\n\f\v", r) && !isKustoUnicodeSpace(r) {
+			break
+		}
+		p.step()
+		p.pos += size
+	}
+}
+
+func (p *kustoDynamicLiteralParser) value() bool {
+	if p.depth >= 128 {
+		return false
+	}
+	p.depth++
+	defer func() { p.depth-- }()
+	p.skipSpace()
+	if p.pos >= len(p.source) {
+		return false
+	}
+	p.step()
+	switch p.source[p.pos] {
+	case '[', '{':
+		return p.container(p.source[p.pos])
+	case 39, '"', '`':
+		return p.stringValue()
+	case '@':
+		return p.stringValue()
+	case 'h', 'H':
+		if p.pos+1 < len(p.source) && (p.source[p.pos+1] == 39 || p.source[p.pos+1] == '"' || p.source[p.pos+1] == '@') {
+			return p.stringValue()
+		}
+	}
+	start := p.pos
+	for p.pos < len(p.source) && !strings.ContainsRune(" \t\r\n\f,[]{}):(", rune(p.source[p.pos])) {
+		p.step()
+		p.pos++
+	}
+	if p.pos == start {
+		return false
+	}
+	atom := p.source[start:p.pos]
+	if atom == "-" {
+		p.skipSpace()
+		numberStart := p.pos
+		for p.pos < len(p.source) && !strings.ContainsRune(" \t\r\n\f\v,[]{}):(", rune(p.source[p.pos])) {
+			p.step()
+			p.pos++
+		}
+		atom = "-" + p.source[numberStart:p.pos]
+	}
+	if strings.EqualFold(atom, "true") || strings.EqualFold(atom, "false") || atom == "null" || kustoDynamicNumber.MatchString(atom) {
+		return true
+	}
+	if p.pos < len(p.source) && p.source[p.pos] == '(' && strings.EqualFold(atom, "dynamic") {
+		p.pos++
+		if !p.value() {
+			return false
+		}
+		p.skipSpace()
+		if p.pos >= len(p.source) || p.source[p.pos] != ')' {
+			return false
+		}
+		p.pos++
+		return true
+	}
+	if p.pos < len(p.source) && p.source[p.pos] == '(' && dynamicScalarType(atom) {
+		return p.typedScalar()
+	}
+	return false
+}
+
+func dynamicScalarType(name string) bool {
+	switch name {
+	case "bool", "datetime", "decimal", "double", "guid", "long", "real", "timespan":
+		return true
+	default:
+		return false
+	}
+}
+
+var kustoDynamicNumber = regexp.MustCompile(`^(?:-?(?:0[xX][0-9a-fA-F]+|[0-9]+(?:\.[0-9]*)?(?:[eE][+-]?[0-9]+)?|[0-9]+[eE][+-]?[0-9]+)|[0-9]+(?:\.[0-9]*)?m)$`)
+
+func isKustoUnicodeSpace(r rune) bool {
+	return r == '\u00a0' || r == '\u1680' || r >= '\u2000' && r <= '\u200a' || r == '\u202f' || r == '\u205f' || r == '\u3000'
+}
+
+func (p *kustoDynamicLiteralParser) stringValue() bool {
+	end := dynamicStringEnd(p.source, p.pos)
+	if end < 0 {
+		return false
+	}
+	p.pos = end
+	// Kusto permits adjacent string literals as a single string value.
+	for p.pos < len(p.source) {
+		p.skipSpace()
+		if !isDynamicStringStart(p.source, p.pos) {
+			break
+		}
+		end = dynamicStringEnd(p.source, p.pos)
+		if end < 0 {
+			return false
+		}
+		p.pos = end
+	}
+	return true
+}
+
+func isDynamicStringStart(source string, pos int) bool {
+	if pos < 0 || pos >= len(source) {
+		return false
+	}
+	switch source[pos] {
+	case '\'', '"', '`', '@':
+		return true
+	case 'h', 'H':
+		return pos+1 < len(source) && (source[pos+1] == '\'' || source[pos+1] == '"' || source[pos+1] == '@')
+	default:
+		return false
+	}
+}
+
+func (p *kustoDynamicLiteralParser) typedScalar() bool {
+	p.pos++ // opening parenthesis
+	depth := 1
+	for p.pos < len(p.source) {
+		p.step()
+		if isStringLiteralStart(p.source, p.pos) {
+			end := dynamicStringEnd(p.source, p.pos)
+			if end < 0 {
+				return false
+			}
+			p.pos = end
+			continue
+		}
+		switch p.source[p.pos] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				p.pos++
+				return true
+			}
+		}
+		p.pos++
+	}
+	return false
+}
+
+func dynamicStringEnd(source string, start int) int {
+	if start < 0 || start >= len(source) {
+		return -1
+	}
+	if strings.HasPrefix(source[start:], "```") || strings.HasPrefix(source[start:], `"""`) {
+		return stringLiteralEnd(source, start)
+	}
+	i := start
+	if source[i] == 'h' || source[i] == 'H' {
+		i++
+	}
+	verbatim := false
+	if i < len(source) && source[i] == '@' {
+		verbatim = true
+		i++
+	}
+	if i >= len(source) || source[i] != '\'' && source[i] != '"' {
+		return -1
+	}
+	quote := source[i]
+	for at := i + 1; at < len(source); at++ {
+		if verbatim && source[at] == quote && at+1 < len(source) && source[at+1] == quote {
+			at++
+			continue
+		}
+		if !verbatim && source[at] == '\\' {
+			if at+1 >= len(source) || !validKustoEscape(source, at+1) {
+				return -1
+			}
+			at = escapeEnd(source, at+1)
+			continue
+		}
+		if source[at] == quote {
+			return at + 1
+		}
+	}
+	return -1
+}
+
+func validKustoEscape(s string, i int) bool {
+	if i >= len(s) {
+		return false
+	}
+	switch s[i] {
+	case '\\', '\'', '"', 'a', 'b', 'f', 'n', 'r', 't', 'v':
+		return true
+	case 'x':
+		return hasHex(s, i+1, 2)
+	case 'u':
+		return hasHex(s, i+1, 4)
+	case 'U':
+		return hasHex(s, i+1, 8)
+	case '0', '1', '2', '3', '4', '5', '6', '7':
+		j := i
+		for j < len(s) && j < i+3 && s[j] >= '0' && s[j] <= '7' {
+			j++
+		}
+		return true
+	default:
+		return false
+	}
+}
+func escapeEnd(s string, i int) int {
+	if s[i] == 'x' {
+		return i + 2
+	}
+	if s[i] == 'u' {
+		return i + 4
+	}
+	if s[i] == 'U' {
+		return i + 8
+	}
+	if s[i] >= '0' && s[i] <= '7' {
+		j := i
+		for j < len(s) && j < i+3 && s[j] >= '0' && s[j] <= '7' {
+			j++
+		}
+		return j - 1
+	}
+	return i
+}
+func hasHex(s string, i, count int) bool {
+	if i+count > len(s) {
+		return false
+	}
+	for _, c := range s[i : i+count] {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') && (c < 'A' || c > 'F') {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *kustoDynamicLiteralParser) container(open byte) bool {
+	close := byte(']')
+	object := open == '{'
+	if object {
+		close = '}'
+	}
+	p.pos++
+	p.skipSpace()
+	if p.pos < len(p.source) && p.source[p.pos] == close {
+		p.pos++
+		return true
+	}
+	for {
+		if object {
+			keyStart := p.pos
+			if !isDynamicStringStart(p.source, keyStart) || !p.stringValue() {
+				return false
+			}
+			p.skipSpace()
+			if p.pos >= len(p.source) || p.source[p.pos] != ':' {
+				return false
+			}
+			p.pos++
+		}
+		if !p.value() {
+			return false
+		}
+		p.skipSpace()
+		if p.pos < len(p.source) && p.source[p.pos] == close {
+			p.pos++
+			return true
+		}
+		if p.pos >= len(p.source) || p.source[p.pos] != ',' {
+			return false
+		}
+		p.pos++
+		p.skipSpace()
+		if p.pos >= len(p.source) || p.source[p.pos] == close {
+			return false
+		}
+	}
 }

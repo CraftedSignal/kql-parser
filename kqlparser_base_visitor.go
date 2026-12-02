@@ -27,10 +27,6 @@ func (v *BaseKQLParserVisitor) VisitEntityGroupMember(ctx *EntityGroupMemberCont
 	return v.VisitChildren(ctx)
 }
 
-func (v *BaseKQLParserVisitor) VisitEntityGroupIndexExpression(ctx *EntityGroupIndexExpressionContext) interface{} {
-	return v.VisitChildren(ctx)
-}
-
 func (v *BaseKQLParserVisitor) VisitFunctionBody(ctx *FunctionBodyContext) interface{} {
 	return v.VisitChildren(ctx)
 }
@@ -703,6 +699,10 @@ func (v *BaseKQLParserVisitor) VisitFunctionCall(ctx *FunctionCallContext) inter
 	return v.VisitChildren(ctx)
 }
 
+func (v *BaseKQLParserVisitor) VisitDynamicCallContent(ctx *DynamicCallContentContext) interface{} {
+	return v.VisitChildren(ctx)
+}
+
 func (v *BaseKQLParserVisitor) VisitBuiltinFunction(ctx *BuiltinFunctionContext) interface{} {
 	return v.VisitChildren(ctx)
 }
@@ -764,6 +764,10 @@ func (v *BaseKQLParserVisitor) VisitTypeSpecifier(ctx *TypeSpecifierContext) int
 }
 
 func (v *BaseKQLParserVisitor) VisitLiteral(ctx *LiteralContext) interface{} {
+	return v.VisitChildren(ctx)
+}
+
+func (v *BaseKQLParserVisitor) VisitDynamicLiteral(ctx *DynamicLiteralContext) interface{} {
 	return v.VisitChildren(ctx)
 }
 

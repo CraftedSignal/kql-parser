@@ -3,7 +3,7 @@ package kql
 import "testing"
 
 func TestNamedConstructorArgumentsRemainOpaque(t *testing.T) {
-	for _, constructor := range []string{"int", "long", "real", "double", "decimal", "bool", "boolean", "string", "datetime", "date", "timespan", "time", "guid", "dynamic"} {
+	for _, constructor := range []string{"int", "long", "real", "double", "decimal", "bool", "boolean", "string", "datetime", "date", "timespan", "time", "guid"} {
 		for _, value := range []string{"1", "real(nan)", "1 + 2"} {
 			atom := "Value == " + constructor + "(value=" + value + ")"
 			t.Run(atom, func(t *testing.T) {
@@ -19,6 +19,14 @@ func TestNamedConstructorArgumentsRemainOpaque(t *testing.T) {
 					t.Fatalf("semantic predicate lost: %+v", semantic.Expression)
 				}
 			})
+		}
+	}
+}
+
+func TestDynamicNamedArgumentsAreRejectedByKustoSyntax(t *testing.T) {
+	for _, value := range []string{"1", "real(nan)", "1 + 2"} {
+		if diagnostics := Validate("print x=dynamic(value=" + value + ")"); len(diagnostics) == 0 {
+			t.Errorf("oracle-invalid dynamic named argument accepted: %s", value)
 		}
 	}
 }

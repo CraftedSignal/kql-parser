@@ -50,14 +50,6 @@ func (s *BaseKQLParserListener) EnterEntityGroupMember(ctx *EntityGroupMemberCon
 // ExitEntityGroupMember is called when production entityGroupMember is exited.
 func (s *BaseKQLParserListener) ExitEntityGroupMember(ctx *EntityGroupMemberContext) {}
 
-// EnterEntityGroupIndexExpression is called when production entityGroupIndexExpression is entered.
-func (s *BaseKQLParserListener) EnterEntityGroupIndexExpression(ctx *EntityGroupIndexExpressionContext) {
-}
-
-// ExitEntityGroupIndexExpression is called when production entityGroupIndexExpression is exited.
-func (s *BaseKQLParserListener) ExitEntityGroupIndexExpression(ctx *EntityGroupIndexExpressionContext) {
-}
-
 // EnterFunctionBody is called when production functionBody is entered.
 func (s *BaseKQLParserListener) EnterFunctionBody(ctx *FunctionBodyContext) {}
 
@@ -1068,6 +1060,12 @@ func (s *BaseKQLParserListener) EnterFunctionCall(ctx *FunctionCallContext) {}
 // ExitFunctionCall is called when production functionCall is exited.
 func (s *BaseKQLParserListener) ExitFunctionCall(ctx *FunctionCallContext) {}
 
+// EnterDynamicCallContent is called when production dynamicCallContent is entered.
+func (s *BaseKQLParserListener) EnterDynamicCallContent(ctx *DynamicCallContentContext) {}
+
+// ExitDynamicCallContent is called when production dynamicCallContent is exited.
+func (s *BaseKQLParserListener) ExitDynamicCallContent(ctx *DynamicCallContentContext) {}
+
 // EnterBuiltinFunction is called when production builtinFunction is entered.
 func (s *BaseKQLParserListener) EnterBuiltinFunction(ctx *BuiltinFunctionContext) {}
 
@@ -1163,6 +1161,12 @@ func (s *BaseKQLParserListener) EnterLiteral(ctx *LiteralContext) {}
 
 // ExitLiteral is called when production literal is exited.
 func (s *BaseKQLParserListener) ExitLiteral(ctx *LiteralContext) {}
+
+// EnterDynamicLiteral is called when production dynamicLiteral is entered.
+func (s *BaseKQLParserListener) EnterDynamicLiteral(ctx *DynamicLiteralContext) {}
+
+// ExitDynamicLiteral is called when production dynamicLiteral is exited.
+func (s *BaseKQLParserListener) ExitDynamicLiteral(ctx *DynamicLiteralContext) {}
 
 // EnterBooleanLiteral is called when production booleanLiteral is entered.
 func (s *BaseKQLParserListener) EnterBooleanLiteral(ctx *BooleanLiteralContext) {}
