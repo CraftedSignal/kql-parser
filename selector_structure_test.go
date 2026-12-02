@@ -111,6 +111,9 @@ func TestSelectorStructureMatchesPinnedReferenceMatrices(t *testing.T) {
 					if !tc.Valid && len(parsed.Errors) == 0 && (len(parsed.Results) != 1 || len(parsed.Results[0].Result.Errors) == 0) {
 						t.Errorf("case %d: ParseBatch(%q) did not fail closed: %+v", i, tc.Query, parsed)
 					}
+					if tc.Valid && (len(parsed.Errors) != 0 || len(parsed.Results) != 1 || !strings.Contains(strings.Join(parsed.Results[0].Result.Errors, " "), "tabular user-defined function")) {
+						t.Errorf("case %d: ParseBatch(%q) lost the unsupported-function diagnostic: %+v", i, tc.Query, parsed)
+					}
 				}
 			}
 		})
