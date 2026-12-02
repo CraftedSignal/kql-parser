@@ -3,6 +3,10 @@ parser grammar KQLParser;
 options { tokenVocab=KQLLexer; }
 
 @members {
+func (p *KQLParser) validateQuotedLetBinding(ctx interface{ QUOTED_IDENTIFIER() antlr.TerminalNode }) {
+    validateQuotedLetBinding(p, ctx.QUOTED_IDENTIFIER())
+}
+
 // Only contextual branch bodies inherit their input rowset. Ordinary sources
 // and scalar parentheses must continue to require a tabular source.
 func (p *KQLParser) implicitInputAhead() bool {
@@ -76,14 +80,15 @@ statement
 
 // Prefer the complete union RHS before expressions, where UNION is also an identifier.
 letStatement
-    : LET identifier ASSIGN unionOperator (PIPE tabularOperator)*
-    | LET identifier ASSIGN LPAREN functionParameters? RPAREN LBRACE unionOperator (PIPE tabularOperator)* SEMICOLON? RBRACE
-    | LET identifier ASSIGN expression
-    | LET identifier ASSIGN tabularExpression
-    | LET identifier ASSIGN LBRACE tabularExpression RBRACE
-    | LET identifier ASSIGN LPAREN functionParameters? RPAREN LBRACE tabularExpression RBRACE
-    | LET identifier ASSIGN LPAREN functionParameters? RPAREN functionBody
-    | LET identifier ASSIGN viewExpression
+@after {p.validateQuotedLetBinding($ctx)}
+    : LET (identifier | QUOTED_IDENTIFIER) ASSIGN unionOperator (PIPE tabularOperator)*
+    | LET (identifier | QUOTED_IDENTIFIER) ASSIGN LPAREN functionParameters? RPAREN LBRACE unionOperator (PIPE tabularOperator)* SEMICOLON? RBRACE
+    | LET (identifier | QUOTED_IDENTIFIER) ASSIGN expression
+    | LET (identifier | QUOTED_IDENTIFIER) ASSIGN tabularExpression
+    | LET (identifier | QUOTED_IDENTIFIER) ASSIGN LBRACE tabularExpression RBRACE
+    | LET (identifier | QUOTED_IDENTIFIER) ASSIGN LPAREN functionParameters? RPAREN LBRACE tabularExpression RBRACE
+    | LET (identifier | QUOTED_IDENTIFIER) ASSIGN LPAREN functionParameters? RPAREN functionBody
+    | LET (identifier | QUOTED_IDENTIFIER) ASSIGN viewExpression
     ;
 
 // Function-local declarations require terminators; the final expression may be
@@ -96,7 +101,8 @@ functionBody
 
 // Keep union-first prediction consistent with top-level let declarations.
 functionBodyLet
-    : LET identifier ASSIGN (unionOperator (PIPE tabularOperator)* | LPAREN functionParameters? RPAREN functionBody | viewExpression | tabularExpression | expression) SEMICOLON
+@after {p.validateQuotedLetBinding($ctx)}
+    : LET (identifier | QUOTED_IDENTIFIER) ASSIGN (unionOperator (PIPE tabularOperator)* | LPAREN functionParameters? RPAREN functionBody | viewExpression | tabularExpression | expression) SEMICOLON
     ;
 
 setStatement

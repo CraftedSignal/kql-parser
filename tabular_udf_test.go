@@ -45,6 +45,13 @@ func TestUsedTabularUDFHasExplicitIncompleteDataflowDiagnostic(t *testing.T) {
 		"final union local body":         `let F=(){let x=1; union Hidden,Other | where X==x}; F()`,
 		"final union view body":          `let F=view(){union Hidden,Other}; F`,
 		"quoted final union body":        `let ['My-F']=(){union Hidden,Other}; ['My-F']`,
+		"quoted unicode local body":      `let ['F-🙂']=(){let ['local-🙂']=1; Hidden | where X==['local-🙂']}; ['F-🙂']`,
+		"quoted definition bare use":     `let ['F']=(){Hidden | where X==1}; F`,
+		"bare definition quoted use":     `let F=(){Hidden | where X==1}; ["F"]`,
+		"alias quoted spelling":          `let ['F']=(){Hidden | where X==1}; let A=["F"]; A`,
+		"quoted spelling equivalent":     `let ['F']=(){Hidden | where X==1}; ["F"]`,
+		"quoted local body":              `let ['F']=(){let ['x']=1; Hidden | where X==['x']}; ['F']`,
+		"quoted local view":              `let ['F']=view(){let ['x']=1; Hidden | where X==['x']}; ['F']`,
 		"view local statements":          `let F=view(){let x=1; Hidden | where X==x}; F`,
 		"view local union":               `let F=view(){let t=union Hidden,Other; t}; F`,
 		"function local union":           `let F=(){let t=union Hidden,Other; t}; F()`,
@@ -91,6 +98,9 @@ func TestUsedTabularUDFHasExplicitIncompleteDataflowDiagnostic(t *testing.T) {
 
 func TestTabularUDFResolutionHonorsCaseAndShadowing(t *testing.T) {
 	for name, query := range map[string]string{
+		"case-sensitive quoted identifier":      `let ['F']=(){Hidden | where X==1}; f`,
+		"quoted scalar shadow":                  `let F=(){Hidden | where X==1}; let ["F"]=(n:long){n+1}; Events | where Count==F(1)`,
+		"bare scalar shadow":                    `let ['F']=(){Hidden | where X==1}; let F=(n:long){n+1}; Events | where Count==F(1)`,
 		"case-sensitive different identifier":   `let F = () { HiddenTable | where Hidden == 1 }; f`,
 		"later scalar binding shadows function": `let F = () { HiddenTable | where Hidden == 1 }; let F = (n:long) { n + 1 }; Events | where Count == F(1)`,
 	} {
@@ -119,6 +129,8 @@ func TestUnusedTabularUDFBodyDoesNotLeakIntoQueryResults(t *testing.T) {
 		"final union body":          `let F=(){union HiddenTable,Other}; Events | where Visible==2`,
 		"final union local body":    `let F=(){let x=1; union HiddenTable,Other | where Hidden==x}; Events | where Visible==2`,
 		"final union view body":     `let F=view(){union HiddenTable,Other}; Events | where Visible==2`,
+		"quoted local body":         `let ['F']=(){let ['local']=HiddenTable | where Hidden==1; ['local']}; Events | where Visible==2`,
+		"quoted local view":         `let ['F']=view(){let ['local']=HiddenTable | where Hidden==1; ['local']}; Events | where Visible==2`,
 		"view local statements":     `let F=view(){let x=1; HiddenTable | where Hidden==x}; Events | where Visible==2`,
 		"view local union":          `let F=view(){let t=union HiddenTable,Other; t}; Events | where Visible==2`,
 		"function local union":      `let F=(){let t=union HiddenTable,Other; t}; Events | where Visible==2`,
