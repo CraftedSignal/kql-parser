@@ -11703,8 +11703,61 @@ func containsCondition(conditions []Condition, condition Condition) bool {
 	return false
 }
 
-func conditionKey(condition Condition) string {
-	return fmt.Sprintf("%t|%s|%s|%s|%s|%s", condition.IsComputed, strings.ToLower(condition.Field), condition.Operator, condition.Value, condition.ValueReference, strings.Join(condition.Alternatives, "\x00"))
+type portableConditionIdentity struct {
+	computed, negated                                    bool
+	field, operator, value, reference, alternatives, rhs string
+}
+
+func conditionKey(condition Condition) portableConditionIdentity {
+	var alternatives strings.Builder
+	for _, value := range condition.Alternatives {
+		alternatives.WriteString(strconv.Itoa(len(value)))
+		alternatives.WriteByte(':')
+		alternatives.WriteString(value)
+	}
+	return portableConditionIdentity{
+		computed: condition.IsComputed, negated: condition.Negated,
+		field: condition.Field, operator: condition.Operator,
+		value: condition.Value, reference: condition.ValueReference,
+		alternatives: alternatives.String(), rhs: portableOperandIdentity(condition.RHS),
+	}
+}
+
+// Portable and native predicates can have different ownership metadata. Match
+// their operand semantics without conflating different types or constructors.
+func portableOperandIdentity(operand *Operand) string {
+	var key strings.Builder
+	field := func(value string) {
+		key.WriteString(strconv.Itoa(len(value)))
+		key.WriteByte(':')
+		key.WriteString(value)
+	}
+	var visit func(*Operand)
+	visit = func(value *Operand) {
+		if value == nil {
+			key.WriteByte('0')
+			return
+		}
+		key.WriteByte('1')
+		field(string(value.Kind))
+		field(value.Value)
+		field(value.Binding)
+		switch value.Kind {
+		case OperandString, OperandNumber, OperandBool, OperandNull, OperandField, OperandList:
+			// Source spelling and graph ownership do not change this value.
+		default:
+			// Constructors and unrecognized operands remain unevaluated.
+			field(value.Type)
+			field(value.Source)
+		}
+		key.WriteString(strconv.Itoa(len(value.Items)))
+		key.WriteByte(':')
+		for i := range value.Items {
+			visit(&value.Items[i])
+		}
+	}
+	visit(operand)
+	return key.String()
 }
 
 func appendUnique(values []string, value string) []string {
