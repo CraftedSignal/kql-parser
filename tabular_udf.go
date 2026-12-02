@@ -457,15 +457,15 @@ func tabularBodyIsExpression(rhs []antlr.Token, open, close, bodyClose int, budg
 	if bodyClose <= close+1 || open < 0 {
 		return false
 	}
-	body := rhs[close+1].GetInputStream().GetText(rhs[close+1].GetStop()+1, rhs[bodyClose].GetStart()-1)
+	body := rhs[close+1].GetInputStream().GetText(rhs[close+1].GetStart(), rhs[bodyClose].GetStop())
 	budget.input(body)
 	stream := preflight(body, budget, false, nil)
 	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: stream, budget: budget})
 	parser.RemoveErrorListeners()
 	errors := &errorListener{budget: budget}
 	parser.AddErrorListener(errors)
-	parsed := parser.Query()
-	return parsed.TabularExpression() != nil && len(errors.errors) == 0
+	parsed := parser.FunctionBody()
+	return isTabularFunctionBody(parsed) && stream.LA(1) == antlr.TokenEOF && len(errors.errors) == 0
 }
 
 func tableNameIdentifier(ctx ITableNameContext, budget *parseBudget) (string, bool) {
@@ -495,11 +495,14 @@ func isTabularUDFLet(let ILetStatementContext) bool {
 	if let == nil || let.LPAREN() == nil {
 		return false
 	}
-	if let.TabularExpression() != nil {
+	if let.TabularExpression() != nil || let.UnionOperator() != nil {
 		return true
 	}
-	body := let.FunctionBody()
-	return body != nil && (body.TabularExpression() != nil || body.CLIENT_PARAMETER() != nil)
+	return isTabularFunctionBody(let.FunctionBody())
+}
+
+func isTabularFunctionBody(body IFunctionBodyContext) bool {
+	return body != nil && (body.TabularExpression() != nil || body.UnionOperator() != nil || body.CLIENT_PARAMETER() != nil)
 }
 
 func tabularUDFDefinitionTokens(tokens []antlr.Token, budget *parseBudget) ([]antlr.Token, bool) {

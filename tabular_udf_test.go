@@ -41,6 +41,10 @@ func TestUsedTabularUDFHasExplicitIncompleteDataflowDiagnostic(t *testing.T) {
 		"direct materialize bare":        `let F = () { Hidden | where X == 1 }; materialize(F)`,
 		"direct materialize call":        `let F = () { Hidden | where X == 1 }; materialize(F())`,
 		"quoted name":                    `let ['My-F'] = () { Hidden | where X == 1 }; ['My-F']`,
+		"final union body":               `let F=(){union Hidden,Other}; F()`,
+		"final union local body":         `let F=(){let x=1; union Hidden,Other | where X==x}; F()`,
+		"final union view body":          `let F=view(){union Hidden,Other}; F`,
+		"quoted final union body":        `let ['My-F']=(){union Hidden,Other}; ['My-F']`,
 		"view local statements":          `let F=view(){let x=1; Hidden | where X==x}; F`,
 		"view local union":               `let F=view(){let t=union Hidden,Other; t}; F`,
 		"function local union":           `let F=(){let t=union Hidden,Other; t}; F()`,
@@ -112,6 +116,9 @@ func TestUnusedTabularUDFBodyDoesNotLeakIntoQueryResults(t *testing.T) {
 		"terminated body":           `let F=(){HiddenTable | where Hidden==1;}; Events | where Visible==2`,
 		"compact body":              `let F=(){HiddenTable}; Events | where Visible==2`,
 		"lambda":                    `let F = () { HiddenTable | where Hidden == 1 }; Events | where Visible == 2`,
+		"final union body":          `let F=(){union HiddenTable,Other}; Events | where Visible==2`,
+		"final union local body":    `let F=(){let x=1; union HiddenTable,Other | where Hidden==x}; Events | where Visible==2`,
+		"final union view body":     `let F=view(){union HiddenTable,Other}; Events | where Visible==2`,
 		"view local statements":     `let F=view(){let x=1; HiddenTable | where Hidden==x}; Events | where Visible==2`,
 		"view local union":          `let F=view(){let t=union HiddenTable,Other; t}; Events | where Visible==2`,
 		"function local union":      `let F=(){let t=union HiddenTable,Other; t}; Events | where Visible==2`,
@@ -170,17 +177,19 @@ func TestScalarUDFCallsAreNotTabularSourceDiagnostics(t *testing.T) {
 
 func TestFunctionBodyMaskKeepsUnicodeAliasCoordinates(t *testing.T) {
 	for _, value := range []string{"abc", "é", "🙂"} {
-		q := `let F=(){let x="` + value + `"; Hidden}; Events | as A | join (A) on K`
-		t.Run(value, func(t *testing.T) {
-			parsed, semantic := ExtractConditions(q), AnalyzeQuery(q)
-			for api, sources := range map[string][]string{"extract": parsed.DataSources, "analyze": semantic.DataSources} {
-				if !reflect.DeepEqual(sources, []string{"Events"}) {
-					t.Errorf("%s sources=%v", api, sources)
+		for _, body := range []string{`Hidden`, `union Hidden,Other`} {
+			q := `let F=(){let x="` + value + `"; ` + body + `}; Events | as A | join (A) on K`
+			t.Run(value+"/"+body, func(t *testing.T) {
+				parsed, semantic := ExtractConditions(q), AnalyzeQuery(q)
+				for api, sources := range map[string][]string{"extract": parsed.DataSources, "analyze": semantic.DataSources} {
+					if !reflect.DeepEqual(sources, []string{"Events"}) {
+						t.Errorf("%s sources=%v", api, sources)
+					}
 				}
-			}
-			if len(parsed.Errors) > 0 || len(semantic.Errors) > 0 {
-				t.Fatalf("unexpected errors: %v %v", parsed.Errors, semantic.Errors)
-			}
-		})
+				if len(parsed.Errors) > 0 || len(semantic.Errors) > 0 {
+					t.Fatalf("unexpected errors: %v %v", parsed.Errors, semantic.Errors)
+				}
+			})
+		}
 	}
 }
