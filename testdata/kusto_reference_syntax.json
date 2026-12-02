@@ -152,6 +152,72 @@
       "batch": true
     },
     {
+      "name": "batch query parameters comment before terminator",
+      "query": "declare query_parameters(p:string='x', q:long=1) // boundary\n; T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameters comment before second colon",
+      "query": "declare query_parameters(p:string='x', q // boundary\n:long=1); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameters comment after comma",
+      "query": "declare query_parameters(p:string='x', // boundary\nq:long=1); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameters comment before close paren",
+      "query": "declare query_parameters(p:string='x' // boundary\n); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameters comment after equals",
+      "query": "declare query_parameters(p:string= // boundary\n'x'); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameters comment before equals",
+      "query": "declare query_parameters(p:string // boundary\n='x'); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameters comment after colon",
+      "query": "declare query_parameters(p: // boundary\nstring='x'); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameters comment before colon",
+      "query": "declare query_parameters(p // boundary\n:string='x'); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameters comment after open paren",
+      "query": "declare query_parameters(// boundary\np:string='x'); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameters comment after keyword",
+      "query": "declare query_parameters // boundary\n(p:string='x'); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "batch query parameters comment after declare",
+      "query": "declare // boundary\nquery_parameters(p:string='x'); T | where X == p",
+      "valid": true,
+      "batch": true
+    },
+    {
       "name": "batch query parameter default +1",
       "query": "declare query_parameters(p:long=+1); T | where X == p",
       "valid": true,
