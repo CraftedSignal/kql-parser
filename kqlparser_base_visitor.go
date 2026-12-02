@@ -59,6 +59,10 @@ func (v *BaseKQLParserVisitor) VisitQueryParameterDefault(ctx *QueryParameterDef
 	return v.VisitChildren(ctx)
 }
 
+func (v *BaseKQLParserVisitor) VisitQueryParameterDefaultConstructorBody(ctx *QueryParameterDefaultConstructorBodyContext) interface{} {
+	return v.VisitChildren(ctx)
+}
+
 func (v *BaseKQLParserVisitor) VisitPatternStatement(ctx *PatternStatementContext) interface{} {
 	return v.VisitChildren(ctx)
 }

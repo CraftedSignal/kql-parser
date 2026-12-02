@@ -93,12 +93,87 @@ func (p *KQLParser) makeSeriesMissingAggregationAhead() bool {
 
 func (p *KQLParser) queryParameterDefaultConstructorAhead() bool {
     name, open := p.GetTokenStream().LT(1), p.GetTokenStream().LT(2)
-    if name == nil || open == nil || open.GetTokenType() != KQLParserLPAREN { return false }
-    switch name.GetText() {
-    case "bool", "date", "datetime", "decimal", "double", "dynamic", "guid", "int", "long", "real", "timespan":
+    if name == nil || open == nil || open.GetTokenType() != KQLParserLPAREN || name.GetStop()+1 != open.GetStart() { return false }
+	switch name.GetText() {
+	case "bool", "date", "datetime", "decimal", "double", "guid", "int", "long", "real", "time", "timespan":
         return true
     }
     return false
+}
+
+func (p *KQLParser) queryParameterDefaultDynamicConstructorAhead() bool {
+	name, open := p.GetTokenStream().LT(1), p.GetTokenStream().LT(2)
+	if name == nil || name.GetTokenType() != KQLParserTYPE_DYNAMIC || open == nil || open.GetTokenType() != KQLParserLPAREN {
+		return false
+	}
+	sign := p.GetTokenStream().LT(3)
+	if sign != nil && sign.GetTokenType() == KQLParserMINUS {
+		value := p.GetTokenStream().LT(4)
+		return value != nil && queryParameterDefaultSignedNumeric(value.GetTokenType(), value.GetText())
+	}
+	return true
+}
+
+func (p *KQLParser) queryParameterDefaultDynamicNegativeNumberAhead() bool {
+	sign, value := p.GetTokenStream().LT(1), p.GetTokenStream().LT(2)
+	if sign == nil || value == nil || sign.GetTokenType() != KQLParserMINUS {
+		return false
+	}
+	return queryParameterDefaultSignedNumeric(value.GetTokenType(), value.GetText())
+}
+
+// Kusto parses query-parameter signs only when they touch their literal.
+func (p *KQLParser) queryParameterDefaultSignAdjacent() bool {
+	sign, value := p.GetTokenStream().LT(1), p.GetTokenStream().LT(2)
+	return sign != nil && value != nil &&
+		(sign.GetTokenType() == KQLParserPLUS || sign.GetTokenType() == KQLParserMINUS) &&
+		sign.GetStop()+1 == value.GetStart() && queryParameterDefaultSignedLiteral(value.GetTokenType(), value.GetText())
+}
+
+func queryParameterDefaultSignedLiteral(tokenType int, text string) bool {
+	if queryParameterDefaultSignedNumeric(tokenType, text) {
+		return true
+	}
+	return tokenType == KQLParserTIMESPAN_SHORT && text != "" && text[0] >= '0' && text[0] <= '9'
+}
+
+func queryParameterDefaultSignedNumeric(tokenType int, text string) bool {
+	if text == "" || text[0] < '0' || text[0] > '9' {
+		return false
+	}
+	switch tokenType {
+	case KQLParserINT_NUMBER, KQLParserLONG_NUMBER, KQLParserREAL_NUMBER,
+		KQLParserDECIMAL_NUMBER, KQLParserHEX_NUMBER:
+		return true
+	default:
+		return false
+	}
+}
+
+// Kusto's constructor-default parser doesn't allow its opaque body to span lines.
+func (p *KQLParser) queryParameterDefaultConstructorTokenAllowed() bool {
+	previous, current := p.GetTokenStream().LT(-1), p.GetTokenStream().LT(1)
+	if previous == nil || current == nil || previous.GetLine() != current.GetLine() {
+		return false
+	}
+	switch current.GetTokenType() {
+	case KQLParserSTRING_LITERAL, KQLParserVERBATIM_STRING, KQLParserMULTILINE_STRING:
+		text := current.GetText()
+		if charged, ok := p.GetTokenStream().(*budgetTokenStream); ok {
+			charged.budget.reserveWork(len(text))
+		}
+		for i := 0; i < len(text); i++ {
+			if text[i] == ')' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (p *KQLParser) queryParameterDefaultConstructorCloseOnSameLine() bool {
+	previous, current := p.GetTokenStream().LT(-1), p.GetTokenStream().LT(1)
+	return previous != nil && current != nil && previous.GetLine() == current.GetLine()
 }
 
 func (p *KQLParser) queryParametersDeclarationAhead() bool {
@@ -209,13 +284,21 @@ queryParameterName
     | QUOTED_IDENTIFIER
     ;
 
-// Kusto query-parameter defaults are scalar constants (or a bare identifier),
-// not arbitrary arithmetic or function expressions. Keep this syntax-only;
-// type compatibility, including dynamic defaults, belongs to semantic binding.
+// Kusto's query-parameter parser accepts a wider set of typed constructor
+// bodies than ordinary scalar literals. The constructor body is balanced only
+// at its outer parentheses: Parse accepts opaque punctuation and collection
+// delimiters, while nested calls such as int(foo(1)) are rejected. This rule
+// records that syntax without evaluating it or asserting type compatibility.
 queryParameterDefault
-    : (PLUS | MINUS)? (literal | {p.queryParameterDefaultConstructorAhead()}? typeSpecifier LPAREN literal RPAREN)
+    : ({p.queryParameterDefaultSignAdjacent()}? (PLUS | MINUS))? literal
+    | {p.queryParameterDefaultDynamicConstructorAhead()}? TYPE_DYNAMIC LPAREN ({p.queryParameterDefaultDynamicNegativeNumberAhead()}? MINUS)? literal RPAREN
+    | {p.queryParameterDefaultConstructorAhead()}? typeSpecifier LPAREN queryParameterDefaultConstructorBody {p.queryParameterDefaultConstructorCloseOnSameLine()}? RPAREN
     | TYPEOF LPAREN typeSpecifier RPAREN
     | identifier
+    ;
+
+queryParameterDefaultConstructorBody
+    : ({p.queryParameterDefaultConstructorTokenAllowed()}? ~(LPAREN | RPAREN))*
     ;
 
 patternStatement
