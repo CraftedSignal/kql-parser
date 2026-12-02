@@ -8,10 +8,9 @@ import (
 )
 
 type kqlPartitionPredicateCandidate struct {
-	stageSource string
-	body        string
-	sourceSpan  AuthoredSourceSpan
-	bodySpan    AuthoredSourceSpan
+	body       string
+	sourceSpan AuthoredSourceSpan
+	bodySpan   AuthoredSourceSpan
 }
 
 // authoredPartitionPredicateCandidates finds only balanced, direct-root,
@@ -186,10 +185,9 @@ func partitionPredicateCandidateAt(query string, tokens []antlr.Token, partition
 		return noCandidate, closeIndex, false
 	}
 	return kqlPartitionPredicateCandidate{
-		stageSource: query[stageStartByte:stageEndByte],
-		body:        query[bodyStartByte:bodyEndByte],
-		sourceSpan:  AuthoredSourceSpan{StartByte: stageStartByte, EndByte: stageEndByte},
-		bodySpan:    AuthoredSourceSpan{StartByte: bodyStartByte, EndByte: bodyEndByte},
+		body:       query[bodyStartByte:bodyEndByte],
+		sourceSpan: AuthoredSourceSpan{StartByte: stageStartByte, EndByte: stageEndByte},
+		bodySpan:   AuthoredSourceSpan{StartByte: bodyStartByte, EndByte: bodyEndByte},
 	}, closeIndex, true
 }
 
@@ -392,11 +390,22 @@ func partitionMembershipNumericToken(tokenType int) bool {
 	}
 }
 
-func extractPartitionPredicateScopes(candidates []kqlPartitionPredicateCandidate, dataflow *QueryDataflow, budget *parseBudget, declarationNames map[string]bool) []PartitionPredicateScope {
-	if len(candidates) == 0 || dataflow == nil {
+func extractPartitionPredicateScopes(candidates []kqlPartitionPredicateCandidate, source *kqlMappedSource, stageIDs map[int]string, budget *parseBudget, declarationNames map[string]bool) []PartitionPredicateScope {
+	if len(candidates) == 0 || source == nil || len(stageIDs) == 0 {
 		return nil
 	}
-	matched := make(map[int]bool)
+	// Identity comes from the immutable authored occurrence, not stage text:
+	// an identical nested partition can precede the selected root's partition.
+	owners := make(map[int]kqlSourceOccurrence, len(stageIDs))
+	for _, occurrence := range source.Occurrences {
+		budget.step()
+		if occurrence.Kind == "stage" && occurrence.Command == "partition" && occurrence.OwnerID == source.SelectedOwnerID && stageIDs[occurrence.ID] != "" {
+			budget.reserveMetadata(1, 0)
+			checkedKQLSpan(occurrence.Span, source.Original)
+			commandStart := partitionScopeTriviaEnd(source.Original, occurrence.Span.Start, occurrence.Span.End, budget)
+			owners[commandStart] = occurrence
+		}
+	}
 	var scopes []PartitionPredicateScope
 	sourceName := "__kql_partition_scope_source__"
 	for _, candidate := range candidates {
@@ -407,18 +416,11 @@ func extractPartitionPredicateScopes(candidates []kqlPartitionPredicateCandidate
 			// disjoint, so this remains a single linear scan of authored input.
 			continue
 		}
-		stageIndex := -1
-		for i := range dataflow.Stages {
-			budget.step()
-			if !matched[i] && dataflow.Stages[i].Command == "partition" && dataflow.Stages[i].Source == candidate.stageSource {
-				stageIndex = i
-				matched[i] = true
-				break
-			}
-		}
-		if stageIndex < 0 {
+		owner, found := owners[candidate.sourceSpan.StartByte]
+		if !found || candidate.sourceSpan.EndByte > owner.Span.End || candidate.bodySpan.StartByte < candidate.sourceSpan.StartByte || candidate.bodySpan.EndByte >= candidate.sourceSpan.EndByte || partitionScopeTriviaEnd(source.Original, candidate.sourceSpan.EndByte, owner.Span.End, budget) != owner.Span.End {
 			continue
 		}
+		stageID := stageIDs[owner.ID]
 		// Whitespace surrounding the body has no query semantics. Removing it
 		// before the scoped parse avoids charging the shared parser for repeated
 		// scans of potentially large padding while authored spans still point at
@@ -434,8 +436,8 @@ func extractPartitionPredicateScopes(candidates []kqlPartitionPredicateCandidate
 			continue
 		}
 		scope := PartitionPredicateScope{
-			StageID:    dataflow.Stages[stageIndex].ID,
-			SourceSpan: candidate.sourceSpan,
+			StageID:    stageID,
+			SourceSpan: AuthoredSourceSpan{StartByte: owner.Span.Start, EndByte: owner.Span.End},
 			BodySpan:   candidate.bodySpan,
 			// Child warnings can indicate that a stage or predicate operator was
 			// only partially represented (for example, search output). Do not
@@ -605,4 +607,38 @@ func partitionExpressionHasSearch(expressions []*ConditionExpression, search *Se
 		}
 	}
 	return false
+}
+
+// Only whitespace and complete comments can surround a partition candidate.
+// This never consumes quoted text, identifiers, or a truncated block comment.
+func partitionScopeTriviaEnd(text string, at, end int, budget *parseBudget) int {
+	for at < end {
+		budget.step()
+		if isKQLSpaceByte(text[at]) {
+			at++
+			continue
+		}
+		if at+1 < end && text[at:at+2] == "//" {
+			close := strings.IndexAny(text[at+2:end], "\r\n")
+			next := end
+			if close >= 0 {
+				next = at + 2 + close
+			}
+			chargeCommentTrivia(budget, next-at)
+			at = next
+			continue
+		}
+		if at+1 < end && text[at:at+2] == "/*" {
+			close := strings.Index(text[at+2:end], "*/")
+			if close < 0 {
+				return at
+			}
+			next := at + 2 + close + 2
+			chargeCommentTrivia(budget, next-at)
+			at = next
+			continue
+		}
+		break
+	}
+	return at
 }

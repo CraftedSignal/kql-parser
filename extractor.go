@@ -183,6 +183,7 @@ type conditionExtractor struct {
 	dataflowPipelines   map[*TabularExpressionContext]int
 	implicitInputStages map[*TabularExpressionContext]int
 	mvApplyStageIDs     map[int]string
+	partitionStageIDs   map[int]string
 	dataflowFrames      []dataflowOwnerFrame
 	aggregateLists      map[antlr.Tree]*aggregateListProgress
 	aggregationContexts []*AggregationItemContext // Positional owners parallel to aggregations
@@ -6523,6 +6524,10 @@ func normalizePartitionOperator(query string, recorders ...*kqlSourceRecorder) s
 		recorder = recorders[0]
 	}
 	lowerQuery := kqlSyntaxView(query, recorders...)
+	var budget *parseBudget
+	if recorder != nil {
+		budget = recorder.Budget
+	}
 	var b strings.Builder
 	b.Grow(len(query))
 	lastCopied := 0
@@ -6530,31 +6535,34 @@ func normalizePartitionOperator(query string, recorders ...*kqlSourceRecorder) s
 	searchFrom := 0
 
 	for {
-		rel := strings.Index(lowerQuery[searchFrom:], "| partition")
+		budget.step()
+		rel := strings.IndexByte(lowerQuery[searchFrom:], '|')
 		if rel == -1 {
 			break
 		}
 		idx := searchFrom + rel
-		partitionStart := idx + len("| partition")
-		i := partitionStart
-		for i < len(query) && (query[i] == ' ' || query[i] == '\t' || query[i] == '\n' || query[i] == '\r') {
-			i++
+		commandStart := partitionScopeTriviaEnd(query, idx+1, len(query), budget)
+		searchFrom = idx + 1
+		if !hasKeywordPrefix(lowerQuery[commandStart:], "partition") {
+			continue
 		}
+		partitionStart := commandStart + len("partition")
+		i := partitionStart
+		i = partitionScopeTriviaEnd(query, i, len(query), budget)
 
 		if !hasKeywordPrefix(lowerQuery[i:], "by") {
 			searchFrom = partitionStart
 			continue
 		}
 		i += len("by")
-		for i < len(query) && (query[i] == ' ' || query[i] == '\t' || query[i] == '\n' || query[i] == '\r') {
-			i++
-		}
+		i = partitionScopeTriviaEnd(query, i, len(query), budget)
 
 		keyStart := i
-		for i < len(query) && query[i] != '(' && query[i] != '|' {
+		for i < len(query) && lowerQuery[i] != '(' && lowerQuery[i] != '|' {
+			budget.step()
 			i++
 		}
-		if i >= len(query) || query[i] != '(' {
+		if i >= len(query) || lowerQuery[i] != '(' {
 			searchFrom = partitionStart
 			continue
 		}
@@ -6565,19 +6573,19 @@ func normalizePartitionOperator(query string, recorders ...*kqlSourceRecorder) s
 			continue
 		}
 
-		close := findMatchingParen(query, i)
+		close := findMatchingParen(lowerQuery, i)
 		if close <= i {
 			searchFrom = partitionStart
 			continue
 		}
 
-		b.WriteString(query[lastCopied:idx])
-		b.WriteString("| summarize count() by ")
+		b.WriteString(query[lastCopied:commandStart])
+		b.WriteString("summarize count() by ")
 		b.WriteString(key)
 		if recorder != nil {
 			// The pipe stays; the partition stage after it owns the rewrite,
 			// so the parsed summarize keeps an authored stage.
-			start := idx + len("| ")
+			start := commandStart
 			owner := kqlOccurrenceAt(recorder.Source, start, recorder.Budget)
 			for owner >= 0 && recorder.Source.Occurrences[owner].Kind != "stage" {
 				owner = recorder.Source.Occurrences[owner].ParentID
@@ -7199,7 +7207,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	// instead of replacing it with those fabricated exact table names.
 	budget.outputSize(len(conditions))
 	budget.check()
-	partitionPredicateScopes := extractPartitionPredicateScopes(partitionPredicateCandidates, dataflow, budget, source.DeclarationNames)
+	partitionPredicateScopes := extractPartitionPredicateScopes(partitionPredicateCandidates, mappedSource, extractor.partitionStageIDs, budget, source.DeclarationNames)
 	mvApplyScopes := extractMvApplyPredicateScopes(mvApplyCandidates, extractor, source, budget)
 
 	result = &ParseResult{
