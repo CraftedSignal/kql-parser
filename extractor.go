@@ -1408,7 +1408,7 @@ func convertBracketAccessProtected(query string, protection *typedProtection, bu
 		// Look for [ pattern (only outside strings)
 		if c == '[' && i+1 < len(query) {
 			// Check if preceded by an identifier (property access) or standalone (column reference)
-			precededByIdent := i > 0 && (isIdentChar(query[i-1]) || query[i-1] == ')')
+			precededByIdent := i > 0 && (isIdentChar(query[i-1]) || query[i-1] == ')' || query[i-1] == '\'' || query[i-1] == '"')
 
 			if !precededByIdent {
 				budget := suppliedBudget(nil)
@@ -1566,7 +1566,7 @@ func convertBracketAccessProtected(query string, protection *typedProtection, bu
 				// infer semantics from the public spelling of a placeholder.
 				replacement := "_dyn"
 				previous := previousSyntax(i)
-				accessor := previous >= 0 && (isIdentChar(query[previous]) || query[previous] == ']' || query[previous] == ')')
+				accessor := previous >= 0 && (isIdentChar(query[previous]) || query[previous] == ']' || query[previous] == ')' || query[previous] == '\'' || query[previous] == '"')
 				if accessor {
 					replacement = "." + replacement
 				}
@@ -8965,14 +8965,27 @@ func (e *conditionExtractor) EnterExtendItem(ctx *ExtendItemContext) {
 		// Try to extract the source field from the expression
 		if ctx.Expression() != nil {
 			expression = ctx.Expression().GetText()
-			if e.typed.hasOrigin(ctx.Expression()) {
-				expression = e.typed.sourceOf(ctx.Expression())
+			typedSource := e.typed.sourceOf(ctx.Expression())
+			needsAuthored := e.typed.hasOpaqueReference(ctx.Expression()) || e.typed.hasGeneratedShieldText(typedSource)
+			if needsAuthored {
+				if authored, ok := e.sourceOwners.authoredContext(ctx.Expression(), e.budget); ok {
+					expression = authored
+				} else if authored, ok := e.sourceOwners.authoredContextAcrossRewrites(ctx.Expression(), e.budget); ok {
+					expression = authored
+				} else {
+					expression = ""
+				}
+			} else if e.typed.hasOrigin(ctx.Expression()) {
+				expression = typedSource
 			}
 			sourceField = extractFirstFieldFromExpression(ctx.Expression())
 			if sourceField == ctx.Expression().GetText() {
 				sourceField = e.typed.sourceOf(ctx.Expression())
 			} else if e.typed.opaqueValueIn(ctx.Expression(), sourceField) {
 				sourceField = ""
+			}
+			if e.typed.hasNonLiteralBracketReference(ctx.Expression()) || e.typed.hasGeneratedShieldText(typedSource) {
+				sourceField = firstFieldInSelectorExpression(expression, e.budget)
 			}
 		}
 
@@ -9075,6 +9088,51 @@ func firstFieldInExpressionText(expr string) string {
 	return ""
 }
 
+func firstFieldInSelectorExpression(expr string, budget *parseBudget) string {
+	for i := 0; i < len(expr); i++ {
+		budget.step()
+		if next, lexical := skipKQLLexicalRegion(expr, i, len(expr), budget); lexical {
+			i = next - 1
+			continue
+		}
+		if expr[i] != '[' {
+			continue
+		}
+		previous := i - 1
+		for previous >= 0 && (expr[previous] == ' ' || expr[previous] == '\t' || expr[previous] == '\r' || expr[previous] == '\n') {
+			previous--
+		}
+		if previous < 0 || (!isIdentChar(expr[previous]) && !strings.ContainsRune(")]'\"", rune(expr[previous]))) {
+			continue
+		}
+		depth, end := 1, i+1
+		for ; end < len(expr) && depth > 0; end++ {
+			budget.step()
+			if next, lexical := skipKQLLexicalRegion(expr, end, len(expr), budget); lexical {
+				end = next - 1
+				continue
+			}
+			switch expr[end] {
+			case '[':
+				depth++
+			case ']':
+				depth--
+			}
+		}
+		if depth != 0 {
+			return firstFieldInExpressionText(expr)
+		}
+		if field := firstFieldInExpressionText(expr[:i]); field != "" {
+			return field
+		}
+		if field := firstFieldInExpressionText(expr[i+1 : end-1]); field != "" {
+			return field
+		}
+		i = end - 1
+	}
+	return firstFieldInExpressionText(expr)
+}
+
 func isIdentStart(c byte) bool {
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
 }
@@ -9093,14 +9151,27 @@ func (e *conditionExtractor) EnterProjectItem(ctx *ProjectItemContext) {
 		sourceField, expression := "", ""
 		if ctx.Expression() != nil {
 			expression = ctx.Expression().GetText()
-			if e.typed.hasOrigin(ctx.Expression()) {
-				expression = e.typed.sourceOf(ctx.Expression())
+			typedSource := e.typed.sourceOf(ctx.Expression())
+			needsAuthored := e.typed.hasOpaqueReference(ctx.Expression()) || e.typed.hasGeneratedShieldText(typedSource)
+			if needsAuthored {
+				if authored, ok := e.sourceOwners.authoredContext(ctx.Expression(), e.budget); ok {
+					expression = authored
+				} else if authored, ok := e.sourceOwners.authoredContextAcrossRewrites(ctx.Expression(), e.budget); ok {
+					expression = authored
+				} else {
+					expression = ""
+				}
+			} else if e.typed.hasOrigin(ctx.Expression()) {
+				expression = typedSource
 			}
 			sourceField = extractFirstFieldFromExpression(ctx.Expression())
 			if sourceField == ctx.Expression().GetText() {
 				sourceField = e.typed.sourceOf(ctx.Expression())
 			} else if e.typed.opaqueValueIn(ctx.Expression(), sourceField) {
 				sourceField = ""
+			}
+			if e.typed.hasNonLiteralBracketReference(ctx.Expression()) || e.typed.hasGeneratedShieldText(typedSource) {
+				sourceField = firstFieldInSelectorExpression(expression, e.budget)
 			}
 		}
 		e.computedFields[field] = sourceField

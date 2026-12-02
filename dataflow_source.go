@@ -204,6 +204,58 @@ func (owners *kqlSourceOwners) authoredContext(ctx antlr.ParserRuleContext, budg
 	return owners.authoredSpan(span, budget)
 }
 
+// authoredContextAcrossRewrites returns the smallest authored source range
+// touched by a context's mapped pieces, ignoring synthetic bridge text inserted
+// by normalization. It is reserved for presentation metadata where exact
+// contiguous provenance is unavailable but the source owner is still unique.
+func (owners *kqlSourceOwners) authoredContextAcrossRewrites(ctx antlr.ParserRuleContext, budget *parseBudget) (string, bool) {
+	span, ok := owners.contextSpan(ctx)
+	if !ok {
+		return "", false
+	}
+	at, start, end, occurrence := 0, -1, -1, -2
+	first := 0
+	if owners.pieceOffsets != nil {
+		first = sort.Search(len(owners.source.Pieces), func(i int) bool {
+			budget.step()
+			return owners.pieceOffsets[i+1] > span.Start
+		})
+		at = owners.pieceOffsets[first]
+	}
+	for _, piece := range owners.source.Pieces[first:] {
+		budget.step()
+		pieceEnd := at + len(piece.Text)
+		if at >= span.End {
+			break
+		}
+		if pieceEnd > span.Start && at < span.End && piece.OccurrenceID >= 0 {
+			if occurrence == -2 {
+				occurrence = piece.OccurrenceID
+			} else if occurrence != piece.OccurrenceID {
+				return "", false
+			}
+			origin := piece.Origin
+			if piece.Exact {
+				lo, hi := max(at, span.Start)-at, min(pieceEnd, span.End)-at
+				origin.Start += lo
+				origin.End = origin.Start + hi - lo
+			}
+			if start < 0 || origin.Start < start {
+				start = origin.Start
+			}
+			if origin.End > end {
+				end = origin.End
+			}
+		}
+		at = pieceEnd
+	}
+	if start < 0 || end < start || end > len(owners.source.Original) {
+		return "", false
+	}
+	checkedKQLSpan(kqlByteSpan{Start: start, End: end}, owners.source.Original)
+	return owners.source.Original[start:end], true
+}
+
 // A declaration terminal maps through the same authored pieces as a context;
 // synthetic/recovered tokens and invalid rune extents never establish ownership.
 func (owners *kqlSourceOwners) authoredToken(token antlr.Token, budget *parseBudget) (string, bool) {
