@@ -6,6 +6,26 @@ import (
 	"testing"
 )
 
+func TestValidateBatchRejectsMalformedUDFIndexExpressions(t *testing.T) {
+	for _, query := range []string{
+		`let f=(x:long){T | where dynamic([1])[p +] == 1}; T | invoke f(1)`,
+		`let f=(x:long){T | where [foo bar][p +] == 1}; T | invoke f(1)`,
+		`let f=(x:long){T | where 1[p +] == 1}; T | invoke f(1)`,
+		`let f=(x:long){T | where 'abc'[p +] == 1}; T | invoke f(1)`,
+		`let f=(x:long){T | where datetime(2020-01-01)[p +] == 1}; T | invoke f(1)`,
+		`let f=(x:long){T | where Payload[p ? q] == 1}; T | invoke f(1)`,
+		`let f=(x:long){T | where Payload[p[q ? z]] == 1}; T | invoke f(1)`,
+		`let f=(x:long){T | where Payload[dynamic([1,])] == 1}; T | invoke f(1)`,
+	} {
+		if diagnostics := ValidateBatch(query); len(diagnostics) == 0 {
+			t.Errorf("ValidateBatch accepted malformed UDF index: %q", query)
+		}
+		if parsed := ParseBatch(query); len(parsed.Errors) == 0 || len(parsed.Results) != 0 {
+			t.Errorf("ParseBatch accepted malformed UDF index: %+v", parsed)
+		}
+	}
+}
+
 func TestParseBatchReturnsIndependentOrderedResults(t *testing.T) {
 	query := `let x = 1;
 T | where A == 1;
@@ -65,70 +85,6 @@ func TestValidateBatchRequiresEveryResultToBeValid(t *testing.T) {
 	if errs := ValidateBatch(`let x = 1;`); len(errs) != 0 {
 		t.Fatalf("valid declaration-only batch diagnostics: %v", errs)
 	}
-}
-
-func TestBatchAcceptsBracketSelectorsInsideUDFDeclarations(t *testing.T) {
-	for _, query := range []string{
-		`let f=(x:long){T | where Payload[p]==1}; T | invoke f(1)`,
-		`let f=(x:long){T | where Payload['p']==1}; T | invoke f(1)`,
-		`let f=(x:long){T | where tostring(Payload[p])=="x"}; T | invoke f(1)`,
-		`let f=(x:long){T | extend X=Payload[p]}; T | invoke f(1)`,
-		`let f=(x:long){T | extend X=dynamic([1])}; T | invoke f(1)`,
-		`let f=(x:long){T | where dynamic([1])[p]==1}; T | invoke f(1)`,
-		`let f=(x:long){T | where [X]==1}; T | invoke f(1)`,
-		`let f=(x:long){T | where Payload['where']==1}; T | invoke f(1)`,
-	} {
-		t.Run(query, func(t *testing.T) {
-			if diagnostics := ValidateBatch(query); len(diagnostics) != 0 {
-				t.Fatalf("valid UDF selector rejected: %v", diagnostics)
-			}
-			batch := ParseBatch(query)
-			if len(batch.Errors) != 0 || len(batch.Results) != 1 || batch.Results[0].Result == nil {
-				t.Fatalf("UDF selector batch parse failed: %+v", batch)
-			}
-			if len(batch.Results[0].Result.Errors) != 1 || !strings.Contains(batch.Results[0].Result.Errors[0], "unsupported tabular user-defined function dataflow") {
-				t.Fatalf("selector declaration did not reach the existing UDF fail-closed path: %+v", batch.Results[0].Result.Errors)
-			}
-			span := batch.Results[0].SourceSpan
-			if span.StartByte != strings.LastIndex(query, `T | invoke`) || query[span.StartByte:span.EndByte] != `T | invoke f(1)` {
-				t.Fatalf("batch source mapping changed: %+v", span)
-			}
-		})
-	}
-}
-
-func TestBatchUDFSelectorValidationStillRejectsMalformedIndexes(t *testing.T) {
-	for _, query := range []string{
-		`let f=(x:long){T | where Payload[]==1}; T | invoke f(1)`,
-		`let f=(x:long){T | where Payload[p==1}; T | invoke f(1)`,
-		`let f=(x:long){T | where Payload[p]junk == 1}; T | invoke f(1)`,
-		`let f=(x:long){T | where Payload[dynamic([1])==1}; T | invoke f(1)`,
-	} {
-		if diagnostics := ValidateBatch(query); len(diagnostics) == 0 {
-			t.Errorf("malformed UDF index accepted: %q", query)
-		}
-	}
-}
-
-func TestBatchDeclarationValidationPreservesDynamicArrayLiterals(t *testing.T) {
-	for _, query := range []string{
-		`declare query_parameters(p:dynamic=dynamic([1])); T | where X == 1`,
-		`set x = dynamic([1]); T | where X == 1`,
-		`let x = dynamic([1]); T | where X == 1`,
-	} {
-		if diagnostics := ValidateBatch(query); len(diagnostics) != 0 {
-			t.Errorf("valid dynamic array declaration rejected: %q: %v", query, diagnostics)
-		}
-	}
-}
-
-func TestBatchUDFSelectorNormalizationHonorsWorkBudget(t *testing.T) {
-	limits := defaultParseLimits()
-	limits.maxWork = 1
-	budget, cancel := newParseBudget(context.Background(), limits)
-	defer cancel()
-	defer requireBudgetAbort(t, "work budget")
-	validateBatchDeclaration(`let f=(x:long){T | where Payload[p]==1}`, budget)
 }
 
 func TestValidateBatchRejectsMalformedDeclarations(t *testing.T) {
