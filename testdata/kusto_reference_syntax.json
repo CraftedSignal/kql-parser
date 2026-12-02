@@ -3,6 +3,57 @@
   "reference_version": "12.4.1",
   "cases": [
     {
+      "name": "single-quoted static selector with whitespace in project expression",
+      "query": "T | project A=Payload ['key']",
+      "valid": true
+    },
+    {
+      "name": "single-quoted static selector after line comment in project expression",
+      "query": "T | project A=Payload// selector gap\n['key']",
+      "valid": true
+    },
+    {
+      "name": "single-quoted static selector in unaliased project expression",
+      "query": "T | project Payload ['key']",
+      "valid": true
+    },
+    {
+      "name": "single-quoted static selector in extend expression",
+      "query": "T | extend A=Payload ['key']",
+      "valid": true
+    },
+    {
+      "name": "single-quoted static selector after line comment in extend expression",
+      "query": "T | extend A=Payload// selector gap\n['key']",
+      "valid": true
+    },
+    {
+      "name": "single-quoted static selector in summarize expression",
+      "query": "T | summarize A=any(Payload ['key'])",
+      "valid": true
+    },
+    {
+      "name": "single-quoted static selector after line comment in summarize expression",
+      "query": "T | summarize A=any(Payload// selector gap\n['key'])",
+      "valid": true
+    },
+    {
+      "name": "single-quoted static selector in project function call",
+      "query": "T | project A=tolower(Payload ['key'])",
+      "valid": true
+    },
+    {
+      "name": "standalone bracket-quoted projected column",
+      "query": "T | project ['column']",
+      "valid": true
+    },
+    {
+      "name": "block comment between project selector base and key",
+      "query": "T | project A=Payload /* selector gap */ ['key']",
+      "valid": false,
+      "diagnostic": "block comments"
+    },
+    {
       "name": "entity group as let value",
       "query": "let G = entity_group [cluster('C1').database('DB1'), cluster('C2').database('DB2')]; Events | where X == 1",
       "valid": true

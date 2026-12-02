@@ -80,11 +80,15 @@ func TestLiteralSelectorTriviaSyntaxControls(t *testing.T) {
 			t.Fatalf("control %s: %#v errors=%v", query, r.Conditions, r.Errors)
 		}
 	}
-	for _, query := range []string{`T ["key"] | where User == "x"`, `T | project Bag ["key"]`, `T | where toscalar(Other ["key"] | count) > 1`} {
+	for _, query := range []string{`T ["key"] | where User == "x"`, `T | where toscalar(Other ["key"] | count) > 1`} {
 		r := ExtractConditions(query)
 		if len(r.Errors) == 0 {
 			t.Fatalf("uncertain context accepted: %s: %#v", query, r)
 		}
+	}
+	projected := ExtractConditions(`T | project Bag ["key"]`)
+	if len(projected.Errors) != 0 || len(projected.ProjectedFields) != 1 || projected.ProjectedFields[0] != "Bag.key" {
+		t.Fatalf("static selector in project expression: %#v errors=%v", projected.ProjectedFields, projected.Errors)
 	}
 }
 
