@@ -118,9 +118,10 @@ func (inventory *kqlSelectorPreflight) observe(token antlr.Token, budget *parseB
 }
 
 // normalizeFilterSelectorTrivia joins a separated quoted selector to a scalar
-// base only inside a where stage. Tokens establish context; literal/comment
-// spelling cannot turn an operator or a standalone quoted column into a base.
-// Nested tabular scopes start in source context and recognize their own filters.
+// base inside filter, project, extend, and summarize expressions. Tokens
+// establish context; literal/comment spelling cannot turn an operator or a
+// standalone quoted column into a base. Nested tabular scopes start in source
+// context.
 func normalizeFilterSelectorTrivia(query string, p *typedProtection, budget *parseBudget, recorder *kqlSourceRecorder, inventories ...*kqlSelectorPreflight) string {
 	if len(inventories) > 0 && inventories[0] != nil && !inventories[0].possible {
 		budget.step()
@@ -197,9 +198,9 @@ func normalizeFilterSelectorTrivia(query string, p *typedProtection, budget *par
 	}
 	var out strings.Builder
 	last, previous := 0, -1
-	type filterScope struct{ filter, operator bool }
-	state := filterScope{}
-	var states []filterScope
+	type expressionScope struct{ filter, project, assignment, assignmentStage, operator bool }
+	state := expressionScope{}
+	var states []expressionScope
 	for i, token := range tokens {
 		budget.step()
 		if token.GetChannel() != antlr.TokenDefaultChannel {
@@ -210,7 +211,7 @@ func normalizeFilterSelectorTrivia(query string, p *typedProtection, budget *par
 		case KQLLexerLPAREN:
 			states = appendTemporary(states, budget, state)
 			if tabular[i] {
-				state = filterScope{}
+				state = expressionScope{}
 			} else {
 				state.operator = false
 			}
@@ -220,19 +221,28 @@ func normalizeFilterSelectorTrivia(query string, p *typedProtection, budget *par
 				states = states[:len(states)-1]
 			}
 		case KQLLexerPIPE:
-			state = filterScope{operator: true}
+			state = expressionScope{operator: true}
 		case KQLLexerSEMICOLON:
-			state = filterScope{}
+			state = expressionScope{}
 		default:
 			if state.operator {
 				state.filter = kind == KQLLexerWHERE
+				state.project = kind == KQLLexerPROJECT
+				state.assignmentStage = kind == KQLLexerEXTEND || kind == KQLLexerSUMMARIZE
 				state.operator = false
+			} else if state.assignmentStage && kind == KQLLexerASSIGN {
+				state.assignment = true
 			}
 		}
-		if state.filter && kind == KQLLexerQUOTED_IDENTIFIER && previous >= 0 {
+		if (state.filter || state.project || state.assignmentStage && state.assignment) && kind == KQLLexerQUOTED_IDENTIFIER && previous >= 0 {
 			base := tokens[previous]
 			valueEnd := base.GetTokenType() == KQLLexerIDENTIFIER || base.GetTokenType() == KQLLexerQUOTED_IDENTIFIER || base.GetTokenType() == KQLLexerRPAREN || base.GetTokenType() == KQLLexerRBRACKET
 			if valueEnd && token.GetStart() > base.GetStop()+1 {
+				gapStart, gapEnd := offsets[base.GetStop()+1], offsets[token.GetStart()]
+				if !state.filter && strings.Contains(query[gapStart:gapEnd], "/*") {
+					previous = i
+					continue
+				}
 				start, end := offsets[token.GetStart()], offsets[token.GetStop()+1]
 				source := query[start:end]
 				key, ok := decodedColumnName(source, budget)
