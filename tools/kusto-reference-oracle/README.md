@@ -30,3 +30,11 @@ Quoted join-key controls cover common names, qualified pairs, grouping, Unicode,
 escaped/compound string names, and trivia. The nested query control is shared with
 Go ownership tests. Native grammar tests also bypass normalization; public API
 checks require decoded names and scoped source/predicate preservation.
+
+`check-mv-apply-scopes.cjs` checks complete synthetic queries against the pinned
+Microsoft binder, including typed, indexed, empty-index, zipped, computed and
+nested expansion headers. Go runs those same queries through all eight APIs,
+asserting local predicate counts and absence of root provenance. More detailed
+Go tests verify operand structure, local ownership, byte spans and conservative
+unsupported-body behavior. These checks do not claim result equivalence or
+model the expanded rowset as root dataflow.

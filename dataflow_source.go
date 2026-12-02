@@ -66,6 +66,7 @@ type kqlExtractionSource struct {
 	OmitLetDeclarations bool
 	Authored            string
 	Mapped              *kqlMappedSource
+	MvApplyScopeDepth   int
 	OwnerID             int
 	Inherited           map[string]letOrigin
 	SourceAliases       []sourceAliasBinding // Ordered lexical as bindings, relative to Authored.

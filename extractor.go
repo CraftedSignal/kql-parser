@@ -61,20 +61,22 @@ type ParseResult struct {
 	// parenthesized implicit-source partition bodies. These predicates are
 	// local to their parent partition stage and never join the root expression.
 	PartitionPredicateScopes []PartitionPredicateScope `json:"partition_predicate_scopes,omitempty"`
-	DataSources              []string                  `json:"data_sources,omitempty"`         // Bounded authored physical-source inventory; ordinary let RHSs are included even if unused or shadowed. Not runtime-resolved.
-	DataSourcePatterns       []string                  `json:"data_source_patterns,omitempty"` // Authored wildcard source selectors; not resolved physical tables
-	LetDeclarations          []LetDeclaration          `json:"let_declarations,omitempty"`
-	LetStatements            []LetStatement            `json:"let_statements,omitempty"`       // KQL let variable definitions
-	ComputedFields           map[string]string         `json:"computed_fields,omitempty"`      // Map of computed field name -> source field (from extend)
-	ComputedExpressions      map[string]string         `json:"computed_expressions,omitempty"` // Map of computed field name -> source expression
-	GroupByFields            []string                  `json:"group_by_fields,omitempty"`      // Fields from summarize BY clauses
-	GroupByExpressions       []string                  `json:"group_by_expressions,omitempty"` // Unaliased summarize BY expressions that are not plain columns, e.g. bin(TimeGenerated,1h)
-	Aggregations             []Aggregation             `json:"aggregations,omitempty"`         // Aggregations computed by summarize, in query order
-	Pipelines                []Pipeline                `json:"pipelines,omitempty"`            // Tabular pipelines of the query, in query order
-	Commands                 []string                  `json:"commands,omitempty"`             // List of commands used in the query (summarize, extend, etc.)
-	ProjectedFields          []string                  `json:"projected_fields,omitempty"`     // Fields selected by project operators
-	Joins                    []JoinInfo                `json:"joins,omitempty"`
-	Errors                   []string                  `json:"errors,omitempty"`
+	// MvApplyPredicateScopes keeps expanded-subtable filters separate from root predicates.
+	MvApplyPredicateScopes []MvApplyPredicateScope `json:"mv_apply_predicate_scopes,omitempty"`
+	DataSources            []string                `json:"data_sources,omitempty"`         // Bounded authored physical-source inventory; ordinary let RHSs are included even if unused or shadowed. Not runtime-resolved.
+	DataSourcePatterns     []string                `json:"data_source_patterns,omitempty"` // Authored wildcard source selectors; not resolved physical tables
+	LetDeclarations        []LetDeclaration        `json:"let_declarations,omitempty"`
+	LetStatements          []LetStatement          `json:"let_statements,omitempty"`       // KQL let variable definitions
+	ComputedFields         map[string]string       `json:"computed_fields,omitempty"`      // Map of computed field name -> source field (from extend)
+	ComputedExpressions    map[string]string       `json:"computed_expressions,omitempty"` // Map of computed field name -> source expression
+	GroupByFields          []string                `json:"group_by_fields,omitempty"`      // Fields from summarize BY clauses
+	GroupByExpressions     []string                `json:"group_by_expressions,omitempty"` // Unaliased summarize BY expressions that are not plain columns, e.g. bin(TimeGenerated,1h)
+	Aggregations           []Aggregation           `json:"aggregations,omitempty"`         // Aggregations computed by summarize, in query order
+	Pipelines              []Pipeline              `json:"pipelines,omitempty"`            // Tabular pipelines of the query, in query order
+	Commands               []string                `json:"commands,omitempty"`             // List of commands used in the query (summarize, extend, etc.)
+	ProjectedFields        []string                `json:"projected_fields,omitempty"`     // Fields selected by project operators
+	Joins                  []JoinInfo              `json:"joins,omitempty"`
+	Errors                 []string                `json:"errors,omitempty"`
 }
 
 // AuthoredSourceSpan is a half-open UTF-8 byte range in the original query.
@@ -180,6 +182,7 @@ type conditionExtractor struct {
 	dataflowOperators   map[*TabularOperatorContext]dataflowOperatorInfo
 	dataflowPipelines   map[*TabularExpressionContext]int
 	implicitInputStages map[*TabularExpressionContext]int
+	mvApplyStageIDs     map[int]string
 	dataflowFrames      []dataflowOwnerFrame
 	aggregateLists      map[antlr.Tree]*aggregateListProgress
 	aggregationContexts []*AggregationItemContext // Positional owners parallel to aggregations
@@ -6799,6 +6802,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	} else {
 		restoreChildMembershipMarkers(mappedSource, budget)
 	}
+	mvApplyCandidates := authoredMvApplyScopeCandidates(mappedSource, budget)
 	normalization := &kqlNormalizationMetadata{selectorPreflight: selectorInventory}
 	normalization.mapped = mappedSource
 	if len(source.Inherited) > 0 {
@@ -7196,6 +7200,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	budget.outputSize(len(conditions))
 	budget.check()
 	partitionPredicateScopes := extractPartitionPredicateScopes(partitionPredicateCandidates, dataflow, budget, source.DeclarationNames)
+	mvApplyScopes := extractMvApplyPredicateScopes(mvApplyCandidates, extractor, source, budget)
 
 	result = &ParseResult{
 		Dataflow:                 dataflow,
@@ -7205,6 +7210,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		ExpressionFragments:      expressionFragments,
 		ExpressionIncomplete:     expressionIncomplete,
 		PartitionPredicateScopes: partitionPredicateScopes,
+		MvApplyPredicateScopes:   mvApplyScopes,
 		DataSources:              dataSources,
 		DataSourcePatterns:       dataSourcePatterns,
 		LetStatements:            letStatements,

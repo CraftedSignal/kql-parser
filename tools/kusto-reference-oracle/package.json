@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
-    "check": "node check.cjs && node check-bindings.cjs && node check-join-conditions.cjs"
+    "check": "node check.cjs && node check-bindings.cjs && node check-join-conditions.cjs && node check-mv-apply-scopes.cjs"
   },
   "dependencies": {
     "@kusto/language-service-next": "12.4.1"
