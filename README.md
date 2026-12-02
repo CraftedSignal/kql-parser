@@ -449,19 +449,44 @@ comments and whitespace after the pipe retain the complete authored stage span;
 quoted text or comments containing fake operators do not become stages. Existing
 block-comment tolerance is a parser extension: the pinned Microsoft reference
 rejects those controls, and the oracle records their exact diagnostics.
-Scope extraction
-remains limited to supported direct-root bodies in queries without leading
-`let` declarations. Leading declarations still prevent partition predicate
-sidecars from being published; lexical dependencies are not inferred. Partition
-output dataflow remains opaque.
+Scope extraction remains limited to direct-root parenthesized bodies. Leading
+`let` declarations are retained as ordered `LetContext` definitions and exact
+`LetContextSource` bytes (including other leading statements); `Body` preserves the exact authored body. These are
+additive, optional fields in native/semantic results and JSON. `LetContext`
+expressions normalize line endings and trim surrounding whitespace; the source field
+preserves comments, line endings and declaration order verbatim.
+
+A supported body independent of those names retains local predicates only when
+its declaration context is certified by a narrow, reference-verified subset:
+each definition has an ordinary identifier or a single standard/verbatim
+quoted-name component and one boolean, bounded
+integer/real, ordinary/verbatim string or backtick string literal. This is a
+syntax-form check, not evaluation or general validation of the enclosing query.
+Compound scalar expressions, aliases, functions, tabular expressions, duplicate
+names, unsupported prefix statements and enclosing parse diagnostics set
+`LetContextIncomplete`. Their full authored context remains available, but no
+local predicates are claimed, even when the body has no matching name. Any
+possible lexical reference is listed in `UnresolvedLetNames` and makes the
+scope explicitly `ExpressionIncomplete`, with a warning and no claimed
+conditions, expression, fragments or pipelines. These names are candidates,
+not resolved dependencies: a same-name column, local alias or function may
+shadow a let. Scalars, aliases and functions are never evaluated or inlined by
+this sidecar. Unsupported nested/tabular body shapes with leading declarations
+also retain an incomplete authored scope, even if no possible let name occurs.
+Consumers must check `ExpressionIncomplete` and `LetContextIncomplete`; an empty `UnresolvedLetNames`
+list alone does not establish completeness. Bodies in nested source owners,
+braced partition forms and general lexical binding remain unsupported.
+Partition output dataflow remains opaque, and local predicates gain no root
+field bindings. The root graph and expression contracts are unchanged.
 
 Partition-local predicate scopes conservatively retain scalar membership items
 only for the exact built-in calls `tolower()` and `toupper()` when their
 arguments are string literals or nested calls to those same functions. This is
 a bounded recognition subset, not general scalar-function evaluation. A
 same-name `let` binding, differently cased or qualified call, unknown function,
-field-dependent argument, or tabular membership expression prevents a local
-scope from being published; the partition remains incomplete. Kusto's `in`
+field-dependent argument, or tabular membership expression prevents local
+predicate extraction. Without leading declarations, the existing behavior omits
+the unsupported scope; with declarations, authored incomplete metadata remains. Kusto's `in`
 operator accepts scalar or tabular expressions, while these built-ins convert
 string inputs to lower or upper case ([`in`](https://learn.microsoft.com/en-us/kusto/query/in-operator?view=microsoft-fabric),
 [`tolower()`](https://learn.microsoft.com/en-us/kusto/query/tolower-function?view=microsoft-fabric),

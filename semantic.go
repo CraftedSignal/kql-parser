@@ -38,11 +38,17 @@ type SemanticQuery struct {
 }
 
 // SemanticPartitionPredicateScope holds the semantic Boolean view of one
-// supported parenthesized implicit-source partition body.
+// parenthesized implicit-source partition body, including authored incomplete
+// lexical context.
 type SemanticPartitionPredicateScope struct {
 	StageID              string                `json:"stage_id"`
 	SourceSpan           AuthoredSourceSpan    `json:"source_span"`
 	BodySpan             AuthoredSourceSpan    `json:"body_span"`
+	Body                 string                `json:"body,omitempty"`
+	LetContextSource     string                `json:"let_context_source,omitempty"`
+	LetContext           []LetStatement        `json:"let_context,omitempty"`
+	UnresolvedLetNames   []string              `json:"unresolved_let_names,omitempty"`
+	LetContextIncomplete bool                  `json:"let_context_incomplete,omitempty"`
 	Conditions           []Condition           `json:"conditions,omitempty"`
 	Expression           *SemanticExpression   `json:"expression,omitempty"`
 	ExpressionFragments  []*SemanticExpression `json:"expression_fragments,omitempty"`
@@ -206,12 +212,17 @@ func semanticPartitionPredicateScopesFromExtraction(scopes []PartitionPredicateS
 	result := make([]SemanticPartitionPredicateScope, 0, len(scopes))
 	for _, scope := range scopes {
 		budget.step()
-		budget.reserveMetadataStrings(0, scope.StageID)
+		budget.reserveMetadataStrings(0, scope.StageID, scope.Body, scope.LetContextSource)
 		conditions := cloneSemanticConditions(scope.Conditions, budget)
 		semantic := SemanticPartitionPredicateScope{
 			StageID:              scope.StageID,
 			SourceSpan:           scope.SourceSpan,
 			BodySpan:             scope.BodySpan,
+			Body:                 scope.Body,
+			LetContextSource:     scope.LetContextSource,
+			LetContext:           clonePartitionLetContext(scope.LetContext, budget),
+			UnresolvedLetNames:   cloneDataflowStrings(scope.UnresolvedLetNames, budget),
+			LetContextIncomplete: scope.LetContextIncomplete,
 			Conditions:           conditions,
 			ExpressionIncomplete: scope.ExpressionIncomplete,
 			Pipelines:            clonePartitionPipelines(scope.Pipelines, budget),

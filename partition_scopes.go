@@ -1,6 +1,7 @@
 package kql
 
 import (
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -8,18 +9,39 @@ import (
 )
 
 type kqlPartitionPredicateCandidate struct {
-	body       string
-	sourceSpan AuthoredSourceSpan
-	bodySpan   AuthoredSourceSpan
+	body               string
+	supported          bool
+	contextIncomplete  bool
+	letContextSource   string
+	letContext         []LetStatement
+	unresolvedLetNames []string
+	sourceSpan         AuthoredSourceSpan
+	bodySpan           AuthoredSourceSpan
 }
 
 // authoredPartitionPredicateCandidates finds only balanced, direct-root,
-// parenthesized implicit-source partition bodies whose first token is a
-// supported tabular transformation and which contain where/search. Nested
-// query sources and alternate partition forms fail closed.
+// parenthesized implicit-source partition bodies. Without lexical let context,
+// only the existing supported local-filter shape is retained. With context,
+// unsupported bodies survive as authored, explicitly incomplete metadata. Nested
+// source owners and alternate partition forms are not attributed to the root.
 func authoredPartitionPredicateCandidates(query string, tokens []antlr.Token, budget *parseBudget) []kqlPartitionPredicateCandidate {
-	rootByte := skipLetStatements(query)
+	hasPartition := false
+	for _, token := range tokens {
+		budget.step()
+		if token.GetChannel() == antlr.TokenDefaultChannel && token.GetTokenType() == KQLLexerPARTITION {
+			hasPartition = true
+			break
+		}
+	}
+	if !hasPartition {
+		return nil
+	}
+	rootByte, contextIncomplete, letContext := partitionLeadingContextEnd(query, tokens, budget)
 	rootRune := utf8.RuneCountInString(query[:rootByte])
+	contextSource := query[:rootByte]
+	if len(letContext) == 0 && !contextIncomplete {
+		contextSource = ""
+	}
 	allowBuiltinStringCalls := !partitionLetShadowsStringBuiltins(tokens, budget)
 	var byteOffsets []int
 	var candidates []kqlPartitionPredicateCandidate
@@ -40,7 +62,13 @@ func authoredPartitionPredicateCandidates(query string, tokens []antlr.Token, bu
 			if byteOffsets == nil {
 				byteOffsets = newKQLRuneByteIndex(query, budget)
 			}
-			candidate, closeIndex, ok := partitionPredicateCandidateAt(query, tokens, i, byteOffsets, allowBuiltinStringCalls, budget)
+			candidate, closeIndex, ok := partitionPredicateCandidateAt(query, tokens, i, byteOffsets, allowBuiltinStringCalls, len(letContext) != 0 || contextIncomplete, budget)
+			if ok {
+				candidate.contextIncomplete = contextIncomplete
+				candidate.letContextSource = contextSource
+				candidate.letContext = letContext
+				candidate.unresolvedLetNames = partitionPossibleLetNames(query[candidate.bodySpan.StartByte:candidate.bodySpan.EndByte], letContext, budget)
+			}
 			if closeIndex >= i {
 				i = closeIndex
 			}
@@ -101,7 +129,7 @@ func partitionLetShadowsStringBuiltins(tokens []antlr.Token, budget *parseBudget
 	return false
 }
 
-func partitionPredicateCandidateAt(query string, tokens []antlr.Token, partitionIndex int, byteOffsets []int, allowBuiltinStringCalls bool, budget *parseBudget) (kqlPartitionPredicateCandidate, int, bool) {
+func partitionPredicateCandidateAt(query string, tokens []antlr.Token, partitionIndex int, byteOffsets []int, allowBuiltinStringCalls, retainUnsupported bool, budget *parseBudget) (kqlPartitionPredicateCandidate, int, bool) {
 	noCandidate := kqlPartitionPredicateCandidate{}
 	byIndex := -1
 	for i := partitionIndex + 1; i < len(tokens); i++ {
@@ -181,11 +209,13 @@ func partitionPredicateCandidateAt(query string, tokens []antlr.Token, partition
 		return noCandidate, closeIndex, false
 	}
 	bodyTokens := tokens[openIndex+1 : closeIndex]
-	if !partitionBodyHasSupportedLocalShapeWithStringCalls(bodyTokens, allowBuiltinStringCalls, budget) {
+	supported := partitionBodyHasSupportedLocalShapeWithStringCalls(bodyTokens, allowBuiltinStringCalls, budget)
+	if !supported && !retainUnsupported {
 		return noCandidate, closeIndex, false
 	}
 	return kqlPartitionPredicateCandidate{
 		body:       query[bodyStartByte:bodyEndByte],
+		supported:  supported,
 		sourceSpan: AuthoredSourceSpan{StartByte: stageStartByte, EndByte: stageEndByte},
 		bodySpan:   AuthoredSourceSpan{StartByte: bodyStartByte, EndByte: bodyEndByte},
 	}, closeIndex, true
@@ -410,7 +440,7 @@ func extractPartitionPredicateScopes(candidates []kqlPartitionPredicateCandidate
 	sourceName := "__kql_partition_scope_source__"
 	for _, candidate := range candidates {
 		budget.step()
-		if strings.Contains(candidate.body, sourceName) {
+		if strings.Contains(candidate.body, sourceName) && len(candidate.letContext) == 0 {
 			// If this unlikely name occurs in a body, skip that scope rather
 			// than risk binding to the wrong source. Candidate bodies are
 			// disjoint, so this remains a single linear scan of authored input.
@@ -430,22 +460,35 @@ func extractPartitionPredicateScopes(candidates []kqlPartitionPredicateCandidate
 		if body == "" {
 			continue
 		}
+		scope := PartitionPredicateScope{
+			StageID:              stageID,
+			SourceSpan:           AuthoredSourceSpan{StartByte: owner.Span.Start, EndByte: owner.Span.End},
+			BodySpan:             candidate.bodySpan,
+			Body:                 candidate.body,
+			LetContextSource:     candidate.letContextSource,
+			LetContext:           clonePartitionLetContext(candidate.letContext, budget),
+			UnresolvedLetNames:   cloneDataflowStrings(candidate.unresolvedLetNames, budget),
+			LetContextIncomplete: candidate.contextIncomplete,
+		}
+		budget.reserveMetadataStrings(0, scope.StageID, scope.Body, scope.LetContextSource)
+		if candidate.contextIncomplete || !candidate.supported || len(scope.UnresolvedLetNames) != 0 || strings.Contains(candidate.body, sourceName) {
+			scope.ExpressionIncomplete = true
+			warning := "partition-scope: authored body retained without local predicates; lexical context or unsupported body structure requires external binding"
+			budget.reserveMetadataStrings(1, warning)
+			scope.Warnings = appendTemporary(scope.Warnings, budget, warning)
+			budget.reserveOutput(1)
+			scopes = append(scopes, scope)
+			continue
+		}
 		childQuery := sourceName + " | " + body
 		child := extractConditionsSource(kqlExtractionSource{Authored: childQuery, DeclarationNames: declarationNames}, budget)
 		if child == nil {
 			continue
 		}
-		scope := PartitionPredicateScope{
-			StageID:    stageID,
-			SourceSpan: AuthoredSourceSpan{StartByte: owner.Span.Start, EndByte: owner.Span.End},
-			BodySpan:   candidate.bodySpan,
-			// Child warnings can indicate that a stage or predicate operator was
-			// only partially represented (for example, search output). Do not
-			// claim a complete local Boolean expression in that case.
-			ExpressionIncomplete: child.ExpressionIncomplete || len(child.Errors) != 0 || len(child.Warnings) != 0,
-			Warnings:             redactPartitionSource(child.Warnings, sourceName, budget),
-			Errors:               redactPartitionSource(child.Errors, sourceName, budget),
-		}
+		// Warnings and errors preserve the existing conservative child contract.
+		scope.ExpressionIncomplete = child.ExpressionIncomplete || len(child.Errors) != 0 || len(child.Warnings) != 0
+		scope.Warnings = redactPartitionSource(child.Warnings, sourceName, budget)
+		scope.Errors = redactPartitionSource(child.Errors, sourceName, budget)
 		if len(child.Conditions) != 0 {
 			budget.reserveOutput(len(child.Conditions))
 			scope.Conditions = make([]Condition, 0, len(child.Conditions))
@@ -641,4 +684,248 @@ func partitionScopeTriviaEnd(text string, at, end int, budget *parseBudget) int 
 		break
 	}
 	return at
+}
+
+// Matching is deliberately lexical, not binding resolution: a same-name column
+// or local alias must not be mistaken for an outer scalar. Strings/comments are
+// excluded by the lexer; quoted names are decoded using the public parser rules.
+func partitionPossibleLetNames(body string, context []LetStatement, budget *parseBudget) []string {
+	if len(context) == 0 {
+		return nil
+	}
+	budget.reserveMetadata(len(context), 0)
+	names := make(map[string]bool, len(context))
+	for _, declaration := range context {
+		budget.step()
+		budget.reserveMetadataStrings(0, declaration.Name)
+		names[declaration.Name] = true
+	}
+	errors := &errorListener{budget: budget}
+	tokens := preflight(body, budget, true, errors).GetAllTokens()
+	matched := make(map[string]bool)
+	for _, token := range tokens {
+		budget.step()
+		if token.GetChannel() != antlr.TokenDefaultChannel || !partitionPossibleNameToken(token) {
+			continue
+		}
+		name := decodeKQLIdentifier(token.GetText(), budget)
+		if names[name] {
+			budget.reserveMetadataStrings(1, name)
+			matched[name] = true
+		}
+	}
+	var result []string
+	for _, declaration := range context {
+		budget.step()
+		if matched[declaration.Name] {
+			result = appendTemporary(result, budget, declaration.Name)
+			delete(matched, declaration.Name)
+		}
+	}
+	return result
+}
+
+func clonePartitionLetContext(context []LetStatement, budget *parseBudget) []LetStatement {
+	if len(context) == 0 {
+		return nil
+	}
+	budget.reserveOutput(len(context))
+	result := make([]LetStatement, len(context))
+	for i, declaration := range context {
+		budget.step()
+		budget.reserveMetadataStrings(1, declaration.Name, declaration.Expression)
+		result[i] = declaration
+	}
+	return result
+}
+
+// Literal token text is never a name reference, even if a quoted declaration
+// happens to decode to the literal spelling. Contextual keyword tokens remain
+// candidates because KQL also allows them as column/function identifiers.
+func partitionPossibleNameToken(token antlr.Token) bool {
+	switch token.GetTokenType() {
+	case KQLLexerSTRING_LITERAL, KQLLexerVERBATIM_STRING, KQLLexerMULTILINE_STRING,
+		KQLLexerINT_NUMBER, KQLLexerLONG_NUMBER, KQLLexerREAL_NUMBER, KQLLexerDECIMAL_NUMBER,
+		KQLLexerHEX_NUMBER, KQLLexerTRUE, KQLLexerFALSE, KQLLexerNULL,
+		KQLLexerDATETIME_LITERAL, KQLLexerTIMESPAN_LITERAL, KQLLexerTIMESPAN_SHORT,
+		KQLLexerGUID_LITERAL, KQLLexerDYNAMIC_LITERAL, antlr.TokenEOF:
+		return false
+	case KQLLexerIDENTIFIER, KQLLexerQUOTED_IDENTIFIER:
+		return true
+	default:
+		return isValidFieldName(token.GetText())
+	}
+}
+
+// The lexical statement boundary is authoritative: byte whitespace helpers do
+// not recognize all lexer trivia, and non-let statements can precede lets.
+// Unsupported or malformed context prevents independent-body certification.
+// Nested function statements stay inside
+// their outer declaration, never becoming root bindings.
+func partitionLeadingContextEnd(query string, tokens []antlr.Token, budget *parseBudget) (int, bool, []LetStatement) {
+	var declarations []LetStatement
+	incomplete, sawStatement := false, false
+	seenNames := make(map[string]bool)
+	var offsets []int
+	nextDefault := func(index int) int {
+		for index < len(tokens) && tokens[index].GetChannel() != antlr.TokenDefaultChannel {
+			budget.step()
+			index++
+		}
+		return index
+	}
+	byteAt := func(runeOffset int) int {
+		if offsets == nil {
+			offsets = newKQLRuneByteIndex(query, budget)
+		}
+		if runeOffset < 0 || runeOffset >= len(offsets) {
+			sourceAbort("partition lexical context source span unavailable")
+		}
+		return offsets[runeOffset]
+	}
+	for i := 0; i < len(tokens); {
+		budget.step()
+		i = nextDefault(i)
+		if i >= len(tokens) {
+			break
+		}
+		token := tokens[i]
+		isLet := token.GetTokenType() == KQLLexerLET
+		switch token.GetTokenType() {
+		case antlr.TokenEOF:
+			if sawStatement {
+				return len(query), true, declarations
+			}
+			return 0, false, nil
+		case KQLLexerLET, KQLLexerSET, KQLLexerALIAS, KQLLexerDECLARE, KQLLexerPATTERN, KQLLexerRESTRICT:
+			sawStatement = true
+			if !isLet {
+				incomplete = true
+			}
+		default:
+			if !sawStatement {
+				return 0, false, nil
+			}
+			return byteAt(token.GetStart()), incomplete, declarations
+		}
+		nameIndex, assignIndex := -1, -1
+		if isLet {
+			nameIndex = nextDefault(i + 1)
+			assignIndex = nextDefault(nameIndex + 1)
+			if nameIndex >= len(tokens) || assignIndex >= len(tokens) || tokens[assignIndex].GetTokenType() != KQLLexerASSIGN || (tokens[nameIndex].GetTokenType() != KQLLexerIDENTIFIER && tokens[nameIndex].GetTokenType() != KQLLexerQUOTED_IDENTIFIER) {
+				incomplete = true
+				assignIndex = -1
+			}
+		}
+		parens, braces, brackets := 0, 0, 0
+		ended := false
+		for ; i < len(tokens); i++ {
+			budget.step()
+			current := tokens[i]
+			if current.GetChannel() != antlr.TokenDefaultChannel {
+				continue
+			}
+			switch current.GetTokenType() {
+			case KQLLexerERROR_CHAR:
+				incomplete = true
+			case KQLLexerLPAREN:
+				parens++
+			case KQLLexerRPAREN:
+				parens--
+			case KQLLexerLBRACE:
+				braces++
+			case KQLLexerRBRACE:
+				braces--
+			case KQLLexerLBRACKET:
+				brackets++
+			case KQLLexerRBRACKET:
+				brackets--
+			case KQLLexerSEMICOLON:
+				if parens == 0 && braces == 0 && brackets == 0 {
+					ended = true
+				}
+			case antlr.TokenEOF:
+				return len(query), true, declarations
+			}
+			if parens < 0 || braces < 0 || brackets < 0 {
+				return len(query), true, declarations
+			}
+			if ended {
+				if isLet && assignIndex >= 0 && assignIndex < i {
+					name := decodeKQLIdentifier(tokens[nameIndex].GetText(), budget)
+					if tokens[nameIndex].GetTokenType() == KQLLexerQUOTED_IDENTIFIER {
+						rawName := tokens[nameIndex].GetText()
+						if _, valid := decodedColumnName(rawName, budget); !valid {
+							incomplete = true
+							i++
+							break
+						}
+						if _, _, complete := readIdentityLiteral(rawName[1:len(rawName)-1], budget, true); !complete {
+							incomplete = true
+						}
+					}
+					if seenNames[name] {
+						incomplete = true
+					}
+					budget.reserveMetadataStrings(1, name)
+					seenNames[name] = true
+					expression := strings.TrimSpace(normalizeNewlines(query[byteAt(tokens[assignIndex].GetStop()+1):byteAt(current.GetStart())]))
+					if expression == "" {
+						incomplete = true
+					} else {
+						budget.reserveMetadataStrings(1, name, expression)
+						if !partitionLetScalarLiteralProven(expression, budget) {
+							incomplete = true
+						}
+						declarations = appendTemporary(declarations, budget, LetStatement{Name: name, Expression: expression})
+					}
+				} else if isLet {
+					incomplete = true
+				}
+				i++
+				break
+			}
+		}
+		if !ended {
+			return len(query), true, declarations
+		}
+	}
+	return len(query), true, declarations
+}
+
+// Only a single, reference-verified scalar literal form can certify an
+// independent context. The native grammar and normalizer accept extensions and
+// recovery forms, so neither proves Microsoft syntax. Compound expressions,
+// aliases, functions and tabular RHSs remain authored, incomplete context.
+func partitionLetScalarLiteralProven(expression string, budget *parseBudget) bool {
+	errors := &errorListener{budget: budget}
+	stream := preflight(expression, budget, true, errors)
+	var literal antlr.Token
+	for _, token := range stream.GetAllTokens() {
+		budget.step()
+		if token.GetChannel() != antlr.TokenDefaultChannel || token.GetTokenType() == antlr.TokenEOF {
+			continue
+		}
+		if literal != nil {
+			return false
+		}
+		literal = token
+	}
+	if literal == nil || len(errors.errors) != 0 {
+		return false
+	}
+	switch literal.GetTokenType() {
+	case KQLLexerSTRING_LITERAL, KQLLexerVERBATIM_STRING, KQLLexerTRUE, KQLLexerFALSE:
+		return true
+	case KQLLexerMULTILINE_STRING:
+		return strings.HasPrefix(literal.GetText(), "```")
+	case KQLLexerINT_NUMBER:
+		_, err := strconv.ParseInt(literal.GetText(), 10, 64)
+		return err == nil
+	case KQLLexerREAL_NUMBER:
+		_, err := strconv.ParseFloat(literal.GetText(), 64)
+		return err == nil
+	default:
+		return false
+	}
 }

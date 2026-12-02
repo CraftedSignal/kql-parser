@@ -46,6 +46,19 @@ in union inputs and the outer pipeline, pipe whitespace, leading/trailing line
 comments, and fake operators/delimiters in quoted text or comments. Go asserts
 exact selected-root stage IDs and source/body byte spans across all eight APIs,
 including repeated roots, Unicode/comments, local operand fidelity and
-unsupported/nested-scope negative controls. A query with an authored leading
-`let` explicitly retains the existing no-sidecar limitation. The named source
-schemas are synthetic; the check does not claim resolved partition output lineage.
+unsupported/nested-scope negative controls. An independent authored leading `let` now retains its local scope. The named
+source schemas are synthetic; the check does not claim resolved partition
+output lineage.
+
+`check-partition-lets.cjs` checks 45 complete lexical-context queries against
+Microsoft 12.4.1: 33 valid controls, one duplicate-declaration control with
+KS201 and 11 malformed-header/expression controls with exact diagnostics. Exact `NameReference` probes demonstrate Variable versus Column binding
+for a scalar reference and a same-name column collision. Go runs the same cases
+through all eight APIs, retaining ordered context and exact body/prefix bytes.
+Independent bodies with a reference-verified single-literal declaration context
+extract local predicates. Possible lexical dependencies, unsupported declaration
+syntax/context and nested/tabular shapes retain only explicit incomplete metadata.
+Lexer-authenticated declaration boundaries cover form feeds, interleaved prefix
+statements, multiline strings and function-local lets; literals/comments cannot
+become name references.
+These checks do not claim schema-aware let resolution or evaluate functions.
