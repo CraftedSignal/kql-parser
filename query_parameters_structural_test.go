@@ -1,8 +1,11 @@
 package kql
 
 import (
+	"context"
 	"strings"
 	"testing"
+
+	"github.com/antlr4-go/antlr/v4"
 )
 
 func TestQueryParameterCommentsPreserveBatchAndLegacySourceMapping(t *testing.T) {
@@ -106,5 +109,81 @@ func TestQueryParameterReferencesInMvApplyInputsAndStagesAreWithheld(t *testing.
 		}
 		assertQueryParameterAmbiguity(t, batch.Results[0].Result)
 		assertQueryParameterAmbiguity(t, ExtractConditions(query))
+	}
+}
+
+func TestQueryParameterReferencesInInvokeArgumentsAreFailClosed(t *testing.T) {
+	cases := []struct {
+		name  string
+		query string
+		want  bool
+	}{
+		{"invoke scalar argument", `declare query_parameters(p:long=1); T | invoke f(p)`, true},
+		{"invoke argument source mapping after Unicode comment", "declare query_parameters(p:long=1); // 雪\nT | invoke f(p)", true},
+		{"inline UDF invoke argument", `declare query_parameters(p:long=1); let f=(T:(X:long), x:long){ T | where X > x }; T | invoke f(p)`, true},
+		{"invoke dynamic index", `declare query_parameters(p:long=1); T | invoke f(Payload[p])`, true},
+		{"invoke quoted identifier argument", `declare query_parameters(p:long=1); T | invoke f(['p'])`, true},
+		{"invoke function name only", `declare query_parameters(f:long=1); T | invoke f(p)`, false},
+		{"invoke member selector", `declare query_parameters(p:long=1); T | invoke f(Payload.p)`, false},
+		{"invoke literal property selector", `declare query_parameters(p:long=1); T | invoke f(Payload['p'])`, false},
+		{"invoke named argument label", `declare query_parameters(p:long=1); let f=(x:long){T}; T | invoke f(p=1)`, false},
+		{"invoke exact-case let shadow", `declare query_parameters(p:long=1); let p=1; T | invoke f(p)`, false},
+		{"invoke uppercase let does not shadow lowercase parameter", `declare query_parameters(p:long=1); let P=1; T | invoke f(p)`, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if diagnostics := ValidateBatch(tc.query); len(diagnostics) != 0 {
+				t.Fatalf("test query should be accepted by pinned syntax validator: %v", diagnostics)
+			}
+			batch := ParseBatch(tc.query)
+			if len(batch.Errors) != 0 || len(batch.Results) != 1 || batch.Results[0].Result == nil {
+				t.Fatalf("batch parse failed before query-parameter analysis: %+v", batch)
+			}
+			span := batch.Results[0].SourceSpan
+			if wantStart := strings.LastIndex(tc.query, "T | invoke"); span.StartByte != wantStart || tc.query[span.StartByte:span.EndByte] != tc.query[wantStart:] {
+				t.Fatalf("invoke source mapping changed: span=%+v query=%q", span, tc.query)
+			}
+			ambiguous := containsString(batch.Results[0].Result.Errors, "query parameter references are unresolved without input schema; affected semantic structures were withheld")
+			if ambiguous != tc.want {
+				t.Fatalf("batch ambiguity=%v want %v: %+v", ambiguous, tc.want, batch.Results[0].Result)
+			}
+			legacy := ExtractConditions(tc.query)
+			legacyAmbiguous := containsString(legacy.Errors, "query parameter references are unresolved without input schema; affected semantic structures were withheld")
+			if legacyAmbiguous != tc.want {
+				t.Fatalf("legacy ambiguity=%v want %v: %+v", legacyAmbiguous, tc.want, legacy)
+			}
+			assertInvokeArgumentTreeDetection(t, tc.query, tc.want)
+		})
+	}
+	assertInvokeArgumentTreeDetection(t, `declare query_parameters(p:long=1); let f=(p:long){T}; T | invoke f(p=1)`, false)
+	assertInvokeArgumentTreeDetection(t, `declare query_parameters(P:long=1); T | invoke f(p)`, false)
+}
+
+func assertInvokeArgumentTreeDetection(t *testing.T, query string, want bool) {
+	t.Helper()
+	budget, cancel := newParseBudget(context.Background(), defaultParseLimits())
+	defer cancel()
+	metadata := newKQLNormalizationMetadata(query, budget)
+	normalized := normalizeBudgetedMetadata(query, false, budget, metadata)
+	lexerErrors := &errorListener{budget: budget}
+	stream := preflight(normalized, budget, false, lexerErrors)
+	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: stream, budget: budget})
+	parser.RemoveErrorListeners()
+	parserErrors := &errorListener{DefaultErrorListener: antlr.NewDefaultErrorListener(), budget: budget}
+	parser.AddErrorListener(parserErrors)
+	tree := parser.Query()
+	if len(lexerErrors.errors) != 0 || len(parserErrors.errors) != 0 || parser.GetCurrentToken() == nil || parser.GetCurrentToken().GetTokenType() != antlr.TokenEOF {
+		t.Fatalf("normalized test query did not parse completely: lexer=%v parser=%v normalized=%q", lexerErrors.errors, parserErrors.errors, normalized)
+	}
+	result := ExtractConditions(query)
+	parameters := map[string]bool{"p": true}
+	if strings.Contains(query, "query_parameters(f:") {
+		parameters = map[string]bool{"f": true}
+	} else if strings.Contains(query, "query_parameters(P:") {
+		parameters = map[string]bool{"P": true}
+	}
+	got := normalizedInvokeArgumentsReferenceParameters(tree, metadata.typed, parameters, result.LetStatements, budget)
+	if got != want {
+		t.Fatalf("invoke AST detection=%v want %v: %q (normalized %q)", got, want, query, normalized)
 	}
 }
