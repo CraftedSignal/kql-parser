@@ -735,18 +735,14 @@ func (p *typedProtection) hasOpaqueReference(ctx antlr.ParserRuleContext) bool {
 	return false
 }
 
-func (p *typedProtection) hasNonLiteralBracketReference(ctx antlr.ParserRuleContext) bool {
+func (p *typedProtection) hasBracketReference(ctx antlr.ParserRuleContext) bool {
 	if p == nil || ctx == nil || ctx.GetStart() == nil || ctx.GetStop() == nil {
 		return false
 	}
 	start, stop := ctx.GetStart().GetStart(), ctx.GetStop().GetStop()
 	for i := sort.SearchInts(p.starts, start); i < len(p.starts) && p.starts[i] <= stop; i++ {
 		p.budget.step()
-		origin := p.byStart[p.starts[i]]
-		if !origin.bracketReference {
-			continue
-		}
-		if selectorSourceHasNonLiteralIndex(origin.source, p.budget) {
+		if p.byStart[p.starts[i]].bracketReference {
 			return true
 		}
 	}
@@ -762,54 +758,6 @@ func (p *typedProtection) hasGeneratedShieldText(value string) bool {
 		if strings.Contains(value, marker) {
 			return true
 		}
-	}
-	return false
-}
-
-func selectorSourceHasNonLiteralIndex(source string, budget *parseBudget) bool {
-	for i := 0; i < len(source); i++ {
-		budget.step()
-		if isStringLiteralStart(source, i) {
-			if end := stringLiteralEnd(source, i); end > i {
-				i = end - 1
-				continue
-			}
-		}
-		if source[i] != '[' {
-			continue
-		}
-		start, depth := i+1, 1
-		quote := byte(0)
-		for i++; i < len(source) && depth > 0; i++ {
-			budget.step()
-			c := source[i]
-			if quote != 0 {
-				if c == quote && (i == 0 || source[i-1] != '\\') {
-					quote = 0
-				}
-				continue
-			}
-			switch c {
-			case '\'', '"':
-				quote = c
-			case '[':
-				depth++
-			case ']':
-				depth--
-			}
-		}
-		if depth != 0 {
-			return true
-		}
-		selector := strings.TrimSpace(source[start : i-1])
-		literal := numericToken.MatchString(selector)
-		if !literal && len(selector) > 0 && (selector[0] == '\'' || selector[0] == '"') {
-			literal = stringLiteralEnd(selector, 0) == len(selector)
-		}
-		if !literal {
-			return true
-		}
-		i--
 	}
 	return false
 }
