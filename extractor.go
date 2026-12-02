@@ -412,7 +412,7 @@ func normalizeBudgetedMetadata(query string, strict bool, budget *parseBudget, m
 		// Select the same main query before shielding its newlines. Keep let
 		// prefixes available for the existing scoped constant normalization.
 		if start := skipLetStatements(query); start < len(query) {
-			selected := mainQuerySpan(query)
+			selected := mainQuerySpanForSource(query, budget)
 			if metadata != nil && metadata.mapped != nil && metadata.mapped.Text == query {
 				copySpan := selected
 				*metadata.mapped = *applyKQLSourceEdits(metadata.mapped, []kqlSourceEdit{{Start: start, End: len(query), Parts: []kqlSourcePart{{Copy: &copySpan}}}}, budget)
@@ -767,7 +767,7 @@ func normalizeBudgetedMetadata(query string, strict bool, budget *parseBudget, m
 		budget.input(normalized)
 		budget.step()
 	} else {
-		selected := mainQuerySpan(normalized)
+		selected := mainQuerySpanForSource(normalized, budget)
 		if metadata != nil && metadata.mapped != nil && metadata.mapped.Text == normalized {
 			*metadata.mapped = *applyKQLSourceEdits(metadata.mapped, []kqlSourceEdit{{Start: 0, End: selected.Start}, {Start: selected.End, End: len(normalized)}}, budget)
 		}
@@ -986,10 +986,6 @@ func isKQLRootUnionKeyword(query string, at int) bool {
 	return at+len("union") == len(query) || !isIdentChar(query[at+len("union")])
 }
 
-func mainQuerySpan(query string) kqlByteSpan {
-	return mainQuerySpanFromStart(query, skipLetStatements(query))
-}
-
 func mainQuerySpanForSource(query string, budget *parseBudget) kqlByteSpan {
 	i := skipLetStatements(query)
 	i = skipLeadingQueryParameterDeclarations(query, i, budget)
@@ -1170,6 +1166,11 @@ func skipLeadingQueryParameterDeclarations(query string, start int, budget *pars
 		if closing < 0 {
 			break
 		}
+		declarationStart := byteOffsets[visible[i].GetStart()]
+		declarationEnd := byteOffsets[visible[closing].GetStop()+1]
+		if !validQueryParameterDeclaration(query[start+declarationStart:start+declarationEnd], budget) {
+			break
+		}
 		if closing+1 < len(visible) && visible[closing+1].GetTokenType() == KQLLexerSEMICOLON {
 			i = closing + 2
 			consumedRune = visible[closing+1].GetStop() + 1
@@ -1184,6 +1185,30 @@ func skipLeadingQueryParameterDeclarations(query string, start int, budget *pars
 		return start
 	}
 	return start + byteOffsets[consumedRune]
+}
+
+func validQueryParameterDeclaration(declaration string, budget *parseBudget) bool {
+	validationBudget := budget
+	if validationBudget == nil {
+		var release func()
+		validationBudget, release = newParseBudget(context.Background(), defaultParseLimits())
+		defer release()
+	}
+	query := declaration + ";"
+	listener := &errorListener{budget: validationBudget}
+	stream := preflight(query, validationBudget, false, listener)
+	for _, token := range stream.GetAllTokens() {
+		validationBudget.step()
+		if token.GetTokenType() == KQLLexerBLOCK_COMMENT {
+			return false
+		}
+	}
+	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: stream, budget: validationBudget})
+	parser.RemoveErrorListeners()
+	parser.AddErrorListener(listener)
+	tree := parser.Query()
+	return len(listener.errors) == 0 && tree != nil && tree.TabularExpression() == nil && len(tree.AllStatement()) == 1 &&
+		tree.Statement(0).DeclareStatement() != nil && tree.Statement(0).SEMICOLON() != nil && parser.GetCurrentToken().GetTokenType() == antlr.TokenEOF
 }
 
 // skipLineTrackingDepth advances from i to the end of the line, or past a
@@ -7500,19 +7525,34 @@ func flagUnresolvedQueryParameterReferences(result *ParseResult, query string, t
 	}
 	parameters := make(map[string]bool)
 	malformedDelimiter := false
-	for i := 0; i+2 < len(tokens); i++ {
+	// The raw stream includes hidden-channel comments and whitespace. Declaration
+	// recognition is structural, so adjacency must be evaluated over parser-visible
+	// tokens just as it is in the grammar and declaration stripping paths.
+	visible := make([]antlr.Token, 0, len(tokens))
+	if budget != nil {
+		budget.reserveWork(len(tokens))
+	}
+	for _, token := range tokens {
 		if budget != nil {
 			budget.step()
 		}
-		if tokens[i].GetTokenType() != KQLLexerDECLARE || tokens[i+1].GetText() != "query_parameters" || tokens[i+2].GetTokenType() != KQLLexerLPAREN {
+		if token.GetChannel() == antlr.TokenDefaultChannel {
+			visible = append(visible, token)
+		}
+	}
+	for i := 0; i+2 < len(visible); i++ {
+		if budget != nil {
+			budget.step()
+		}
+		if visible[i].GetTokenType() != KQLLexerDECLARE || visible[i+1].GetText() != "query_parameters" || visible[i+2].GetTokenType() != KQLLexerLPAREN {
 			continue
 		}
 		depth, closing := 1, -1
-		for j := i + 3; j < len(tokens) && depth > 0; j++ {
+		for j := i + 3; j < len(visible) && depth > 0; j++ {
 			if budget != nil {
 				budget.step()
 			}
-			switch tokens[j].GetTokenType() {
+			switch visible[j].GetTokenType() {
 			case KQLLexerLPAREN:
 				depth++
 			case KQLLexerRPAREN:
@@ -7521,8 +7561,8 @@ func flagUnresolvedQueryParameterReferences(result *ParseResult, query string, t
 					closing = j
 				}
 			}
-			if depth > 0 && (tokens[j].GetTokenType() == KQLLexerIDENTIFIER || tokens[j].GetTokenType() == KQLLexerQUOTED_IDENTIFIER) && j+1 < len(tokens) && tokens[j+1].GetTokenType() == KQLLexerCOLON {
-				name := strings.Trim(tokens[j].GetText(), "[]")
+			if depth > 0 && (visible[j].GetTokenType() == KQLLexerIDENTIFIER || visible[j].GetTokenType() == KQLLexerQUOTED_IDENTIFIER) && j+1 < len(visible) && visible[j+1].GetTokenType() == KQLLexerCOLON {
+				name := strings.Trim(visible[j].GetText(), "[]")
 				name = strings.Trim(name, "'\"")
 				parameters[strings.ToLower(name)] = true
 			}
@@ -7531,12 +7571,9 @@ func flagUnresolvedQueryParameterReferences(result *ParseResult, query string, t
 			continue
 		}
 		end := closing
-		for end+1 < len(tokens) && tokens[end+1].GetChannel() != antlr.TokenDefaultChannel {
+		if end+1 < len(visible) && visible[end+1].GetTokenType() == KQLLexerSEMICOLON {
 			end++
-		}
-		if end+1 < len(tokens) && tokens[end+1].GetTokenType() == KQLLexerSEMICOLON {
-			end++
-		} else if end+1 < len(tokens) && tokens[end+1].GetTokenType() != antlr.TokenEOF {
+		} else if end+1 < len(visible) && visible[end+1].GetTokenType() != antlr.TokenEOF {
 			malformedDelimiter = true
 		}
 		i = end
@@ -7745,21 +7782,9 @@ func parseResultReferencesParameters(result *ParseResult, parameters map[string]
 		}
 	}
 	for _, join := range result.Joins {
-		for _, field := range join.JoinFields {
-			if parameters[strings.ToLower(field)] {
-				return true
-			}
-		}
-		for _, field := range join.LeftFields {
-			if parameters[strings.ToLower(field)] {
-				return true
-			}
-		}
-		for _, field := range join.RightFields {
-			if parameters[strings.ToLower(field)] {
-				return true
-			}
-		}
+		// Join key names are parsed from Kusto's column-selector grammar
+		// (`on ColumnName` or `$left.Column == $right.Column`), so matching a
+		// declared parameter name here does not indicate a scalar reference.
 		if join.Subsearch != nil && parseResultReferencesParameters(join.Subsearch, parameters, budget) {
 			return true
 		}
@@ -7797,8 +7822,18 @@ func mvApplyScopeReferencesParameters(scope MvApplyPredicateScope, parameters ma
 	if conditionsReferenceParameters(scope.Conditions, parameters, budget) || expressionTreeReferencesParameters(scope.Expression, parameters, budget) {
 		return true
 	}
+	for _, column := range scope.ExpandedColumns {
+		if expressionReferencesAnyParameter(column.Expression, parameters, budget) {
+			return true
+		}
+	}
 	for _, expression := range scope.ExpressionFragments {
 		if expressionTreeReferencesParameters(expression, parameters, budget) {
+			return true
+		}
+	}
+	for _, stage := range scope.Stages {
+		if mvApplyStageReferencesParameters(stage, parameters, budget) {
 			return true
 		}
 	}
@@ -7806,6 +7841,72 @@ func mvApplyScopeReferencesParameters(scope MvApplyPredicateScope, parameters ma
 		if mvApplyScopeReferencesParameters(nested, parameters, budget) {
 			return true
 		}
+	}
+	return false
+}
+
+func mvApplyStageReferencesParameters(stage MvApplyLocalStage, parameters map[string]bool, budget *parseBudget) bool {
+	if stage.Source == "" || len(parameters) == 0 {
+		return false
+	}
+	switch strings.ToLower(stage.Command) {
+	case "project-away", "project-keep", "project-reorder", "project-rename":
+		// These commands consume field selectors and rename mappings, not scalar
+		// expressions, so matching a parameter-shaped column name is insufficient.
+		return false
+	}
+	if budget != nil {
+		budget.reserveWork(len(stage.Source))
+	}
+	lexer := NewKQLLexer(antlr.NewInputStream(stage.Source))
+	lexer.RemoveErrorListeners()
+	stream := antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel)
+	stream.Fill()
+	tokens := stream.GetAllTokens()
+	if budget != nil {
+		budget.reserveWork(len(tokens))
+	}
+	visible := make([]antlr.Token, 0, len(tokens))
+	for _, token := range tokens {
+		if budget != nil {
+			budget.step()
+		}
+		if token.GetChannel() == antlr.TokenDefaultChannel {
+			visible = append(visible, token)
+		}
+	}
+	for i, token := range visible {
+		if budget != nil {
+			budget.step()
+		}
+		if token.GetTokenType() != KQLLexerIDENTIFIER && token.GetTokenType() != KQLLexerQUOTED_IDENTIFIER {
+			continue
+		}
+		name := strings.Trim(strings.Trim(token.GetText(), "[]"), "'\"")
+		if !parameters[strings.ToLower(name)] {
+			continue
+		}
+		// A dotted member name is a property selector, not a scalar variable
+		// reference (`Payload.p`). Quoted bracket keys are string tokens and
+		// therefore never reach this identifier branch.
+		if i > 0 && visible[i-1].GetTokenType() == KQLLexerDOT {
+			continue
+		}
+		if strings.HasPrefix(token.GetText(), "['") || strings.HasPrefix(token.GetText(), "[\"") {
+			// Bracket-quoted names are valid escaped identifiers when used as
+			// values, but are literal property keys after a receiver (Payload['p']).
+			// The lexer preserves each complete bracket-quoted form as one token.
+			if i > 0 && (visible[i-1].GetTokenType() == KQLLexerIDENTIFIER || visible[i-1].GetTokenType() == KQLLexerQUOTED_IDENTIFIER || visible[i-1].GetTokenType() == KQLLexerRPAREN || visible[i-1].GetTokenType() == KQLLexerRBRACKET) {
+				continue
+			}
+		}
+		// In assignment-bearing local stages, the name immediately before a
+		// single '=' defines the output column. Its RHS remains scanned as a
+		// reference-bearing expression.
+		if i+1 < len(visible) && visible[i+1].GetTokenType() == KQLLexerASSIGN {
+			continue
+		}
+		return true
 	}
 	return false
 }
