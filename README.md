@@ -442,6 +442,14 @@ tabular function, including when it is reached through a let alias. Unused
 function bodies and scalar functions do not trigger this diagnostic. See the
 [Kusto user-defined function documentation](https://learn.microsoft.com/en-us/kusto/query/functions/user-defined-functions?view=microsoft-fabric).
 
+Reachable scalar function calls whose bodies depend on `toscalar` over a tabular
+subquery make rowset dataflow incomplete. A bare scalar let reference that may
+resolve to such a subquery also produces a bounded ambiguity diagnostic because
+the parser has no row schema to distinguish a let binding from a same-named
+column. Unused bindings and scalar-only `toscalar` expressions do not trigger
+these diagnostics. An inline `toscalar` subquery keeps its existing
+nested-pipeline representation.
+
 Partition-local scopes attach to the exact authored stage occurrence. Identical
 partition text inside a union input cannot acquire an outer partition's scope;
 repeated outer stages retain distinct IDs and byte spans. Leading/trailing line

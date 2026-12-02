@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -37,7 +38,7 @@ func TestDataSourcesShortAuthoredNamesPublic(t *testing.T) {
 	}
 }
 
-func assertShortSourceAPIs(t *testing.T, query string, want []string) {
+func assertShortSourceAPIs(t *testing.T, query string, want []string, allowScalarIncomplete ...bool) {
 	t.Helper()
 	for _, v := range []any{ExtractConditions(query), ExtractConditionsContext(context.Background(), query), AnalyzeQuery(query), AnalyzeQueryContext(context.Background(), query)} {
 		data, err := json.Marshal(v)
@@ -51,7 +52,8 @@ func assertShortSourceAPIs(t *testing.T, query string, want []string) {
 		if err = json.Unmarshal(data, &r); err != nil {
 			t.Fatal(err)
 		}
-		if len(r.Errors) > 0 || !reflect.DeepEqual(r.DataSources, want) {
+		allowed := len(allowScalarIncomplete) > 0 && allowScalarIncomplete[0] && len(r.Errors) == 1 && (strings.Contains(r.Errors[0], "unsupported scalar subquery dataflow:") || strings.Contains(r.Errors[0], "incomplete scalar subquery dataflow:"))
+		if (len(r.Errors) > 0 && !allowed) || !reflect.DeepEqual(r.DataSources, want) {
 			t.Errorf("query%s errors%v sources%v want%v", query, r.Errors, r.DataSources, want)
 		}
 	}
@@ -170,4 +172,13 @@ func assertShortSourceSemanticRoundTrip(t *testing.T, r *SemanticQuery) {
 	if len(r.Joins) > 0 && !reflect.DeepEqual(r.Joins[0].Subquery.DataSources, decoded.Joins[0].Subquery.DataSources) {
 		t.Fatal("semantic child source JSON changed")
 	}
+}
+
+func hasErrorsOtherThanScalarSubquery(errors []string) bool {
+	for _, err := range errors {
+		if !strings.Contains(err, "unsupported scalar subquery dataflow:") && !strings.Contains(err, "incomplete scalar subquery dataflow:") {
+			return true
+		}
+	}
+	return false
 }
