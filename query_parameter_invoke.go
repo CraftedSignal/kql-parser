@@ -44,11 +44,14 @@ func (w *invokeParameterReferenceWalker) walk(tree antlr.Tree) bool {
 	w.step()
 	if invoke, ok := tree.(IInvokeOperatorContext); ok {
 		if call := invoke.FunctionCall(); call != nil && call.ArgumentList() != nil {
+			shadowed := w.shadowedForFunctionScope(invoke)
+			argumentWalker := *w
+			argumentWalker.shadowed = shadowed
 			for _, argument := range call.ArgumentList().AllArgument() {
 				w.step()
 				// Argument labels are sibling identifiers on ArgumentContext;
 				// only the Expression subtree can contain a scalar name reference.
-				if argument.Expression() != nil && (w.expression(argument.Expression()) || w.opaqueBracketExpressionReferences(argument.Expression())) {
+				if argument.Expression() != nil && (argumentWalker.expression(argument.Expression()) || argumentWalker.opaqueBracketExpressionReferences(argument.Expression())) {
 					return true
 				}
 			}
@@ -60,6 +63,74 @@ func (w *invokeParameterReferenceWalker) walk(tree antlr.Tree) bool {
 		}
 	}
 	return false
+}
+
+// Function formals bind names throughout their function body. The body and its
+// parameter list are siblings in the grammar, so collect formals from enclosing
+// let declarations when inspecting an invoke argument.
+func (w *invokeParameterReferenceWalker) shadowedForFunctionScope(tree antlr.Tree) map[string]bool {
+	if w.budget != nil {
+		w.budget.reserveMetadata(len(w.shadowed), 0)
+	}
+	shadowed := make(map[string]bool, len(w.shadowed))
+	for name := range w.shadowed {
+		w.step()
+		shadowed[name] = true
+	}
+	for node := tree.GetParent(); node != nil; node = node.GetParent() {
+		w.step()
+		if body, ok := node.(IFunctionBodyContext); ok {
+			position := -1
+			if context, ok := tree.(antlr.ParserRuleContext); ok && context.GetStart() != nil {
+				position = context.GetStart().GetTokenIndex()
+			}
+			for _, local := range body.AllFunctionBodyLet() {
+				w.step()
+				if position >= 0 && local.GetStart() != nil && local.GetStart().GetTokenIndex() < position {
+					name := functionBodyLetName(local)
+					if name != "" {
+						if w.budget != nil {
+							w.budget.reserveMetadata(1, len(name))
+						}
+						shadowed[name] = true
+					}
+				}
+			}
+		}
+		var parameters IFunctionParametersContext
+		switch function := node.(type) {
+		case ILetStatementContext:
+			parameters = function.FunctionParameters()
+		case IFunctionBodyLetContext:
+			parameters = function.FunctionParameters()
+		}
+		if parameters == nil {
+			continue
+		}
+		for _, parameter := range parameters.AllFunctionParameter() {
+			w.step()
+			if parameter.Identifier() != nil {
+				if w.budget != nil {
+					w.budget.reserveMetadata(1, len(parameter.Identifier().GetText()))
+				}
+				shadowed[parameter.Identifier().GetText()] = true
+			}
+		}
+	}
+	return shadowed
+}
+
+func functionBodyLetName(local IFunctionBodyLetContext) string {
+	if local == nil {
+		return ""
+	}
+	if local.Identifier() != nil {
+		return strings.Trim(strings.Trim(local.Identifier().GetText(), "[]"), "'\"")
+	}
+	if local.QUOTED_IDENTIFIER() != nil {
+		return strings.Trim(local.QUOTED_IDENTIFIER().GetText(), "[]'\"")
+	}
+	return ""
 }
 
 func (w *invokeParameterReferenceWalker) opaqueBracketExpressionReferences(expression antlr.ParserRuleContext) bool {
@@ -122,4 +193,101 @@ func (w *invokeParameterReferenceWalker) expression(tree antlr.Tree) bool {
 		}
 	}
 	return false
+}
+
+func (w *invokeParameterReferenceWalker) functionBodyReferences(tree antlr.Tree) bool {
+	return w.functionBodyReferencesInScope(tree, w.shadowed)
+}
+
+func (w *invokeParameterReferenceWalker) functionBodyReferencesInScope(tree antlr.Tree, inherited map[string]bool) bool {
+	if tree == nil {
+		return false
+	}
+	w.step()
+	scope := inherited
+	if declaration, ok := tree.(ILetStatementContext); ok && declaration.FunctionParameters() != nil {
+		scope = cloneQueryParameterScope(inherited, w.budget)
+		addFunctionParameterNames(scope, declaration.FunctionParameters(), w.budget)
+	}
+	if declaration, ok := tree.(IFunctionBodyLetContext); ok && declaration.FunctionParameters() != nil {
+		scope = cloneQueryParameterScope(inherited, w.budget)
+		addFunctionParameterNames(scope, declaration.FunctionParameters(), w.budget)
+	}
+	if body, ok := tree.(IFunctionBodyContext); ok {
+		scope = cloneQueryParameterScope(scope, w.budget)
+		for i := 0; i < tree.GetChildCount(); i++ {
+			child := tree.GetChild(i)
+			if local, ok := child.(IFunctionBodyLetContext); ok {
+				name := functionBodyLetName(local)
+				if name != "" {
+					if w.budget != nil {
+						w.budget.reserveMetadata(1, len(name))
+					}
+					scope[name] = true
+				}
+			}
+			if w.functionBodyReferencesInScope(child, scope) {
+				return true
+			}
+		}
+		_ = body
+		return false
+	}
+	if expression, ok := tree.(IExpressionContext); ok {
+		scoped := *w
+		scoped.shadowed = scope
+		if scoped.opaqueBracketExpressionReferences(expression) {
+			return true
+		}
+	}
+	if primary, ok := tree.(IPrimaryExpressionContext); ok {
+		name := ""
+		if primary.Identifier() != nil {
+			name = primary.Identifier().GetText()
+		} else if quoted := primary.QUOTED_IDENTIFIER(); quoted != nil {
+			name = strings.Trim(quoted.GetText(), "[]'\"")
+		}
+		if name != "" && w.parameters[strings.ToLower(name)] && !scope[name] {
+			return true
+		}
+	}
+	for i := 0; i < tree.GetChildCount(); i++ {
+		if w.functionBodyReferencesInScope(tree.GetChild(i), scope) {
+			return true
+		}
+	}
+	return false
+}
+
+func cloneQueryParameterScope(source map[string]bool, budget *parseBudget) map[string]bool {
+	if budget != nil {
+		budget.reserveMetadata(len(source), 0)
+	}
+	cloned := make(map[string]bool, len(source))
+	for name := range source {
+		if budget != nil {
+			budget.step()
+		}
+		cloned[name] = true
+	}
+	return cloned
+}
+
+func addFunctionParameterNames(scope map[string]bool, parameters IFunctionParametersContext, budget *parseBudget) {
+	if parameters == nil {
+		return
+	}
+	for _, parameter := range parameters.AllFunctionParameter() {
+		if budget != nil {
+			budget.step()
+		}
+		if parameter.Identifier() == nil {
+			continue
+		}
+		name := parameter.Identifier().GetText()
+		if budget != nil {
+			budget.reserveMetadata(1, len(name))
+		}
+		scope[name] = true
+	}
 }

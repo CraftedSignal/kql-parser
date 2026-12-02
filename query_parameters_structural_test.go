@@ -129,6 +129,14 @@ func TestQueryParameterReferencesInInvokeArgumentsAreFailClosed(t *testing.T) {
 		{"invoke named argument label", `declare query_parameters(p:long=1); let f=(x:long){T}; T | invoke f(p=1)`, false},
 		{"invoke exact-case let shadow", `declare query_parameters(p:long=1); let p=1; T | invoke f(p)`, false},
 		{"invoke uppercase let does not shadow lowercase parameter", `declare query_parameters(p:long=1); let P=1; T | invoke f(p)`, true},
+		{"invoke argument bound to function formal", `declare query_parameters(p:long=1); let f=(T:(X:long), p:long){T | invoke g(p)}; T | invoke f(1)`, false},
+		{"invoke argument bound to named function formal", `declare query_parameters(p:long=1); let f=(p:long){T | invoke g(x=p)}; T | invoke f(1)`, false},
+		{"function captures outer let alias", `declare query_parameters(p:long=1); let p=2; let f=(x:long){T | invoke g(p)}; T | invoke f(1)`, false},
+		{"later let does not shadow earlier function body", `declare query_parameters(p:long=1); let f=(x:long){T | invoke g(p)}; let p=2; T | invoke f(1)`, true},
+		{"invoke argument remains free against differently cased formal", `declare query_parameters(p:long=1); let f=(P:long){T | invoke g(p)}; T | invoke f(1)`, true},
+		{"free query parameter in function body", `declare query_parameters(p:long=1); let f=(x:long){T | invoke g(p)}; T | invoke f(1)`, true},
+		{"invoke property selector", `declare query_parameters(p:long=1); T | invoke f(Payload.p)`, false},
+		{"extend property selector", `declare query_parameters(p:long=1); T | extend Z=Payload.p`, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -140,7 +148,11 @@ func TestQueryParameterReferencesInInvokeArgumentsAreFailClosed(t *testing.T) {
 				t.Fatalf("batch parse failed before query-parameter analysis: %+v", batch)
 			}
 			span := batch.Results[0].SourceSpan
-			if wantStart := strings.LastIndex(tc.query, "T | invoke"); span.StartByte != wantStart || tc.query[span.StartByte:span.EndByte] != tc.query[wantStart:] {
+			wantSource := "T | invoke"
+			if strings.Contains(tc.name, "extend") {
+				wantSource = "T | extend"
+			}
+			if wantStart := strings.LastIndex(tc.query, wantSource); span.StartByte != wantStart || tc.query[span.StartByte:span.EndByte] != tc.query[wantStart:] {
 				t.Fatalf("invoke source mapping changed: span=%+v query=%q", span, tc.query)
 			}
 			ambiguous := containsString(batch.Results[0].Result.Errors, "query parameter references are unresolved without input schema; affected semantic structures were withheld")
@@ -152,11 +164,72 @@ func TestQueryParameterReferencesInInvokeArgumentsAreFailClosed(t *testing.T) {
 			if legacyAmbiguous != tc.want {
 				t.Fatalf("legacy ambiguity=%v want %v: %+v", legacyAmbiguous, tc.want, legacy)
 			}
-			assertInvokeArgumentTreeDetection(t, tc.query, tc.want)
+			treeWant := tc.want
+			if strings.Contains(tc.query, `; T | invoke f(1)`) {
+				// This assertion covers only the executable query's invoke tree;
+				// the function body is checked by the separate lexical-scope pass.
+				treeWant = false
+			}
+			assertInvokeArgumentTreeDetection(t, tc.query, treeWant)
 		})
 	}
 	assertInvokeArgumentTreeDetection(t, `declare query_parameters(p:long=1); let f=(p:long){T}; T | invoke f(p=1)`, false)
 	assertInvokeArgumentTreeDetection(t, `declare query_parameters(P:long=1); T | invoke f(p)`, false)
+}
+
+func TestFunctionBodyParameterDetectionFallsBackOnIncompleteParseAndHonorsBudget(t *testing.T) {
+	parameters := map[string]bool{"p": true}
+	incomplete := `(x:long){T | invoke g(p);`
+	found, complete := functionExpressionReferencesParameters(incomplete, parameters, nil)
+	if complete || found || !expressionReferencesAnyParameter(incomplete, parameters, nil) {
+		t.Fatalf("incomplete function expression did not preserve conservative fallback: found=%v complete=%v", found, complete)
+	}
+
+	limits := defaultParseLimits()
+	limits.maxWork = 1
+	budget, cancel := newParseBudget(context.Background(), limits)
+	defer cancel()
+	deferred := false
+	func() {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				_, deferred = recovered.(budgetAbort)
+			}
+		}()
+		functionExpressionReferencesParameters(`(x:long){T | invoke g(p)}`, parameters, budget)
+	}()
+	if !deferred {
+		t.Fatal("function-body structural scan did not stop at the work budget")
+	}
+}
+
+func TestFunctionBodyQueryParameterScopeAndDynamicSelectors(t *testing.T) {
+	cases := []struct {
+		name       string
+		expression string
+		want       bool
+	}{
+		{"formal shadows dynamic index", `(p:long){T | where tostring(Payload[p]) == "x"}`, false},
+		{"literal property name is not reference", `(x:long){T | where tostring(Payload['p']) == "x"}`, false},
+		{"function local let shadows query parameter", `(x:long){let p=1; T | invoke G(p)}`, false},
+		{"function local let shadows in its initializer", `(x:long){let p=p; T | invoke G(p)}`, false},
+		{"outer let shadows query parameter capture", `(x:long){T | invoke G(p)}`, false},
+		{"free capture in dynamic index remains reference", `(x:long){T | where tostring(Payload[p]) == "x"}`, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			budget, cancel := newParseBudget(context.Background(), defaultParseLimits())
+			defer cancel()
+			var outer []LetStatement
+			if tc.name == "outer let shadows query parameter capture" {
+				outer = []LetStatement{{Name: "p", Expression: "2"}}
+			}
+			got, complete := functionExpressionReferencesParameters(tc.expression, map[string]bool{"p": true}, budget, outer...)
+			if !complete || got != tc.want {
+				t.Fatalf("structural reference=%v complete=%v want %v", got, complete, tc.want)
+			}
+		})
+	}
 }
 
 func assertInvokeArgumentTreeDetection(t *testing.T, query string, want bool) {

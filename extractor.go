@@ -7777,10 +7777,16 @@ func parseResultReferencesParameters(result *ParseResult, parameters map[string]
 			}
 		}
 	}
+	visibleLets := make([]LetStatement, 0, len(result.LetStatements))
 	for _, statement := range result.LetStatements {
-		if check(statement.Expression) {
+		found, complete := functionExpressionReferencesParameters(statement.Expression, parameters, budget, visibleLets...)
+		if found {
 			return true
 		}
+		if !complete && check(statement.Expression) {
+			return true
+		}
+		visibleLets = append(visibleLets, statement)
 	}
 	for _, aggregation := range result.Aggregations {
 		if parameters[strings.ToLower(aggregation.Field)] || check(aggregation.Function) {
@@ -7946,19 +7952,99 @@ func expressionReferencesAnyParameter(expression string, parameters map[string]b
 	lexer.RemoveErrorListeners()
 	stream := antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel)
 	stream.Fill()
+	previousDefaultType := antlr.TokenInvalidType
 	for _, token := range stream.GetAllTokens() {
 		if budget != nil {
 			budget.step()
 		}
+		if token.GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
 		if token.GetTokenType() != KQLLexerIDENTIFIER && token.GetTokenType() != KQLLexerQUOTED_IDENTIFIER {
+			previousDefaultType = token.GetTokenType()
 			continue
 		}
 		name := strings.Trim(strings.Trim(token.GetText(), "[]"), "'\"")
-		if parameters[strings.ToLower(name)] {
+		if previousDefaultType != KQLLexerDOT && previousDefaultType != KQLLexerQUESTIONDOT && parameters[strings.ToLower(name)] {
 			return true
 		}
+		previousDefaultType = token.GetTokenType()
 	}
 	return false
+}
+
+func looksLikeFunctionExpression(expression string) bool {
+	return strings.Contains(expression, "{") && strings.Contains(expression, "}")
+}
+
+// Function let bodies need lexical binding: a formal named p shadows a query
+// parameter p inside the body, while a free p remains a query-parameter use.
+// A complete parse of the normalized function expression is used with typed
+// source provenance for rewritten selectors. Unsupported forms fall back to
+// the conservative token scan at the call site.
+func functionExpressionReferencesParameters(expression string, parameters map[string]bool, budget *parseBudget, lexicalLets ...LetStatement) (bool, bool) {
+	if !looksLikeFunctionExpression(expression) || len(parameters) == 0 {
+		return false, false
+	}
+	metadata := newKQLNormalizationMetadata(expression, budget)
+	normalizedExpression := normalizeBudgetedMetadata(expression, false, budget, metadata)
+	const wrapperPrefix = "let __query_parameter_probe="
+	query := wrapperPrefix + normalizedExpression + "; T"
+	typed := shiftTypedProtection(metadata.typed, len(wrapperPrefix), budget)
+	if budget != nil {
+		budget.reserveWork(len(query))
+	}
+	lexerErrors := &errorListener{DefaultErrorListener: antlr.NewDefaultErrorListener(), budget: budget}
+	stream := preflight(query, budget, false, lexerErrors)
+	if len(lexerErrors.errors) != 0 {
+		return false, false
+	}
+	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: stream, budget: budget})
+	parser.RemoveErrorListeners()
+	parseErrors := &errorListener{DefaultErrorListener: antlr.NewDefaultErrorListener(), budget: budget}
+	parser.AddErrorListener(parseErrors)
+	tree := parser.Query()
+	if len(parseErrors.errors) != 0 || parser.GetCurrentToken() == nil || parser.GetCurrentToken().GetTokenType() != antlr.TokenEOF {
+		return false, false
+	}
+	shadowed := make(map[string]bool, len(lexicalLets))
+	if budget != nil {
+		budget.reserveMetadata(len(lexicalLets), 0)
+	}
+	for _, statement := range lexicalLets {
+		if budget != nil {
+			budget.step()
+		}
+		shadowed[statement.Name] = true
+	}
+	walker := invokeParameterReferenceWalker{parameters: parameters, shadowed: shadowed, typed: typed, budget: budget}
+	return walker.functionBodyReferences(tree), true
+}
+
+func shiftTypedProtection(source *typedProtection, offset int, budget *parseBudget) *typedProtection {
+	if source == nil || len(source.starts) == 0 {
+		return source
+	}
+	if budget != nil {
+		budget.reserveWork(len(source.starts))
+	}
+	shifted := *source
+	shifted.starts = make([]int, len(source.starts))
+	shifted.byStart = make(map[int]letOrigin, len(source.byStart))
+	shifted.markerByStart = make(map[int]string, len(source.markerByStart))
+	for i, start := range source.starts {
+		if budget != nil {
+			budget.step()
+		}
+		shifted.starts[i] = start + offset
+		if origin, ok := source.byStart[start]; ok {
+			shifted.byStart[start+offset] = origin
+		}
+		if marker, ok := source.markerByStart[start]; ok {
+			shifted.markerByStart[start+offset] = marker
+		}
+	}
+	return &shifted
 }
 
 // EnterJoinOperator extracts join metadata and recursively parses the right side
