@@ -43,9 +43,9 @@
       "root_partitions": 1
     },
     {
-      "name": "leading let remains outside supported subset",
+      "name": "independent leading let retains local scope",
       "query": "let unused=42; T | union (U | partition by K (where X==1)) | partition by K (where X==1)",
-      "scopes": 0,
+      "scopes": 1,
       "root_partitions": 1,
       "diagnostics": []
     },

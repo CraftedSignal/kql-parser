@@ -85,13 +85,25 @@ type AuthoredSourceSpan struct {
 	EndByte   int `json:"end_byte"`
 }
 
-// PartitionPredicateScope retains local filters for one supported direct-root
-// parenthesized implicit-source partition body. Conditions and pipelines use
-// local numbering and contain no parent dataflow IDs or parser-only sources.
+// PartitionPredicateScope retains local filters or authored incomplete context
+// for one direct-root parenthesized implicit-source partition body. Conditions
+// and pipelines use local numbering and contain no parent dataflow IDs or
+// parser-only sources.
 type PartitionPredicateScope struct {
-	StageID              string                 `json:"stage_id"`
-	SourceSpan           AuthoredSourceSpan     `json:"source_span"`
-	BodySpan             AuthoredSourceSpan     `json:"body_span"`
+	StageID    string             `json:"stage_id"`
+	SourceSpan AuthoredSourceSpan `json:"source_span"`
+	BodySpan   AuthoredSourceSpan `json:"body_span"`
+	// Body and LetContextSource retain exact authored bytes. LetContext lists
+	// leading declarations in order; it does not assert resolved dependencies.
+	Body             string         `json:"body,omitempty"`
+	LetContextSource string         `json:"let_context_source,omitempty"`
+	LetContext       []LetStatement `json:"let_context,omitempty"`
+	// UnresolvedLetNames are possible lexical references, including collisions
+	// with column, alias or function names. Such bodies publish no predicates.
+	UnresolvedLetNames []string `json:"unresolved_let_names,omitempty"`
+	// LetContextIncomplete prevents certification when the enclosing context is
+	// outside the reference-verified literal subset or has parse diagnostics.
+	LetContextIncomplete bool                   `json:"let_context_incomplete,omitempty"`
 	Conditions           []Condition            `json:"conditions,omitempty"`
 	Expression           *ConditionExpression   `json:"expression,omitempty"`
 	ExpressionFragments  []*ConditionExpression `json:"expression_fragments,omitempty"`
@@ -6899,7 +6911,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	letStatements := extractLetStatements(query, budget)
 	extractor.ambiguousLets = ambiguousLetBindings(letStatements, source.AmbiguousLets, budget)
 	var partitionPredicateCandidates []kqlPartitionPredicateCandidate
-	if source.Mapped == nil && len(letStatements) == 0 {
+	if source.Mapped == nil {
 		partitionPredicateCandidates = authoredPartitionPredicateCandidates(query, rawStream.GetAllTokens(), budget)
 	}
 	var usedTabularFunctions *tabularUDFUsage
@@ -7207,6 +7219,12 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	// instead of replacing it with those fabricated exact table names.
 	budget.outputSize(len(conditions))
 	budget.check()
+	if len(allErrors) != 0 || len(lexerErrors.errors) != 0 || len(parserErrors.errors) != 0 {
+		for i := range partitionPredicateCandidates {
+			budget.step()
+			partitionPredicateCandidates[i].contextIncomplete = true
+		}
+	}
 	partitionPredicateScopes := extractPartitionPredicateScopes(partitionPredicateCandidates, mappedSource, extractor.partitionStageIDs, budget, source.DeclarationNames)
 	mvApplyScopes := extractMvApplyPredicateScopes(mvApplyCandidates, extractor, source, budget)
 

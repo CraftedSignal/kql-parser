@@ -1,0 +1,806 @@
+{
+  "reference_package": "@kusto/language-service-next",
+  "reference_version": "12.4.1",
+  "references": [
+    "https://learn.microsoft.com/en-us/kusto/query/partition-operator",
+    "https://learn.microsoft.com/en-us/kusto/query/let-statement",
+    "https://learn.microsoft.com/en-us/kusto/query/functions/user-defined-functions"
+  ],
+  "schema": "let T=datatable(K:string,X:long)[\"a\",1]; let U=datatable(X:long)[1]; ",
+  "cases": [
+    {
+      "name": "independent scalar",
+      "prefix": "let unused=42; ",
+      "body": "where X==1",
+      "query": "let unused=42; T | partition by K (where X==1)",
+      "unresolved_names": [],
+      "incomplete": false,
+      "diagnostics": [],
+      "let_context": [
+        {
+          "name": "unused",
+          "expression": "42"
+        }
+      ],
+      "context_incomplete": false
+    },
+    {
+      "name": "scalar variable",
+      "prefix": "let n=1; ",
+      "body": "where X==n",
+      "query": "let n=1; T | partition by K (where X==n)",
+      "unresolved_names": [
+        "n"
+      ],
+      "incomplete": true,
+      "diagnostics": [],
+      "probe": "n)",
+      "symbol": "n",
+      "symbol_kind": "Variable",
+      "let_context": [
+        {
+          "name": "n",
+          "expression": "1"
+        }
+      ],
+      "context_incomplete": false
+    },
+    {
+      "name": "scalar alias",
+      "prefix": "let n=1; let m=n; ",
+      "body": "where X==m",
+      "query": "let n=1; let m=n; T | partition by K (where X==m)",
+      "unresolved_names": [
+        "m"
+      ],
+      "incomplete": true,
+      "diagnostics": [],
+      "let_context": [
+        {
+          "name": "n",
+          "expression": "1"
+        },
+        {
+          "name": "m",
+          "expression": "n"
+        }
+      ],
+      "context_incomplete": true
+    },
+    {
+      "name": "scalar function",
+      "prefix": "let f=(x:long){x>1}; ",
+      "body": "where f(X)",
+      "query": "let f=(x:long){x>1}; T | partition by K (where f(X))",
+      "unresolved_names": [
+        "f"
+      ],
+      "incomplete": true,
+      "diagnostics": [],
+      "let_context": [
+        {
+          "name": "f",
+          "expression": "(x:long){x>1}"
+        }
+      ],
+      "context_incomplete": true
+    },
+    {
+      "name": "column shadows scalar",
+      "prefix": "let X=42; ",
+      "body": "where X==1",
+      "query": "let X=42; T | partition by K (where X==1)",
+      "unresolved_names": [
+        "X"
+      ],
+      "incomplete": true,
+      "diagnostics": [],
+      "probe": "X==1",
+      "symbol": "X",
+      "symbol_kind": "Column",
+      "let_context": [
+        {
+          "name": "X",
+          "expression": "42"
+        }
+      ],
+      "context_incomplete": false
+    },
+    {
+      "name": "tabular membership",
+      "prefix": "let vals=U | project X; ",
+      "body": "where X in (vals)",
+      "query": "let vals=U | project X; T | partition by K (where X in (vals))",
+      "unresolved_names": [
+        "vals"
+      ],
+      "incomplete": true,
+      "diagnostics": [],
+      "let_context": [
+        {
+          "name": "vals",
+          "expression": "U | project X"
+        }
+      ],
+      "context_incomplete": true
+    },
+    {
+      "name": "nested multi source",
+      "prefix": "let n=1; ",
+      "body": "where X in (U | where X==n | project X)",
+      "query": "let n=1; T | partition by K (where X in (U | where X==n | project X))",
+      "unresolved_names": [
+        "n"
+      ],
+      "incomplete": true,
+      "diagnostics": [],
+      "let_context": [
+        {
+          "name": "n",
+          "expression": "1"
+        }
+      ],
+      "context_incomplete": false
+    },
+    {
+      "name": "literal and comment are not names",
+      "prefix": "let n=1; // n\r\n",
+      "body": "where K==\"n\" // n\n",
+      "query": "let n=1; // n\r\nT | partition by K (where K==\"n\" // n\n)",
+      "unresolved_names": [],
+      "incomplete": false,
+      "diagnostics": [],
+      "let_context": [
+        {
+          "name": "n",
+          "expression": "1"
+        }
+      ],
+      "context_incomplete": false
+    },
+    {
+      "name": "quoted declaration",
+      "prefix": "let ['odd name']=1; ",
+      "body": "where X==['odd name']",
+      "query": "let ['odd name']=1; T | partition by K (where X==['odd name'])",
+      "unresolved_names": [
+        "odd name"
+      ],
+      "incomplete": true,
+      "diagnostics": [],
+      "let_context": [
+        {
+          "name": "odd name",
+          "expression": "1"
+        }
+      ],
+      "context_incomplete": false
+    },
+    {
+      "name": "function local shadow",
+      "prefix": "let n=1; let f=(n:long){let m=n+1; m>1}; ",
+      "body": "where f(X)",
+      "query": "let n=1; let f=(n:long){let m=n+1; m>1}; T | partition by K (where f(X))",
+      "unresolved_names": [
+        "f"
+      ],
+      "incomplete": true,
+      "diagnostics": [],
+      "let_context": [
+        {
+          "name": "n",
+          "expression": "1"
+        },
+        {
+          "name": "f",
+          "expression": "(n:long){let m=n+1; m>1}"
+        }
+      ],
+      "context_incomplete": true
+    },
+    {
+      "name": "unused function independent",
+      "prefix": "let f=(n:long){let m=n+1; m>1}; ",
+      "body": "where X==1",
+      "query": "let f=(n:long){let m=n+1; m>1}; T | partition by K (where X==1)",
+      "unresolved_names": [],
+      "incomplete": true,
+      "diagnostics": [],
+      "let_context": [
+        {
+          "name": "f",
+          "expression": "(n:long){let m=n+1; m>1}"
+        }
+      ],
+      "context_incomplete": true
+    },
+    {
+      "name": "body alias collision",
+      "prefix": "let n=1; ",
+      "body": "extend n=X | where n==1",
+      "query": "let n=1; T | partition by K (extend n=X | where n==1)",
+      "unresolved_names": [
+        "n"
+      ],
+      "incomplete": true,
+      "diagnostics": [],
+      "let_context": [
+        {
+          "name": "n",
+          "expression": "1"
+        }
+      ],
+      "context_incomplete": false
+    },
+    {
+      "name": "repeated declarations",
+      "prefix": "let n=1; let n=2; ",
+      "body": "where X==n",
+      "query": "let n=1; let n=2; T | partition by K (where X==n)",
+      "unresolved_names": [
+        "n"
+      ],
+      "incomplete": true,
+      "diagnostics": [
+        "KS201"
+      ],
+      "let_context": [
+        {
+          "name": "n",
+          "expression": "1"
+        },
+        {
+          "name": "n",
+          "expression": "2"
+        }
+      ],
+      "context_incomplete": true
+    },
+    {
+      "name": "unsupported independent body",
+      "prefix": "let unused=1; ",
+      "body": "where X in (U | project X)",
+      "query": "let unused=1; T | partition by K (where X in (U | project X))",
+      "unresolved_names": [],
+      "incomplete": true,
+      "diagnostics": [],
+      "let_context": [
+        {
+          "name": "unused",
+          "expression": "1"
+        }
+      ],
+      "context_incomplete": false
+    },
+    {
+      "name": "quoted string spelling is not reference",
+      "prefix": "let [\"'n'\"]=1; ",
+      "body": "where K=='n'",
+      "query": "let [\"'n'\"]=1; T | partition by K (where K=='n')",
+      "unresolved_names": [],
+      "incomplete": false,
+      "diagnostics": [],
+      "let_context": [
+        {
+          "name": "'n'",
+          "expression": "1"
+        }
+      ],
+      "context_incomplete": false
+    },
+    {
+      "name": "quoted number spelling is not reference",
+      "prefix": "let ['1']=42; ",
+      "body": "where X==1",
+      "query": "let ['1']=42; T | partition by K (where X==1)",
+      "unresolved_names": [],
+      "incomplete": false,
+      "diagnostics": [],
+      "let_context": [
+        {
+          "name": "1",
+          "expression": "42"
+        }
+      ],
+      "context_incomplete": false
+    },
+    {
+      "name": "quoted number reference",
+      "prefix": "let ['1']=42; ",
+      "body": "where X==['1']",
+      "query": "let ['1']=42; T | partition by K (where X==['1'])",
+      "unresolved_names": [
+        "1"
+      ],
+      "incomplete": true,
+      "diagnostics": [],
+      "let_context": [
+        {
+          "name": "1",
+          "expression": "42"
+        }
+      ],
+      "context_incomplete": false
+    },
+    {
+      "name": "form feed leading trivia",
+      "prefix": "\flet n=1; ",
+      "body": "where X==n",
+      "query": "\flet n=1; T | partition by K (where X==n)",
+      "unresolved_names": [
+        "n"
+      ],
+      "incomplete": true,
+      "diagnostics": [],
+      "let_context": [
+        {
+          "name": "n",
+          "expression": "1"
+        }
+      ],
+      "context_incomplete": false
+    },
+    {
+      "name": "form feed between declarations",
+      "prefix": "let a=1;\flet n=1; ",
+      "body": "where X==n",
+      "query": "let a=1;\flet n=1; T | partition by K (where X==n)",
+      "unresolved_names": [
+        "n"
+      ],
+      "incomplete": true,
+      "diagnostics": [],
+      "let_context": [
+        {
+          "name": "a",
+          "expression": "1"
+        },
+        {
+          "name": "n",
+          "expression": "1"
+        }
+      ],
+      "context_incomplete": false
+    },
+    {
+      "name": "set preceding declaration",
+      "prefix": "set query_results_cache_max_age=time(5m); let n=1; ",
+      "body": "where X==n",
+      "query": "set query_results_cache_max_age=time(5m); let n=1; T | partition by K (where X==n)",
+      "unresolved_names": [
+        "n"
+      ],
+      "incomplete": true,
+      "diagnostics": [],
+      "let_context": [
+        {
+          "name": "n",
+          "expression": "1"
+        }
+      ],
+      "context_incomplete": true
+    },
+    {
+      "name": "parameter preceding declaration",
+      "prefix": "declare query_parameters(p:long); let n=1; ",
+      "body": "where X==n",
+      "query": "declare query_parameters(p:long); let n=1; T | partition by K (where X==n)",
+      "unresolved_names": [
+        "n"
+      ],
+      "incomplete": true,
+      "diagnostics": [],
+      "let_context": [
+        {
+          "name": "n",
+          "expression": "1"
+        }
+      ],
+      "context_incomplete": true
+    },
+    {
+      "name": "multiline quote before declaration",
+      "prefix": "let s=```\"```; let n=1; ",
+      "body": "where X==n",
+      "query": "let s=```\"```; let n=1; T | partition by K (where X==n)",
+      "unresolved_names": [
+        "n"
+      ],
+      "incomplete": true,
+      "diagnostics": [],
+      "let_context": [
+        {
+          "name": "s",
+          "expression": "```\"```"
+        },
+        {
+          "name": "n",
+          "expression": "1"
+        }
+      ],
+      "context_incomplete": false
+    },
+    {
+      "name": "function local lets stay local",
+      "prefix": "let f=(){let a=1; let n=2; n}; ",
+      "body": "where X==1",
+      "query": "let f=(){let a=1; let n=2; n}; T | partition by K (where X==1)",
+      "unresolved_names": [],
+      "incomplete": true,
+      "diagnostics": [],
+      "let_context": [
+        {
+          "name": "f",
+          "expression": "(){let a=1; let n=2; n}"
+        }
+      ],
+      "context_incomplete": true
+    },
+    {
+      "name": "unicode quoted name",
+      "prefix": "let ['雪']=1; ",
+      "body": "where X==['雪']",
+      "query": "let ['雪']=1; T | partition by K (where X==['雪'])",
+      "unresolved_names": [
+        "雪"
+      ],
+      "incomplete": true,
+      "diagnostics": [],
+      "let_context": [
+        {
+          "name": "雪",
+          "expression": "1"
+        }
+      ],
+      "context_incomplete": false
+    },
+    {
+      "name": "escaped quoted name",
+      "prefix": "let ['n\\u0061me']=1; ",
+      "body": "where X==['name']",
+      "query": "let ['n\\u0061me']=1; T | partition by K (where X==['name'])",
+      "unresolved_names": [
+        "name"
+      ],
+      "incomplete": true,
+      "diagnostics": [],
+      "let_context": [
+        {
+          "name": "name",
+          "expression": "1"
+        }
+      ],
+      "context_incomplete": false
+    },
+    {
+      "name": "numeric declaration name",
+      "prefix": "let 123=1; ",
+      "body": "where X==1",
+      "query": "let 123=1; T | partition by K (where X==1)",
+      "malformed_context": true,
+      "incomplete": true,
+      "context_incomplete": true,
+      "syntax_diagnostics": [
+        "KS005",
+        "KS198"
+      ],
+      "diagnostics": [
+        "KS142",
+        "KS005",
+        "KS198"
+      ]
+    },
+    {
+      "name": "empty expression",
+      "prefix": "let n=; ",
+      "body": "where X==1",
+      "query": "let n=; T | partition by K (where X==1)",
+      "malformed_context": true,
+      "incomplete": true,
+      "context_incomplete": true,
+      "syntax_diagnostics": [
+        "KS006"
+      ],
+      "diagnostics": [
+        "KS006"
+      ]
+    },
+    {
+      "name": "trailing operator",
+      "prefix": "let n=1+; ",
+      "body": "where X==1",
+      "query": "let n=1+; T | partition by K (where X==1)",
+      "malformed_context": true,
+      "incomplete": true,
+      "context_incomplete": true,
+      "syntax_diagnostics": [
+        "KS006"
+      ],
+      "diagnostics": [
+        "KS006"
+      ]
+    },
+    {
+      "name": "empty parentheses",
+      "prefix": "let n=(); ",
+      "body": "where X==1",
+      "query": "let n=(); T | partition by K (where X==1)",
+      "malformed_context": true,
+      "incomplete": true,
+      "context_incomplete": true,
+      "syntax_diagnostics": [
+        "KS005",
+        "KS005"
+      ],
+      "diagnostics": [
+        "KS005",
+        "KS005"
+      ]
+    },
+    {
+      "name": "trailing token",
+      "prefix": "let n=1 unexpected; ",
+      "body": "where X==1",
+      "query": "let n=1 unexpected; T | partition by K (where X==1)",
+      "malformed_context": true,
+      "incomplete": true,
+      "context_incomplete": true,
+      "syntax_diagnostics": [
+        "KS005"
+      ],
+      "diagnostics": [
+        "KS005",
+        "KS142"
+      ]
+    },
+    {
+      "name": "bad assignment",
+      "prefix": "let n==1; ",
+      "body": "where X==1",
+      "query": "let n==1; T | partition by K (where X==1)",
+      "malformed_context": true,
+      "incomplete": true,
+      "context_incomplete": true,
+      "syntax_diagnostics": [
+        "KS005",
+        "KS006",
+        "KS198"
+      ],
+      "diagnostics": [
+        "KS005",
+        "KS006",
+        "KS198"
+      ]
+    },
+    {
+      "name": "boolean literal",
+      "prefix": "let unused=true; ",
+      "body": "where X==1",
+      "query": "let unused=true; T | partition by K (where X==1)",
+      "unresolved_names": [],
+      "incomplete": false,
+      "context_incomplete": false,
+      "let_context": [
+        {
+          "name": "unused",
+          "expression": "true"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "real literal",
+      "prefix": "let unused=1.25; ",
+      "body": "where X==1",
+      "query": "let unused=1.25; T | partition by K (where X==1)",
+      "unresolved_names": [],
+      "incomplete": false,
+      "context_incomplete": false,
+      "let_context": [
+        {
+          "name": "unused",
+          "expression": "1.25"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "verbatim string literal",
+      "prefix": "let unused=@\"x\"; ",
+      "body": "where X==1",
+      "query": "let unused=@\"x\"; T | partition by K (where X==1)",
+      "unresolved_names": [],
+      "incomplete": false,
+      "context_incomplete": false,
+      "let_context": [
+        {
+          "name": "unused",
+          "expression": "@\"x\""
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "backtick string literal",
+      "prefix": "let unused=```x```; ",
+      "body": "where X==1",
+      "query": "let unused=```x```; T | partition by K (where X==1)",
+      "unresolved_names": [],
+      "incomplete": false,
+      "context_incomplete": false,
+      "let_context": [
+        {
+          "name": "unused",
+          "expression": "```x```"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "ordinary string literal",
+      "prefix": "let unused=\"x\"; ",
+      "body": "where X==1",
+      "query": "let unused=\"x\"; T | partition by K (where X==1)",
+      "unresolved_names": [],
+      "incomplete": false,
+      "context_incomplete": false,
+      "let_context": [
+        {
+          "name": "unused",
+          "expression": "\"x\""
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "bare star expression",
+      "prefix": "let n=*; ",
+      "body": "where X==1",
+      "query": "let n=*; T | partition by K (where X==1)",
+      "malformed_context": true,
+      "incomplete": true,
+      "context_incomplete": true,
+      "syntax_diagnostics": [
+        "KS006",
+        "KS198"
+      ],
+      "diagnostics": [
+        "KS006",
+        "KS198"
+      ]
+    },
+    {
+      "name": "star operand",
+      "prefix": "let n=1+*; ",
+      "body": "where X==1",
+      "query": "let n=1+*; T | partition by K (where X==1)",
+      "malformed_context": true,
+      "incomplete": true,
+      "context_incomplete": true,
+      "syntax_diagnostics": [
+        "KS006",
+        "KS198"
+      ],
+      "diagnostics": [
+        "KS006",
+        "KS198"
+      ]
+    },
+    {
+      "name": "bare object expression",
+      "prefix": "let n={\"a\":1}; ",
+      "body": "where X==1",
+      "query": "let n={\"a\":1}; T | partition by K (where X==1)",
+      "malformed_context": true,
+      "incomplete": true,
+      "context_incomplete": true,
+      "syntax_diagnostics": [
+        "KS006",
+        "KS198"
+      ],
+      "diagnostics": [
+        "KS006",
+        "KS198"
+      ]
+    },
+    {
+      "name": "bare array expression",
+      "prefix": "let n=[1,2]; ",
+      "body": "where X==1",
+      "query": "let n=[1,2]; T | partition by K (where X==1)",
+      "malformed_context": true,
+      "incomplete": true,
+      "context_incomplete": true,
+      "syntax_diagnostics": [
+        "KS005",
+        "KS198"
+      ],
+      "diagnostics": [
+        "KS141",
+        "KS005",
+        "KS198"
+      ]
+    },
+    {
+      "name": "compound quoted header",
+      "prefix": "let ['a' 'b']=1; ",
+      "body": "where X==1",
+      "query": "let ['a' 'b']=1; T | partition by K (where X==1)",
+      "unresolved_names": [],
+      "incomplete": true,
+      "context_incomplete": true,
+      "let_context": [
+        {
+          "name": "ab",
+          "expression": "1"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "verbatim quoted header",
+      "prefix": "let [@'a']=1; ",
+      "body": "where X==1",
+      "query": "let [@'a']=1; T | partition by K (where X==1)",
+      "unresolved_names": [],
+      "incomplete": false,
+      "context_incomplete": false,
+      "let_context": [
+        {
+          "name": "a",
+          "expression": "1"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "obfuscated quoted header",
+      "prefix": "let [h'a']=1; ",
+      "body": "where X==1",
+      "query": "let [h'a']=1; T | partition by K (where X==1)",
+      "unresolved_names": [],
+      "incomplete": false,
+      "context_incomplete": false,
+      "let_context": [
+        {
+          "name": "a",
+          "expression": "1"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "backtick quoted header",
+      "prefix": "let [```a```]=1; ",
+      "body": "where X==1",
+      "query": "let [```a```]=1; T | partition by K (where X==1)",
+      "unresolved_names": [],
+      "incomplete": true,
+      "context_incomplete": true,
+      "let_context": [
+        {
+          "name": "a",
+          "expression": "1"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "bare bracket header extension",
+      "prefix": "let [abc]=1; ",
+      "body": "where X==1",
+      "query": "let [abc]=1; T | partition by K (where X==1)",
+      "malformed_context": true,
+      "incomplete": true,
+      "context_incomplete": true,
+      "syntax_diagnostics": [
+        "KS198"
+      ],
+      "diagnostics": [
+        "KS142",
+        "KS142",
+        "KS198"
+      ]
+    }
+  ]
+}
