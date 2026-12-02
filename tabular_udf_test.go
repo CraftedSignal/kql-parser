@@ -9,6 +9,7 @@ import (
 
 func TestUsedTabularUDFHasExplicitIncompleteDataflowDiagnostic(t *testing.T) {
 	queries := map[string]string{
+		"alias unicode body":             `let F=(){let x="🙂"; Hidden}; F() | as A | join (A) on K`,
 		"body final terminator":          `let F=(){Hidden | where X==1;}; F()`,
 		"body local let":                 `let F=(){let x=1; Hidden | where X==x}; F()`,
 		"body compact name":              `let F=(){Hidden}; F()`,
@@ -157,5 +158,22 @@ func TestScalarUDFCallsAreNotTabularSourceDiagnostics(t *testing.T) {
 	}
 	if got := AnalyzeQueryContext(context.Background(), query); len(got.Errors) != 0 {
 		t.Errorf("context analysis errors = %q", got.Errors)
+	}
+}
+
+func TestFunctionBodyMaskKeepsUnicodeAliasCoordinates(t *testing.T) {
+	for _, value := range []string{"abc", "é", "🙂"} {
+		q := `let F=(){let x="` + value + `"; Hidden}; Events | as A | join (A) on K`
+		t.Run(value, func(t *testing.T) {
+			parsed, semantic := ExtractConditions(q), AnalyzeQuery(q)
+			for api, sources := range map[string][]string{"extract": parsed.DataSources, "analyze": semantic.DataSources} {
+				if !reflect.DeepEqual(sources, []string{"Events"}) {
+					t.Errorf("%s sources=%v", api, sources)
+				}
+			}
+			if len(parsed.Errors) > 0 || len(semantic.Errors) > 0 {
+				t.Fatalf("unexpected errors: %v %v", parsed.Errors, semantic.Errors)
+			}
+		})
 	}
 }

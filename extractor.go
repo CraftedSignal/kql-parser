@@ -9049,13 +9049,16 @@ func extractPortableSourceInventory(originalQuery, normalizedQuery string, inher
 		letNames[name] = true
 	}
 
+	// Masking preserves byte offsets but replaces multi-byte runes with spaces.
+	// Rebuild token coordinates when the authored inventory has changed.
+	authoredQuery := originalQuery
 	originalQuery = maskFunctionDeclarations(originalQuery, budget)
 	normalizedQuery = maskFunctionDeclarations(normalizedQuery, budget)
 
 	var scan *sourcePatternScan
 	if len(contexts) > 0 && contexts[0].selectors != nil && contexts[0].selectors.original == originalQuery {
 		scan = contexts[0].selectors
-	} else if len(contexts) > 0 {
+	} else if len(contexts) > 0 && authoredQuery == originalQuery {
 		scan = authoredDataSourcePatterns(originalQuery, budget, contexts[0].tokens)
 	} else {
 		scan = authoredDataSourcePatterns(originalQuery, budget)
