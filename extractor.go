@@ -6935,7 +6935,9 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		budget.step()
 		extractor.letNames[binding.Name] = true
 	}
-	walkKQLQuery(extractor, tree)
+	if tree.TabularExpression() != nil {
+		walkKQLQuery(extractor, tree)
+	}
 	budget.check()
 	extractor.checkOutput()
 	if extractor.unsupportedSubquery {
@@ -6949,9 +6951,13 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	allErrors := append(lexerErrors.errors, parserErrors.errors...)
 	allErrors = append(allErrors, extractor.errors...)
 	allErrors = tabularUDFDiagnostic(allErrors, usedTabularFunctions, budget)
+	if tree.TabularExpression() == nil && len(allErrors) == 0 {
+		budget.reserveOutput(1)
+		allErrors = append(allErrors, "query must contain at least one tabular expression statement")
+	}
 	var dataflow *QueryDataflow
 	var dataflowWarnings []string
-	if len(allErrors) == 0 {
+	if len(allErrors) == 0 && tree.TabularExpression() != nil {
 		dataflow = buildKQLDataflow(tree, owners, extractor, budget)
 		for _, diagnostic := range dataflow.Diagnostics {
 			budget.step()

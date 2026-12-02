@@ -74,8 +74,11 @@ statement
     | restrictStatement SEMICOLON?
     ;
 
+// Prefer the complete union RHS before expressions, where UNION is also an identifier.
 letStatement
-    : LET identifier ASSIGN expression
+    : LET identifier ASSIGN unionOperator (PIPE tabularOperator)*
+    | LET identifier ASSIGN expression
+    | LET identifier ASSIGN tabularExpression
     | LET identifier ASSIGN LBRACE tabularExpression RBRACE
     | LET identifier ASSIGN LPAREN functionParameters? RPAREN LBRACE tabularExpression RBRACE
     | LET identifier ASSIGN LPAREN functionParameters? RPAREN functionBody
