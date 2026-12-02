@@ -173,8 +173,8 @@ func ValidateBatchContext(ctx context.Context, query string) (errs []string) {
 func validateBatchDeclaration(declaration string, budget *parseBudget) []string {
 	query := declaration + ";"
 	selectorInventory := &kqlSelectorPreflight{}
-	listener := &errorListener{budget: budget}
-	rawStream := preflight(query, budget, false, listener, selectorInventory)
+	rawListener := &errorListener{budget: budget}
+	rawStream := preflight(query, budget, false, rawListener, selectorInventory)
 	tokens := rawStream.GetAllTokens()
 	if selectorInventory.emptyIndex {
 		return []string{"empty index expression"}
@@ -194,7 +194,23 @@ func validateBatchDeclaration(declaration string, budget *parseBudget) []string 
 	if reservedLetDeclaration(tokens, budget) {
 		return []string{"reserved keyword let declaration requires quoting"}
 	}
-	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: rawStream, budget: budget})
+	if len(rawListener.errors) > 0 {
+		return shortenBatchSyntaxErrors(rawListener.errors, budget)
+	}
+	// Function bodies in let declarations are parsed as part of the declaration,
+	// before the main-query normalizer can rewrite bracket selectors. Normalize
+	// only the parser's private copy here; retain the raw tokens above for
+	// declaration validation and keep the caller's authored source untouched.
+	parserQuery := normalizeBatchFunctionBodySelectors(query, tokens, budget)
+	listener := &errorListener{budget: budget}
+	parserStream := rawStream
+	if parserQuery != query {
+		if budget != nil {
+			budget.input(parserQuery)
+		}
+		parserStream = preflight(parserQuery, budget, true, listener)
+	}
+	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: parserStream, budget: budget})
 	parser.RemoveErrorListeners()
 	parser.AddErrorListener(listener)
 	tree := parser.Query()
@@ -209,18 +225,231 @@ func validateBatchDeclaration(declaration string, budget *parseBudget) []string 
 		if set := statement.SetStatement(); set != nil && set.EQ() != nil {
 			return []string{"set statement assignments require =, not =="}
 		}
-		mapped := newKQLMappedSource(query, budget)
+		mapped := newKQLMappedSource(parserQuery, budget)
 		if diagnostic := reservedIdentifierDiagnostic(tree, mapped, budget); diagnostic != "" {
 			return []string{diagnostic}
 		}
 	}
 	if len(listener.errors) > 0 {
-		for i, message := range listener.errors {
-			budget.step()
-			listener.errors[i] = shortenSyntaxError(message)
-		}
+		return shortenBatchSyntaxErrors(listener.errors, budget)
 	}
 	return listener.errors
+}
+
+// normalizeBatchFunctionBodySelectors adapts only postfix selector tokens in
+// function bodies for the private declaration-validation parse. The public
+// lexer deliberately retains QUOTED_IDENTIFIER tokenization; array literals
+// such as dynamic([1]) are not postfix selectors and remain untouched.
+func normalizeBatchFunctionBodySelectors(query string, tokens []antlr.Token, budget *parseBudget) string {
+	byteOffsets := newKQLRuneByteIndex(query, budget)
+	toByte := func(offset int) int {
+		if offset < 0 || offset >= len(byteOffsets) {
+			return len(query)
+		}
+		return byteOffsets[offset]
+	}
+	var output strings.Builder
+	lastCopied := 0
+	changed := false
+	var previous antlr.Token
+	functionScopes := make([]bool, 0, 4)
+	for i, token := range tokens {
+		budget.step()
+		if token.GetChannel() != antlr.TokenDefaultChannel || token.GetTokenType() == antlr.TokenEOF {
+			continue
+		}
+		kind := token.GetTokenType()
+		if kind == KQLLexerLBRACE {
+			insideFunction := len(functionScopes) > 0 && functionScopes[len(functionScopes)-1]
+			if previous != nil && previous.GetTokenType() == KQLLexerRPAREN {
+				insideFunction = true
+			}
+			budget.reserveWork(1)
+			functionScopes = append(functionScopes, insideFunction)
+		} else if kind == KQLLexerRBRACE && len(functionScopes) > 0 {
+			functionScopes = functionScopes[:len(functionScopes)-1]
+		} else if kind == KQLLexerQUOTED_IDENTIFIER && len(functionScopes) > 0 && functionScopes[len(functionScopes)-1] && batchSelectorBaseToken(previous) {
+			raw := token.GetText()
+			if strings.HasPrefix(raw, "[") && strings.HasSuffix(raw, "]") {
+				start := toByte(token.GetStart())
+				selectorEnd, ok := batchSelectorEnd(query, start, budget)
+				if !ok || selectorEnd <= start {
+					previous = token
+					continue
+				}
+				endRune := token.GetStop() + 1
+				for _, candidate := range tokens[i:] {
+					budget.step()
+					if candidate.GetChannel() == antlr.TokenDefaultChannel && candidate.GetTokenType() != antlr.TokenEOF && toByte(candidate.GetStop()+1) >= selectorEnd {
+						endRune = candidate.GetStop() + 1
+						break
+					}
+				}
+				if batchIdentifierFollows(tokens, i, endRune, budget) {
+					previous = token
+					continue
+				}
+				if budget != nil {
+					budget.reserveWork(selectorEnd - start + 1)
+				}
+				selector := query[start:selectorEnd]
+				normalized := convertBracketAccessProtected("A"+selector, nil, nil)
+				if len(normalized) > 1 && normalized[0] == 'A' && normalized[1] == '.' {
+					if _, ok := batchQuotedSelectorKey(selector); ok {
+						// The key's authored spelling is irrelevant to syntax validation;
+						// use a safe placeholder so reserved words remain valid properties.
+						normalized = "A._selector_"
+					}
+					end := selectorEnd
+					if start >= lastCopied && end >= start && end <= len(query) {
+						if !changed {
+							if budget != nil {
+								budget.reserveWork(len(query))
+							}
+							output.Grow(len(query))
+							changed = true
+						}
+						output.WriteString(query[lastCopied:start])
+						output.WriteString(normalized[1:])
+						lastCopied = end
+					}
+				}
+			}
+		}
+		previous = token
+	}
+	if !changed {
+		return query
+	}
+	output.WriteString(query[lastCopied:])
+	return output.String()
+}
+
+func batchIdentifierFollows(tokens []antlr.Token, at, endRune int, budget *parseBudget) bool {
+	for i := at + 1; i < len(tokens); i++ {
+		budget.step()
+		token := tokens[i]
+		if token.GetChannel() != antlr.TokenDefaultChannel || token.GetTokenType() == antlr.TokenEOF {
+			continue
+		}
+		if token.GetStart() < endRune {
+			continue
+		}
+		switch token.GetTokenType() {
+		case KQLLexerIDENTIFIER, KQLLexerINT_NUMBER, KQLLexerLONG_NUMBER,
+			KQLLexerREAL_NUMBER, KQLLexerDECIMAL_NUMBER, KQLLexerHEX_NUMBER:
+			return true
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+func batchSelectorEnd(query string, start int, budget *parseBudget) (int, bool) {
+	if start < 0 || start >= len(query) || query[start] != '[' {
+		return 0, false
+	}
+	depth := 0
+	quote := byte(0)
+	verbatim := false
+	for i := start; i < len(query); i++ {
+		budget.step()
+		c := query[i]
+		if quote != 0 {
+			if c == quote {
+				if verbatim && i+1 < len(query) && query[i+1] == quote {
+					budget.step()
+					i++
+					continue
+				}
+				if i+1 < len(query) && query[i+1] == quote {
+					budget.step()
+					i++
+					continue
+				}
+				quote = 0
+				verbatim = false
+			} else if !verbatim && c == '\\' && i+1 < len(query) {
+				budget.step()
+				i++
+			}
+			continue
+		}
+		if strings.HasPrefix(query[i:], "//") {
+			return 0, false
+		}
+		if strings.HasPrefix(query[i:], "/*") {
+			return 0, false
+		}
+		if strings.HasPrefix(query[i:], "\"\"\"") || strings.HasPrefix(query[i:], "```") {
+			delim := query[i : i+3]
+			close := strings.Index(query[i+3:], delim)
+			if close < 0 {
+				return 0, false
+			}
+			for skipped := 0; skipped < close+6; skipped++ {
+				budget.step()
+			}
+			i += close + 5
+			continue
+		}
+		if c == '\'' || c == '"' {
+			quote = c
+			verbatim = i > 0 && query[i-1] == '@'
+			continue
+		}
+		switch c {
+		case '[':
+			depth++
+		case ']':
+			depth--
+			if depth == 0 {
+				return i + 1, true
+			}
+		}
+	}
+	return 0, false
+}
+
+// batchSelectorBaseToken is intentionally narrower than the general selector
+// preflight: in a function body the same QUOTED_IDENTIFIER token also encodes
+// standalone bracketed column names. A postfix selector must follow a token
+// that can end a primary expression, not a keyword such as WHERE.
+func batchSelectorBaseToken(token antlr.Token) bool {
+	if token == nil {
+		return false
+	}
+	switch token.GetTokenType() {
+	case KQLLexerIDENTIFIER, KQLLexerQUOTED_IDENTIFIER,
+		KQLLexerDYNAMIC_LITERAL, KQLLexerSTRING_LITERAL,
+		KQLLexerVERBATIM_STRING, KQLLexerMULTILINE_STRING,
+		KQLLexerINT_NUMBER, KQLLexerLONG_NUMBER, KQLLexerREAL_NUMBER, KQLLexerDECIMAL_NUMBER, KQLLexerHEX_NUMBER,
+		KQLLexerTRUE, KQLLexerFALSE, KQLLexerNULL, KQLLexerDATETIME_LITERAL, KQLLexerTIMESPAN_SHORT,
+		KQLLexerRPAREN, KQLLexerRBRACKET:
+		return true
+	default:
+		return false
+	}
+}
+
+func batchQuotedSelectorKey(raw string) (string, bool) {
+	if len(raw) < 4 || raw[0] != '[' || raw[len(raw)-1] != ']' || raw[1] != '\'' && raw[1] != '"' {
+		return "", false
+	}
+	end := stringLiteralEnd(raw, 1)
+	if end != len(raw)-1 {
+		return "", false
+	}
+	return decodeKQLString(raw[1:end]), true
+}
+
+func shortenBatchSyntaxErrors(errors []string, budget *parseBudget) []string {
+	for i, message := range errors {
+		budget.step()
+		errors[i] = shortenSyntaxError(message)
+	}
+	return errors
 }
 
 func isKQLBatchDeclaration(kind int) bool {

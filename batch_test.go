@@ -67,6 +67,70 @@ func TestValidateBatchRequiresEveryResultToBeValid(t *testing.T) {
 	}
 }
 
+func TestBatchAcceptsBracketSelectorsInsideUDFDeclarations(t *testing.T) {
+	for _, query := range []string{
+		`let f=(x:long){T | where Payload[p]==1}; T | invoke f(1)`,
+		`let f=(x:long){T | where Payload['p']==1}; T | invoke f(1)`,
+		`let f=(x:long){T | where tostring(Payload[p])=="x"}; T | invoke f(1)`,
+		`let f=(x:long){T | extend X=Payload[p]}; T | invoke f(1)`,
+		`let f=(x:long){T | extend X=dynamic([1])}; T | invoke f(1)`,
+		`let f=(x:long){T | where dynamic([1])[p]==1}; T | invoke f(1)`,
+		`let f=(x:long){T | where [X]==1}; T | invoke f(1)`,
+		`let f=(x:long){T | where Payload['where']==1}; T | invoke f(1)`,
+	} {
+		t.Run(query, func(t *testing.T) {
+			if diagnostics := ValidateBatch(query); len(diagnostics) != 0 {
+				t.Fatalf("valid UDF selector rejected: %v", diagnostics)
+			}
+			batch := ParseBatch(query)
+			if len(batch.Errors) != 0 || len(batch.Results) != 1 || batch.Results[0].Result == nil {
+				t.Fatalf("UDF selector batch parse failed: %+v", batch)
+			}
+			if len(batch.Results[0].Result.Errors) != 1 || !strings.Contains(batch.Results[0].Result.Errors[0], "unsupported tabular user-defined function dataflow") {
+				t.Fatalf("selector declaration did not reach the existing UDF fail-closed path: %+v", batch.Results[0].Result.Errors)
+			}
+			span := batch.Results[0].SourceSpan
+			if span.StartByte != strings.LastIndex(query, `T | invoke`) || query[span.StartByte:span.EndByte] != `T | invoke f(1)` {
+				t.Fatalf("batch source mapping changed: %+v", span)
+			}
+		})
+	}
+}
+
+func TestBatchUDFSelectorValidationStillRejectsMalformedIndexes(t *testing.T) {
+	for _, query := range []string{
+		`let f=(x:long){T | where Payload[]==1}; T | invoke f(1)`,
+		`let f=(x:long){T | where Payload[p==1}; T | invoke f(1)`,
+		`let f=(x:long){T | where Payload[p]junk == 1}; T | invoke f(1)`,
+		`let f=(x:long){T | where Payload[dynamic([1])==1}; T | invoke f(1)`,
+	} {
+		if diagnostics := ValidateBatch(query); len(diagnostics) == 0 {
+			t.Errorf("malformed UDF index accepted: %q", query)
+		}
+	}
+}
+
+func TestBatchDeclarationValidationPreservesDynamicArrayLiterals(t *testing.T) {
+	for _, query := range []string{
+		`declare query_parameters(p:dynamic=dynamic([1])); T | where X == 1`,
+		`set x = dynamic([1]); T | where X == 1`,
+		`let x = dynamic([1]); T | where X == 1`,
+	} {
+		if diagnostics := ValidateBatch(query); len(diagnostics) != 0 {
+			t.Errorf("valid dynamic array declaration rejected: %q: %v", query, diagnostics)
+		}
+	}
+}
+
+func TestBatchUDFSelectorNormalizationHonorsWorkBudget(t *testing.T) {
+	limits := defaultParseLimits()
+	limits.maxWork = 1
+	budget, cancel := newParseBudget(context.Background(), limits)
+	defer cancel()
+	defer requireBudgetAbort(t, "work budget")
+	validateBatchDeclaration(`let f=(x:long){T | where Payload[p]==1}`, budget)
+}
+
 func TestValidateBatchRejectsMalformedDeclarations(t *testing.T) {
 	for _, query := range []string{
 		`let =; T | where X == 1;`,
