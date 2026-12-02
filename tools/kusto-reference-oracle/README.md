@@ -7,6 +7,19 @@ npm ci --prefix tools/kusto-reference-oracle
 npm run check --prefix tools/kusto-reference-oracle
 ```
 
+The selector regression matrices are captured from the same pinned
+`@kusto/language-service-next` 12.4.1 package. After `npm ci`, regenerate them
+with `node tools/kusto-reference-oracle/check-top-selectors.cjs`,
+`node tools/kusto-reference-oracle/check-udf-selectors.cjs`,
+`node tools/kusto-reference-oracle/check-selector-adversarial.cjs`, and
+`node tools/kusto-reference-oracle/check-selector-adversarial-nested.cjs`. These write the
+checked-in `testdata/kql_{top,udf}_selector_oracle.json` fixtures used by the Go
+parity test. The top-level matrix crosses ten expression bases with thirty
+selector interiors; the UDF matrix applies the same cases inside a declared
+tabular function body and invokes it. The two adversarial fixtures cover 78
+lexical edge cases and 144 nested/lexical cases across the same three
+expression bases.
+
 The syntax oracle checks syntax validity. The source-binding oracle also analyzes curated synthetic queries with a declared test schema, checks the exact actual bound `NameReference` node (position, decoded name, and symbol), and validates expected diagnostics. Speculative lookup is insufficient: it can return a partition-local alias at an out-of-scope use that reports KS204. Go tests run the same binding fixtures against both public source inventories.
 
 All source-binding fixtures run through the public Go APIs, including the nine fork/facet implicit-input examples formerly limited to authored scope checks. These cover branch-leading and later `as`, sibling visibility, exported aliases, and use before declaration. The nine promoted cases check all eight extraction/analysis APIs, including declaration-enabled variants, expected physical-source inventories, and matching conservative graphs. Other public cases check expected physical-source inventories, while the pinned Microsoft binder checks the referenced symbol and expected diagnostics. The fixture checks selected binding roles; it does not establish parity for arbitrary schemas or all semantics.

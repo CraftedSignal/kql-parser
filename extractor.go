@@ -1408,7 +1408,7 @@ func convertBracketAccessProtected(query string, protection *typedProtection, bu
 		// Look for [ pattern (only outside strings)
 		if c == '[' && i+1 < len(query) {
 			// Check if preceded by an identifier (property access) or standalone (column reference)
-			precededByIdent := i > 0 && (isIdentChar(query[i-1]) || query[i-1] == ')')
+			precededByIdent := i > 0 && (isIdentChar(query[i-1]) || query[i-1] == ')' || query[i-1] == '\'' || query[i-1] == '"')
 
 			if !precededByIdent {
 				budget := suppliedBudget(nil)
@@ -1566,7 +1566,7 @@ func convertBracketAccessProtected(query string, protection *typedProtection, bu
 				// infer semantics from the public spelling of a placeholder.
 				replacement := "_dyn"
 				previous := previousSyntax(i)
-				accessor := previous >= 0 && (isIdentChar(query[previous]) || query[previous] == ']' || query[previous] == ')')
+				accessor := previous >= 0 && (isIdentChar(query[previous]) || query[previous] == ']' || query[previous] == ')' || query[previous] == '\'' || query[previous] == '"')
 				if accessor {
 					replacement = "." + replacement
 				}

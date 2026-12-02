@@ -22,6 +22,7 @@ type kqlSelectorPreflight struct {
 	lastClosedConstructor bool
 	indexStart            antlr.Token
 	indexDepth            int
+	indexStructural       bool
 }
 
 func (inventory *kqlSelectorPreflight) observe(token antlr.Token, budget *parseBudget) {
@@ -41,15 +42,24 @@ func (inventory *kqlSelectorPreflight) observe(token antlr.Token, budget *parseB
 			inventory.parenConstructors = inventory.parenConstructors[:len(inventory.parenConstructors)-1]
 		}
 	}
-	if inventory.indexStart == nil && indexBaseToken(previous, inventory.lastClosedConstructor) {
+	selectorBase := selectorBaseToken(previous, inventory.lastClosedConstructor)
+	// The token after `as hint.materialized=true` can be a bracket-quoted
+	// source name. It is not a postfix selector even though TRUE is normally a
+	// valid scalar base.
+	if previous != nil && (previous.GetTokenType() == KQLLexerTRUE || previous.GetTokenType() == KQLLexerFALSE) && inventory.beforePrevious != nil && inventory.beforePrevious.GetTokenType() == KQLLexerASSIGN {
+		selectorBase = false
+	}
+	if inventory.indexStart == nil && (indexBaseToken(previous, inventory.lastClosedConstructor) || selectorBase) {
 		switch kind {
 		case KQLLexerLBRACKET:
 			inventory.indexStart, inventory.indexDepth = token, 1
+			inventory.indexStructural = selectorBase
 		case KQLLexerQUOTED_IDENTIFIER:
 			text := token.GetText()
 			if strings.Count(text, "[") > strings.Count(text, "]") {
 				if depth := indexBracketBalance(text, budget); depth > 0 {
 					inventory.indexStart, inventory.indexDepth = token, depth
+					inventory.indexStructural = selectorBase
 				}
 			}
 		}
@@ -67,10 +77,11 @@ func (inventory *kqlSelectorPreflight) observe(token antlr.Token, budget *parseB
 			if inventory.indexDepth == 0 {
 				raw := inventory.indexStart.GetInputStream().GetText(inventory.indexStart.GetStart(), token.GetStop())
 				budget.reserveWork(len(raw))
-				malformed, block := malformedIndexText(raw, budget)
+				malformed, block := malformedIndexTextWithStructure(raw, budget, inventory.indexStructural)
 				inventory.malformedIndex = inventory.malformedIndex || malformed
 				inventory.indexBlockComment = inventory.indexBlockComment || block
 				inventory.indexStart = nil
+				inventory.indexStructural = false
 			}
 		}
 	}
@@ -78,7 +89,11 @@ func (inventory *kqlSelectorPreflight) observe(token antlr.Token, budget *parseB
 		inventory.emptyIndex = true
 	}
 	if !inventory.malformedIndex || !inventory.indexBlockComment {
-		malformed, block := malformedIndexToken(token, previous, inventory.lastClosedConstructor, budget)
+		hintSourceName := previous != nil && (previous.GetTokenType() == KQLLexerTRUE || previous.GetTokenType() == KQLLexerFALSE) && inventory.beforePrevious != nil && inventory.beforePrevious.GetTokenType() == KQLLexerASSIGN
+		malformed, block := false, false
+		if !hintSourceName {
+			malformed, block = malformedIndexToken(token, previous, inventory.lastClosedConstructor, budget)
+		}
 		inventory.malformedIndex = inventory.malformedIndex || malformed
 		inventory.indexBlockComment = inventory.indexBlockComment || block
 	}

@@ -103,26 +103,178 @@ func indexBaseToken(token antlr.Token, closedConstructor bool) bool {
 // opaque marker. Only reject unambiguous malformed shapes here; nested calls,
 // strings, and dynamic literals retain their own grammar and delimiters.
 func malformedIndexToken(token, previous antlr.Token, closedConstructor bool, budget *parseBudget) (bool, bool) {
-	if token.GetTokenType() != KQLLexerQUOTED_IDENTIFIER || !indexBaseToken(previous, closedConstructor) {
+	if token.GetTokenType() != KQLLexerQUOTED_IDENTIFIER || (!indexBaseToken(previous, closedConstructor) && !selectorBaseToken(previous, closedConstructor)) {
 		return false, false
 	}
-	return malformedIndexText(token.GetText(), budget)
+	return malformedIndexTextWithStructure(token.GetText(), budget, selectorBaseToken(previous, closedConstructor))
 }
 
-// A bracket can span several lexer tokens (for example across a newline or a
-// nested accessor), so the same check also accepts its complete authored text.
-func malformedIndexText(raw string, budget *parseBudget) (bool, bool) {
+// selectorBaseToken is deliberately narrower than indexBaseToken: a bracketed
+// table name following a qualification dot and a standalone quoted column are
+// identifiers, not postfix subscripts. Scalar expressions can end in these
+// tokens before an authored subscript begins.
+func selectorBaseToken(token antlr.Token, closedConstructor bool) bool {
+	if token == nil || token.GetTokenType() == KQLLexerDOT {
+		return false
+	}
+	switch token.GetTokenType() {
+	case KQLLexerIDENTIFIER, KQLLexerQUOTED_IDENTIFIER, KQLLexerCLIENT_PARAMETER,
+		KQLLexerTRUE, KQLLexerFALSE, KQLLexerNULL, KQLLexerDATETIME_LITERAL,
+		KQLLexerTIMESPAN_LITERAL, KQLLexerTIMESPAN_SHORT, KQLLexerDYNAMIC_LITERAL,
+		KQLLexerGUID_LITERAL, KQLLexerSTRING_LITERAL, KQLLexerVERBATIM_STRING,
+		KQLLexerMULTILINE_STRING, KQLLexerHEX_NUMBER, KQLLexerREAL_NUMBER,
+		KQLLexerLONG_NUMBER, KQLLexerINT_NUMBER, KQLLexerDECIMAL_NUMBER,
+		KQLLexerRPAREN, KQLLexerRBRACKET:
+		if token.GetTokenType() == KQLLexerRPAREN && closedConstructor {
+			return false
+		}
+		return true
+	default:
+		return false
+	}
+}
+
+func malformedIndexTextWithStructure(raw string, budget *parseBudget, structural bool) (bool, bool) {
 	if budget == nil {
 		budget = &parseBudget{ctx: context.Background(), limits: defaultParseLimits()}
 	}
 	if len(raw) < 2 || raw[0] != '[' || raw[len(raw)-1] != ']' {
 		return false, false
 	}
-	var pairs map[int]int
-	if strings.Contains(raw[1:len(raw)-1], "[") {
-		pairs = indexBracketPairs(raw, budget)
+	if _, quotedIdentifier := decodedColumnName(raw, budget); quotedIdentifier {
+		// Kusto permits adjacent string literals inside bracket quoting as one
+		// decoded identifier (for example `obj['lo' 'cal']`).
+		return false, false
 	}
-	return malformedIndexTextDepth(raw, 0, len(raw)-1, pairs, budget, 0)
+	pairs := indexBracketPairs(raw, budget)
+	malformed, block := malformedIndexTextDepth(raw, 0, len(raw)-1, pairs, budget, 0)
+	if malformed {
+		return true, block
+	}
+	// The lexer may emit a prefix of a nested selector as a quoted identifier
+	// (for example `[p[1]` before the outer `]` token). Keep that prefix opaque
+	// until the preflight scanner has assembled the complete source span.
+	if pairs[0] != len(raw)-1 {
+		return false, block
+	}
+	if structural && !validSelectorExpression(raw[1:len(raw)-1], budget, 0) {
+		return true, block
+	}
+	return false, block
+}
+
+// Parse selector contents as the original scalar expression. The generated
+// lexer normally takes bracket-quoted names as one QUOTED_IDENTIFIER token;
+// within an already established index expression, nested postfix brackets
+// must instead be checked recursively and projected to a harmless member
+// token for the enclosing expression parse. Their exact source is always
+// parsed first, so this projection cannot hide malformed nested contents.
+func validSelectorExpression(text string, budget *parseBudget, depth int) bool {
+	if budget == nil {
+		budget = &parseBudget{ctx: context.Background(), limits: defaultParseLimits()}
+	}
+	if depth > budget.limits.maxNestingDepth {
+		budget.reject("nesting depth")
+	}
+	trimmed := strings.TrimSpace(text)
+	if depth > 0 && trimmed == "*" {
+		// A wildcard may be a selector at the query's outer column level, but
+		// it is not a scalar expression inside a nested postfix selector.
+		return false
+	}
+	if depth > 0 && bareSelectorNumericName(trimmed) {
+		return true
+	}
+	budget.reserveWork(len(text))
+	input := &budgetCharStream{CharStream: antlr.NewInputStream(text), budget: budget}
+	lexer := NewKQLLexer(input)
+	lexer.RemoveErrorListeners()
+	limited := &budgetLexer{Lexer: lexer, budget: budget, charge: true}
+	stream := antlr.NewCommonTokenStream(limited, antlr.TokenDefaultChannel)
+	stream.Fill()
+	stream.Seek(0)
+	budget.check()
+
+	tokens := stream.GetAllTokens()
+	if len(tokens) == 0 {
+		return false
+	}
+	// The reference parser has two selector-only bare-name alternatives that
+	// are not scalar expressions. Keep them narrow so punctuation cannot mask
+	// malformed nested expressions.
+	if len(tokens) >= 1 && tokens[0].GetTokenType() == KQLLexerERROR_CHAR && tokens[0].GetText() == "@" && (len(tokens) == 1 || tokens[1].GetTokenType() == antlr.TokenEOF) {
+		return true
+	}
+	// Kusto's selector grammar accepts the bare keyword `not` as an index key,
+	// although the general scalar-expression rule consumes it as a unary
+	// operator. This is the selector-only alternative `expression | NOT`.
+	if len(tokens) >= 1 && tokens[0].GetTokenType() == KQLLexerNOT && (len(tokens) == 1 || tokens[1].GetTokenType() == antlr.TokenEOF) {
+		return true
+	}
+	// The generated lexer can emit an unfinished QUOTED_IDENTIFIER prefix for
+	// nested selectors (for example `[p[1e]`). Use source bracket pairs to
+	// identify postfix brackets without relying on that lossy token boundary.
+	pairs := indexBracketPairs(text, budget)
+	var edits []kqlSourceEdit
+	for open, close := range pairs {
+		budget.step()
+		if close <= open || close >= len(text) || !selectorPostfixBracket(text, open, budget) {
+			continue
+		}
+		if !validSelectorExpression(text[open+1:close], budget, depth+1) {
+			return false
+		}
+		edits = appendTemporary(edits, budget, kqlSourceEdit{Start: open, End: close + 1, Parts: []kqlSourcePart{{Text: ".kql_index"}}})
+	}
+	for i := len(edits) - 1; i >= 0; i-- {
+		edit := edits[i]
+		text = text[:edit.Start] + ".kql_index" + text[edit.End:]
+	}
+
+	listener := &errorListener{budget: budget}
+	input = &budgetCharStream{CharStream: antlr.NewInputStream(text), budget: budget}
+	lexer = NewKQLLexer(input)
+	lexer.RemoveErrorListeners()
+	lexer.AddErrorListener(listener)
+	limited = &budgetLexer{Lexer: lexer, budget: budget, charge: true}
+	stream = antlr.NewCommonTokenStream(limited, antlr.TokenDefaultChannel)
+	stream.Fill()
+	stream.Seek(0)
+	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: stream, budget: budget})
+	parser.RemoveErrorListeners()
+	parser.AddErrorListener(listener)
+	parser.Expression()
+	return len(listener.errors) == 0 && stream.LA(1) == antlr.TokenEOF
+}
+
+func selectorPostfixBracket(text string, open int, budget *parseBudget) bool {
+	for at := open - 1; at >= 0; at-- {
+		budget.step()
+		if strings.ContainsRune(" \t\r\n\f", rune(text[at])) {
+			continue
+		}
+		c := text[at]
+		return isIdentChar(c) || strings.ContainsRune(")]'\"", rune(c))
+	}
+	return false
+}
+
+func bareSelectorNumericName(text string) bool {
+	if len(text) < 2 || text[0] < '0' || text[0] > '9' {
+		return false
+	}
+	hasLetter := false
+	for i := 1; i < len(text); i++ {
+		c := text[i]
+		if c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c == '_' {
+			hasLetter = true
+			continue
+		}
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return hasLetter
 }
 
 func malformedIndexTextDepth(raw string, start, end int, pairs map[int]int, budget *parseBudget, depth int) (bool, bool) {
@@ -149,7 +301,7 @@ func malformedIndexTextDepth(raw string, start, end int, pairs map[int]int, budg
 		if strings.HasPrefix(text[at:], "/*") {
 			block = true
 		}
-		if next, found := skipKQLLexicalRegion(text, at, len(text), budget); found {
+		if next, found := skipSelectorLexicalRegion(text, at, len(text), budget); found {
 			if !strings.HasPrefix(text[at:], "//") && !strings.HasPrefix(text[at:], "/*") && parens == 0 && brackets == 0 && braces == 0 {
 				count++
 				lastOperator = false
@@ -286,7 +438,7 @@ func indexBracketPairs(raw string, budget *parseBudget) map[int]int {
 	pairs := make(map[int]int)
 	for at := 0; at < len(raw); {
 		budget.step()
-		if next, found := skipKQLLexicalRegion(raw, at, len(raw), budget); found {
+		if next, found := skipSelectorLexicalRegion(raw, at, len(raw), budget); found {
 			at = next
 			continue
 		}
@@ -312,7 +464,7 @@ func indexBracketBalance(text string, budget *parseBudget) int {
 	depth := 0
 	for at := 0; at < len(text); {
 		budget.step()
-		if next, found := skipKQLLexicalRegion(text, at, len(text), budget); found {
+		if next, found := skipSelectorLexicalRegion(text, at, len(text), budget); found {
 			at = next
 			continue
 		}
@@ -325,4 +477,14 @@ func indexBracketBalance(text string, budget *parseBudget) int {
 		at++
 	}
 	return depth
+}
+
+// Backtick is not a Kusto string delimiter. The general source scanner treats
+// it as quoted trivia for unrelated contexts; selector interiors must leave it
+// visible so it cannot hide a malformed nested bracket from validation.
+func skipSelectorLexicalRegion(text string, at, end int, budget *parseBudget) (int, bool) {
+	if at >= 0 && at < end && text[at] == '`' {
+		return at, false
+	}
+	return skipKQLLexicalRegion(text, at, end, budget)
 }

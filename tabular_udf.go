@@ -466,8 +466,20 @@ func tabularBodyIsExpression(rhs []antlr.Token, open, close, bodyClose int, budg
 		return false
 	}
 	body := rhs[close+1].GetInputStream().GetText(rhs[close+1].GetStart(), rhs[bodyClose].GetStop())
-	budget.input(body)
-	stream := preflight(body, budget, false, nil)
+	// This expression-shape probe runs after the authored selector inventory
+	// has validated raw selector contents. Adapt only a private copy so the
+	// parser can classify a valid tabular body even when it contains postfix
+	// selectors; the main batch declaration parser applies the same adapter.
+	wrapped := "() " + body
+	stream := preflight(wrapped, budget, false, nil)
+	tokens := stream.GetAllTokens()
+	wrapped = normalizeBatchFunctionBodySelectors(wrapped, tokens, budget)
+	bodyStart, bodyEnd := strings.IndexByte(wrapped, '{'), strings.LastIndexByte(wrapped, '}')
+	if bodyStart < 0 || bodyEnd < bodyStart {
+		return false
+	}
+	body = wrapped[bodyStart : bodyEnd+1]
+	stream = preflight(body, budget, false, nil)
 	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: stream, budget: budget})
 	parser.RemoveErrorListeners()
 	errors := &errorListener{budget: budget}
