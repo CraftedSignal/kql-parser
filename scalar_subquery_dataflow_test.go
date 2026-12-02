@@ -2,7 +2,9 @@ package kql
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -112,11 +114,64 @@ func TestUnreachableAndScalarOnlyBindingsKeepCompleteDataflow(t *testing.T) {
 					t.Errorf("%s should retain a complete dataflow: errors=%q flow=%+v", api, result.errors, result.flow)
 				}
 				wantSources := []string{"T"}
-				if name == "unused subquery let" || name == "scalar formal shadows global" || name == "nested formal shadows global" || name == "local shadows global subquery" || name == "member name not a binding" || strings.Contains(name, "alias is not a read") || name == "rename target is not a read" || name == "project field list role" {
+				if name == "unused subquery let" || name == "scalar formal shadows global" || name == "nested formal shadows global" || name == "local shadows global subquery" || name == "member name not a binding" || strings.Contains(name, "alias is not a read") || name == "rename target is not a read" || name == "project field list role" || name == "nested function captures outer formal" || strings.Contains(name, "nested formal shadows global") || strings.Contains(name, "local shadows global") {
 					wantSources = []string{"U", "T"}
 				}
 				if !reflect.DeepEqual(result.sources, wantSources) {
 					t.Errorf("%s sources = %q, want %q", api, result.sources, wantSources)
+				}
+			}
+		})
+	}
+}
+
+func TestKustoOracleNestedScalarScopes(t *testing.T) {
+	type testCase struct {
+		Name                 string `json:"name"`
+		Query                string `json:"query"`
+		WantHiddenDependency bool   `json:"want_hidden_dependency"`
+	}
+	var fixture struct {
+		Cases []testCase `json:"cases"`
+	}
+	contents, err := os.ReadFile("testdata/kusto_scalar_subquery_scopes.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(contents, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	if len(fixture.Cases) == 0 {
+		t.Fatal("nested scalar-scope oracle fixture is empty")
+	}
+	for _, tc := range fixture.Cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			if errors := Validate(tc.Query); len(errors) != 0 {
+				t.Fatalf("oracle-valid KQL rejected by syntax validator: %v", errors)
+			}
+			extract := ExtractConditions(tc.Query)
+			extractContext := ExtractConditionsContext(context.Background(), tc.Query)
+			analyze := AnalyzeQuery(tc.Query)
+			analyzeContext := AnalyzeQueryContext(context.Background(), tc.Query)
+			for api, result := range map[string]struct {
+				errors []string
+				flow   *QueryDataflow
+			}{
+				"extract":         {extract.Errors, extract.Dataflow},
+				"extract context": {extractContext.Errors, extractContext.Dataflow},
+				"analyze":         {analyze.Errors, analyze.Dataflow},
+				"analyze context": {analyzeContext.Errors, analyzeContext.Dataflow},
+			} {
+				if tc.WantHiddenDependency {
+					joined := strings.Join(result.errors, " ")
+					if !strings.Contains(joined, "scalar subquery dataflow") && !strings.Contains(joined, "scalar let reference may resolve") {
+						t.Errorf("%s errors = %q, want hidden scalar-subquery dependency", api, result.errors)
+					}
+					if result.flow != nil && result.flow.Complete {
+						t.Errorf("%s published complete rowset dataflow: %+v", api, result.flow)
+					}
+				} else if len(result.errors) != 0 || result.flow == nil || !result.flow.Complete {
+					t.Errorf("%s should retain a complete dataflow: errors=%q flow=%+v", api, result.errors, result.flow)
 				}
 			}
 		})
