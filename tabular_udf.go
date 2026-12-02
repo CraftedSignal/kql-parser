@@ -141,7 +141,7 @@ func usedTabularUDFs(declarations, usages antlr.Tree, tokens []antlr.Token, budg
 	var visit func(antlr.Tree)
 	visit = func(node antlr.Tree) {
 		budget.step()
-		if let, ok := node.(*LetStatementContext); ok && (isTabularUDFLet(let) || let.ViewExpression() != nil) {
+		if let, ok := node.(*LetStatementContext); ok && (isTabularUDFLet(let) || let.ViewExpression() != nil || let.FunctionBody() != nil) {
 			return
 		}
 		var name string
@@ -384,6 +384,9 @@ func tabularFunctionShape(rhs []antlr.Token, budget *parseBudget) (bool, int, in
 			break
 		}
 	}
+	if close >= 0 && close+1 < len(rhs) && rhs[close+1].GetTokenType() == KQLLexerCLIENT_PARAMETER {
+		return true, open, close, close + 1, true
+	}
 	if close < 0 || close+1 >= len(rhs) || rhs[close+1].GetTokenType() != KQLLexerLBRACE {
 		return false, -1, -1, -1, false
 	}
@@ -448,6 +451,9 @@ func parameterHasDefault(tokens []antlr.Token, budget *parseBudget) bool {
 }
 
 func tabularBodyIsExpression(rhs []antlr.Token, open, close, bodyClose int, budget *parseBudget) bool {
+	if open >= 0 && close+1 < len(rhs) && rhs[close+1].GetTokenType() == KQLLexerCLIENT_PARAMETER {
+		return true // A compact single-name body is ambiguous; retain tabular ownership.
+	}
 	if bodyClose <= close+1 || open < 0 {
 		return false
 	}
@@ -482,11 +488,18 @@ func isTabularUDFDefinition(statement IStatementContext) bool {
 		return false
 	}
 	let := statement.LetStatement()
-	return isTabularUDFLet(let) || let.ViewExpression() != nil
+	return isTabularUDFLet(let) || let.ViewExpression() != nil || let.FunctionBody() != nil
 }
 
 func isTabularUDFLet(let ILetStatementContext) bool {
-	return let != nil && let.TabularExpression() != nil && let.LPAREN() != nil
+	if let == nil || let.LPAREN() == nil {
+		return false
+	}
+	if let.TabularExpression() != nil {
+		return true
+	}
+	body := let.FunctionBody()
+	return body != nil && (body.TabularExpression() != nil || body.CLIENT_PARAMETER() != nil)
 }
 
 func tabularUDFDefinitionTokens(tokens []antlr.Token, budget *parseBudget) ([]antlr.Token, bool) {
@@ -580,4 +593,45 @@ func tabularUDFDiagnostic(errors []string, usage *tabularUDFUsage, budget *parse
 	budget.reserveMetadataStrings(1, message)
 	budget.reserveOutput(1)
 	return append(errors, message)
+}
+
+// Source inventory must not interpret function-local statements as query inputs.
+// Preserve offsets and line breaks for the selector and source mapping helpers.
+func maskFunctionDeclarations(query string, budget *parseBudget) string {
+	if !strings.Contains(query, "{") {
+		return query
+	}
+	tokens := searchTokens(query, budget)
+	var masked []byte
+	var runeBytes []int
+	for i := 0; i+3 < len(tokens); i++ {
+		budget.step()
+		if tokens[i].GetTokenType() != KQLLexerLET || tokens[i+2].GetTokenType() != KQLLexerASSIGN {
+			continue
+		}
+		end := findLetRHSBoundary(tokens, i+3, budget)
+		if _, _, _, _, candidate := tabularFunctionShape(tokens[i+3:end], budget); !candidate {
+			continue
+		}
+		if masked == nil {
+			budget.reserveWork(len(query))
+			masked = []byte(query)
+			runeBytes = newKQLRuneByteIndex(query, budget)
+		}
+		stop := len(query)
+		if end < len(tokens) {
+			stop = runeBytes[tokens[end].GetStart()]
+		}
+		for at := runeBytes[tokens[i].GetStart()]; at < stop; at++ {
+			budget.step()
+			if masked[at] != '\n' && masked[at] != '\r' {
+				masked[at] = ' '
+			}
+		}
+		i = end
+	}
+	if masked == nil {
+		return query
+	}
+	return string(masked)
 }

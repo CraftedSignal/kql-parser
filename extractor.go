@@ -9049,6 +9049,9 @@ func extractPortableSourceInventory(originalQuery, normalizedQuery string, inher
 		letNames[name] = true
 	}
 
+	originalQuery = maskFunctionDeclarations(originalQuery, budget)
+	normalizedQuery = maskFunctionDeclarations(normalizedQuery, budget)
+
 	var scan *sourcePatternScan
 	if len(contexts) > 0 && contexts[0].selectors != nil && contexts[0].selectors.original == originalQuery {
 		scan = contexts[0].selectors
@@ -9316,9 +9319,9 @@ func splitStatements(query string) []string {
 			continue
 		}
 		switch ch {
-		case '(':
+		case '(', '[', '{':
 			depth++
-		case ')':
+		case ')', ']', '}':
 			if depth > 0 {
 				depth--
 			}

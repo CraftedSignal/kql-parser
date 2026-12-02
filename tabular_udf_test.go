@@ -9,6 +9,10 @@ import (
 
 func TestUsedTabularUDFHasExplicitIncompleteDataflowDiagnostic(t *testing.T) {
 	queries := map[string]string{
+		"body final terminator":          `let F=(){Hidden | where X==1;}; F()`,
+		"body local let":                 `let F=(){let x=1; Hidden | where X==x}; F()`,
+		"body compact name":              `let F=(){Hidden}; F()`,
+		"body spaced name":               `let F=(){ Hidden }; F()`,
 		"bare root":                      `let F = () { T | where X == 1 }; F`,
 		"empty call":                     `let F = () { T | where X == 1 }; F()`,
 		"union bare":                     `let F = () { T | where X == 1 }; union F, Events`,
@@ -96,6 +100,12 @@ func TestTabularUDFResolutionHonorsCaseAndShadowing(t *testing.T) {
 
 func TestUnusedTabularUDFBodyDoesNotLeakIntoQueryResults(t *testing.T) {
 	for label, query := range map[string]string{
+		"unicode prefix":            `let text="é"; let F=(){let x=1; HiddenTable | where Hidden==x}; Events | where Visible==2`,
+		"multiline local table":     "let F=(){\nlet t=HiddenTable | where Hidden==1;\nt\n}; Events | where Visible==2",
+		"local scalar body":         `let F=(){let t=HiddenTable | where Hidden==1; 42}; Events | where Visible==2`,
+		"local tabular body":        `let F=(){let x=1; HiddenTable | where Hidden==x}; Events | where Visible==2`,
+		"terminated body":           `let F=(){HiddenTable | where Hidden==1;}; Events | where Visible==2`,
+		"compact body":              `let F=(){HiddenTable}; Events | where Visible==2`,
 		"lambda":                    `let F = () { HiddenTable | where Hidden == 1 }; Events | where Visible == 2`,
 		"view":                      `let F = view () { HiddenTable | where Hidden == 1 }; Events | where Visible == 2`,
 		"unused materialized alias": `let F = () { HiddenTable | where Hidden == 1 }; let A = materialize(F); Events | where Visible == 2`,
