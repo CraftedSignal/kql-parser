@@ -38,3 +38,14 @@ asserting local predicate counts and absence of root provenance. More detailed
 Go tests verify operand structure, local ownership, byte spans and conservative
 unsupported-body behavior. These checks do not claim result equivalence or
 model the expanded rowset as root dataflow.
+
+`check-partition-ownership.cjs` checks 17 complete queries and exact diagnostic
+codes: 15 Microsoft-valid queries and two labeled block-comment parser-extension
+controls rejected by the reference. These include identical partition stages
+in union inputs and the outer pipeline, pipe whitespace, leading/trailing line
+comments, and fake operators/delimiters in quoted text or comments. Go asserts
+exact selected-root stage IDs and source/body byte spans across all eight APIs,
+including repeated roots, Unicode/comments, local operand fidelity and
+unsupported/nested-scope negative controls. A query with an authored leading
+`let` explicitly retains the existing no-sidecar limitation. The named source
+schemas are synthetic; the check does not claim resolved partition output lineage.

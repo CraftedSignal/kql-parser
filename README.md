@@ -442,6 +442,19 @@ tabular function, including when it is reached through a let alias. Unused
 function bodies and scalar functions do not trigger this diagnostic. See the
 [Kusto user-defined function documentation](https://learn.microsoft.com/en-us/kusto/query/functions/user-defined-functions?view=microsoft-fabric).
 
+Partition-local scopes attach to the exact authored stage occurrence. Identical
+partition text inside a union input cannot acquire an outer partition's scope;
+repeated outer stages retain distinct IDs and byte spans. Leading/trailing line
+comments and whitespace after the pipe retain the complete authored stage span;
+quoted text or comments containing fake operators do not become stages. Existing
+block-comment tolerance is a parser extension: the pinned Microsoft reference
+rejects those controls, and the oracle records their exact diagnostics.
+Scope extraction
+remains limited to supported direct-root bodies in queries without leading
+`let` declarations. Leading declarations still prevent partition predicate
+sidecars from being published; lexical dependencies are not inferred. Partition
+output dataflow remains opaque.
+
 Partition-local predicate scopes conservatively retain scalar membership items
 only for the exact built-in calls `tolower()` and `toupper()` when their
 arguments are string literals or nested calls to those same functions. This is

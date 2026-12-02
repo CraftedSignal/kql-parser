@@ -1,0 +1,161 @@
+{
+  "reference_package": "@kusto/language-service-next",
+  "reference_version": "12.4.1",
+  "references": [
+    "https://learn.microsoft.com/en-us/kusto/query/partition-operator",
+    "https://learn.microsoft.com/en-us/kusto/query/union-operator"
+  ],
+  "schema": "let T=datatable(K:string,X:long)[\"a\",1]; let U=datatable(K:string,X:long)[\"b\",2]; let V=datatable(K:string,X:long)[\"c\",3]; ",
+  "cases": [
+    {
+      "name": "legacy union decoy",
+      "query": "T | union (U | partition by K (where X==1)) | partition by K (where X==1)",
+      "scopes": 1,
+      "diagnostics": [],
+      "root_partitions": 1
+    },
+    {
+      "name": "native union decoy",
+      "query": "T | union (U | partition hint.strategy=native by K (where X==1)) | partition hint.strategy=native by K (where X==1)",
+      "scopes": 1,
+      "diagnostics": [],
+      "root_partitions": 1
+    },
+    {
+      "name": "repeated roots around decoy",
+      "query": "T | partition hint.strategy=native by K (where X==1) | union (U | partition hint.strategy=native by K (where X==1)) | partition hint.strategy=native by K (where X==1)",
+      "scopes": 2,
+      "diagnostics": [],
+      "root_partitions": 2
+    },
+    {
+      "name": "multiple union decoys",
+      "query": "T | union (U | partition hint.strategy=native by K (where X==1)), (V | partition hint.strategy=native by K (where X==1)) | partition hint.strategy=native by K (where X==1) | partition hint.strategy=native by K (where X==1)",
+      "scopes": 2,
+      "diagnostics": [],
+      "root_partitions": 2
+    },
+    {
+      "name": "unicode and trivia",
+      "query": "T | extend Marker=\"雪\" | union (U | partition by K (// μ\n where X==1)) | partition by K (// μ\n where X==1)",
+      "scopes": 1,
+      "diagnostics": [],
+      "root_partitions": 1
+    },
+    {
+      "name": "leading let remains outside supported subset",
+      "query": "let unused=42; T | union (U | partition by K (where X==1)) | partition by K (where X==1)",
+      "scopes": 0,
+      "root_partitions": 1,
+      "diagnostics": []
+    },
+    {
+      "name": "trailing line comment",
+      "query": "T | partition by K (where X==1) // tail\n",
+      "scopes": 1,
+      "root_partitions": 1,
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "reference_extension": false
+    },
+    {
+      "name": "leading line comment",
+      "query": "T | // lead\n partition by K (where X==1)",
+      "scopes": 1,
+      "root_partitions": 1,
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "reference_extension": false
+    },
+    {
+      "name": "duplicate trivia decoy",
+      "query": "T | union (U | // lead | partition by K (where Bad==9) )\n partition by K (where X==1) // tail | )\n) | // lead | )\n partition by K (where X==1) // tail | )\n",
+      "scopes": 1,
+      "root_partitions": 1,
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "reference_extension": false
+    },
+    {
+      "name": "tab after pipe",
+      "query": "T |\tpartition by K (where X==1)",
+      "scopes": 1,
+      "root_partitions": 1,
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "reference_extension": false
+    },
+    {
+      "name": "newline after pipe",
+      "query": "T |\npartition by K (where X==1)",
+      "scopes": 1,
+      "root_partitions": 1,
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "reference_extension": false
+    },
+    {
+      "name": "multiple spaces after pipe",
+      "query": "T |    partition by K (where X==1)",
+      "scopes": 1,
+      "root_partitions": 1,
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "reference_extension": false
+    },
+    {
+      "name": "no whitespace after pipe",
+      "query": "T |partition by K (where X==1)",
+      "scopes": 1,
+      "root_partitions": 1,
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "reference_extension": false
+    },
+    {
+      "name": "quoted fake partition",
+      "query": "T | extend Message=\"| partition by K (where Bad==9)\" | partition by K (where X==1)",
+      "scopes": 1,
+      "root_partitions": 1,
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "reference_extension": false
+    },
+    {
+      "name": "parser extension trailing block comment",
+      "query": "T | partition by K (where X==1) /* tail */",
+      "scopes": 1,
+      "root_partitions": 1,
+      "syntax_diagnostics": [
+        "KS198"
+      ],
+      "diagnostics": [
+        "KS198"
+      ],
+      "reference_extension": true
+    },
+    {
+      "name": "parser extension leading block comment",
+      "query": "T | /* lead */ partition by K (where X==1)",
+      "scopes": 1,
+      "root_partitions": 1,
+      "syntax_diagnostics": [
+        "KS176",
+        "KS198"
+      ],
+      "diagnostics": [
+        "KS176",
+        "KS198"
+      ],
+      "reference_extension": true
+    },
+    {
+      "name": "fake closing delimiter inside body comment",
+      "query": "T | partition by K (// fake ) | partition by K (where Bad==9)\n where X==1) // tail\n",
+      "scopes": 1,
+      "root_partitions": 1,
+      "syntax_diagnostics": [],
+      "diagnostics": []
+    }
+  ]
+}
