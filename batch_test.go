@@ -1,6 +1,7 @@
 package kql
 
 import (
+	"context"
 	"strings"
 	"testing"
 )
@@ -126,6 +127,71 @@ func TestBatchNestedScopeSpansPointIntoOriginalQuery(t *testing.T) {
 				t.Fatalf("body span is not in original query: %+v", body)
 			}
 		})
+	}
+}
+
+func TestBatchScopeSpansMapAcrossDeclarationsAndUnicode(t *testing.T) {
+	query := `T | where A == 1; let label = "é雪"; U | partition by K (where B == 2) | mv-apply x=Arr to typeof(long) on (where x > 1); let later = "λ"; V | mv-apply y=Arr to typeof(long) on (where y > 3)`
+	got := ParseBatch(query)
+	if len(got.Errors) != 0 || len(got.Results) != 3 {
+		t.Fatalf("ParseBatch() = %+v", got)
+	}
+	for i, result := range got.Results {
+		if result.Result == nil || len(result.Result.Errors) != 0 {
+			t.Fatalf("result %d is missing or has extraction diagnostics: %+v", i, result.Result)
+		}
+		if result.SourceSpan.StartByte < 0 || result.SourceSpan.EndByte > len(query) || query[result.SourceSpan.StartByte:result.SourceSpan.EndByte] == "" {
+			t.Fatalf("result %d span is not in the original UTF-8 source: %+v", i, result.SourceSpan)
+		}
+	}
+	partition := got.Results[1].Result.PartitionPredicateScopes
+	mv := got.Results[1].Result.MvApplyPredicateScopes
+	if len(partition) != 1 || len(mv) != 1 {
+		t.Fatalf("expected both root scopes after declaration prefix: partition=%+v mv=%+v", partition, mv)
+	}
+	for _, span := range []AuthoredSourceSpan{partition[0].SourceSpan, partition[0].BodySpan, mv[0].SourceSpan, mv[0].BodySpan} {
+		if span.StartByte < 0 || span.EndByte > len(query) || span.StartByte >= span.EndByte {
+			t.Fatalf("invalid original-batch span: %+v", span)
+		}
+	}
+	if gotText := query[partition[0].SourceSpan.StartByte:partition[0].SourceSpan.EndByte]; gotText != `partition by K (where B == 2)` {
+		t.Errorf("partition source span = %q", gotText)
+	}
+	if gotText := query[partition[0].BodySpan.StartByte:partition[0].BodySpan.EndByte]; gotText != `where B == 2` {
+		t.Errorf("partition body span = %q", gotText)
+	}
+	if gotText := query[mv[0].SourceSpan.StartByte:mv[0].SourceSpan.EndByte]; gotText != `mv-apply x=Arr to typeof(long) on (where x > 1)` {
+		t.Errorf("mv-apply source span = %q", gotText)
+	}
+	if gotText := query[mv[0].BodySpan.StartByte:mv[0].BodySpan.EndByte]; gotText != `where x > 1` {
+		t.Errorf("mv-apply body span = %q", gotText)
+	}
+	later := got.Results[2].Result.MvApplyPredicateScopes
+	if len(later) != 1 {
+		t.Fatalf("later mv-apply scopes = %+v", later)
+	}
+	if gotText := query[later[0].SourceSpan.StartByte:later[0].SourceSpan.EndByte]; gotText != `mv-apply y=Arr to typeof(long) on (where y > 3)` {
+		t.Errorf("scope after second declaration span = %q", gotText)
+	}
+	if gotText := query[later[0].BodySpan.StartByte:later[0].BodySpan.EndByte]; gotText != `where y > 3` {
+		t.Errorf("scope after second declaration body span = %q", gotText)
+	}
+}
+
+func TestBatchSpanMappingCancellationAndLegacyCoordinates(t *testing.T) {
+	query := `T | partition by K (where A == 1)`
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if got := ParseBatchContext(ctx, query); len(got.Errors) == 0 {
+		t.Fatalf("canceled batch parse returned no diagnostic: %+v", got)
+	}
+	legacy := ExtractConditions(query)
+	if len(legacy.Errors) != 0 || len(legacy.PartitionPredicateScopes) != 1 {
+		t.Fatalf("legacy extraction changed: %+v", legacy)
+	}
+	scope := legacy.PartitionPredicateScopes[0]
+	if query[scope.SourceSpan.StartByte:scope.SourceSpan.EndByte] != `partition by K (where A == 1)` || query[scope.BodySpan.StartByte:scope.BodySpan.EndByte] != `where A == 1` {
+		t.Fatalf("legacy source coordinates changed: %+v", scope)
 	}
 }
 
