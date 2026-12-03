@@ -3,6 +3,7 @@ package kql
 import (
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -145,17 +146,9 @@ func decodeKQLStringBudgeted(source string, budget *parseBudget) string {
 		case 't':
 			b.WriteByte('\t')
 		case '0', '1', '2', '3', '4', '5', '6', '7':
-			// Octal consumes at most two digits unless the first is 0..3.
-			maxDigits := 2
-			if s[i] <= '3' {
-				maxDigits = 3
-			}
-			value := rune(s[i] - '0')
-			for digits := 1; digits < maxDigits && i+1 < len(s) && s[i+1] >= '0' && s[i+1] <= '7'; digits++ {
-				i++
-				value = value*8 + rune(s[i]-'0')
-			}
+			value, end, _ := decodeKQLOctal(s, i)
 			b.WriteRune(value)
+			i = end - 1
 		case 'u', 'U', 'x':
 			n := 4
 			switch s[i] {
@@ -188,6 +181,27 @@ func decodeKQLStringBudgeted(source string, budget *parseBudget) string {
 		}
 	}
 	return b.String()
+}
+
+// KustoFacts.DecodeOctal consumes up to three decimal UTF-16 characters,
+// even though TokenParser recognizes a narrower octal escape prefix.
+func kqlOctalDigit(s string) (rune, int, bool) {
+	r, width := utf8.DecodeRuneInString(s)
+	return r, width, r <= 0xffff && unicode.IsDigit(r)
+}
+
+func decodeKQLOctal(s string, start int) (rune, int, int) {
+	value, end, count := 0, start, 0
+	for count < 3 && end < len(s) {
+		digit, width, ok := kqlOctalDigit(s[end:])
+		if !ok {
+			break
+		}
+		value = (value << 3) + int(digit-'0')
+		end += width
+		count++
+	}
+	return rune(uint16(value)), end, count
 }
 
 func cloneOperand(value *Operand, budget *parseBudget) *Operand {

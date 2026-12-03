@@ -7,14 +7,16 @@ import (
 )
 
 // Microsoft TokenParser.ScanStringEscape/ScanOctalCode accepts one or two
-// octal digits, or three only when the first digit is at most 3.
+// octal digits, or three only when the first digit is at most 3. Its value
+// helper KustoFacts.DecodeOctal then consumes up to three decimal characters.
 func TestKQLStringEscapeValues(t *testing.T) {
 	for _, tc := range []struct{ literal, want string }{
 		{`"\a"`, "\a"}, {`'\v'`, "\v"}, {`h"\a\v"`, "\a\v"},
 		{`"\0"`, "\x00"}, {`"\7"`, "\x07"}, {`"\12"`, "\n"},
 		{`"\00"`, "\x00"}, {`"\000"`, "\x00"}, {`"\177"`, "\x7f"}, {`"\200"`, "\u0080"}, {`"\377"`, "ÿ"}, {`"\xFF"`, "ÿ"},
-		{`"\400"`, " 0"}, {`"\777"`, "?7"}, {`"\378"`, "\x1f8"},
-		{`"\08"`, "\x008"}, {`"\1234"`, "S4"}, {`"\477"`, "'7"},
+		{`"\400"`, "Ā"}, {`"\777"`, "ǿ"}, {`"\378"`, "Ā"},
+		{`"\08"`, "\b"}, {`"\1234"`, "S4"}, {`"\477"`, "Ŀ"},
+		{`"\1١"`, "\u0639"}, {`"\0١"`, "\u0631"}, {`"\1𝟠"`, "\x01𝟠"},
 		{`@"\a\v\377"`, `\a\v\377`},
 	} {
 		t.Run(tc.literal, func(t *testing.T) {
@@ -103,6 +105,21 @@ func TestKQLStringEscapeAdjacentOctalBoundary(t *testing.T) {
 		for _, cs := range [][]Condition{p.Conditions, s.Conditions} {
 			if len(cs) != 1 || cs[0].RHS == nil || cs[0].RHS.Value != want {
 				t.Errorf("%s: conditions=%+v want=%q errors=%v / %v", literal, cs, want, p.Errors, s.Errors)
+			}
+		}
+	}
+}
+
+func TestKQLStringEscapeDecimalBoundary(t *testing.T) {
+	for _, tc := range []struct{ literal, want string }{
+		{`"\1" "8"`, "\x018"}, {`"\1" "" "9"`, "\x019"},
+		{`h"\1" h"" h"8"`, "\x018"}, {`"\1" "١"`, "\x01١"},
+		{`"\18" "9"`, "\x109"}, {`"\1" "𝟠"`, "\x01𝟠"},
+	} {
+		p, s := ExtractConditions(`T | where Message == `+tc.literal), AnalyzeQuery(`T | where Message == `+tc.literal)
+		for _, cs := range [][]Condition{p.Conditions, s.Conditions} {
+			if len(cs) != 1 || cs[0].RHS == nil || cs[0].RHS.Value != tc.want {
+				t.Errorf("%s: %+v want %q errors=%v / %v", tc.literal, cs, tc.want, p.Errors, s.Errors)
 			}
 		}
 	}

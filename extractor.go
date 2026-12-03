@@ -3520,7 +3520,8 @@ func normalizeNullEscapes(query string, recorders ...*kqlSourceRecorder) string 
 		if (inSingleQuote || inDoubleQuote) && !inVerbatim && c == '\\' && i+1 < len(query) && query[i+1] == '0' {
 			// Check that it's not followed by more digits (like \012 octal) or x (like \0x...)
 			nextAfter := i + 2
-			if nextAfter >= len(query) || (!isDigit(query[nextAfter]) && query[nextAfter] != 'x') {
+			_, _, nextDigit := kqlOctalDigit(query[nextAfter:])
+			if nextAfter >= len(query) || (!nextDigit && query[nextAfter] != 'x') {
 				// Convert \0 to \x00
 				if recorder != nil {
 					recorder.Replace(i, i+2, "\\x00", "")

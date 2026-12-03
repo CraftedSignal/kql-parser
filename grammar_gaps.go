@@ -120,6 +120,7 @@ func compoundStringAt(query string, start int, budget *parseBudget) (compoundStr
 		switch query[i] {
 		case 'a', 'b', 't', 'n', 'f', 'r', 'v', '"', '\'', '\\':
 		case '0', '1', '2', '3', '4', '5', '6', '7':
+			_, decodedEnd, decodedDigits := decodeKQLOctal(query, i)
 			maxDigits := 2
 			if query[i] <= '3' {
 				maxDigits = 3
@@ -129,7 +130,7 @@ func compoundStringAt(query string, start int, budget *parseBudget) (compoundStr
 				i++
 				budget.step()
 			}
-			t.octal = digits < maxDigits && i+1 < len(query) && query[i+1] == t.quote
+			t.octal = decodedDigits < 3 && decodedEnd < len(query) && query[decodedEnd] == t.quote
 		case 'U':
 			end, valid := unicodeScalarEscape(query, i, budget)
 			t.valid = t.valid && valid
@@ -258,7 +259,8 @@ func renderCompoundString(query string, tokens []compoundStringToken, homogeneou
 		if token.opening == token.end-token.width {
 			continue
 		}
-		if pendingOctal && query[token.opening] >= '0' && query[token.opening] <= '7' {
+		_, _, nextDigit := kqlOctalDigit(query[token.opening:])
+		if pendingOctal && nextDigit {
 			homogeneous = false
 		}
 		pendingOctal = token.octal
