@@ -1363,7 +1363,7 @@ iffExpression
 
 
 toScalarExpression
-    : TOSCALAR LPAREN tabularExpression RPAREN
+    : TOSCALAR LPAREN (tabularExpression | expression) RPAREN
     ;
 
 

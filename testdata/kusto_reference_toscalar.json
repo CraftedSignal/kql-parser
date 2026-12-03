@@ -5,6 +5,8 @@
     {"name":"physical-name", "query":"T | extend X=toscalar(U)", "probe":"U", "symbol_kind":10, "sources":["T"], "category":"ambiguous"},
     {"name":"nested-scalar-input", "query":"T | extend X=toscalar(tolong(toscalar(U)))", "probe":"U", "symbol_kind":10, "sources":["T"], "category":"ambiguous"},
     {"name":"nested-toscalar", "query":"T | extend X=toscalar(toscalar(U))", "probe":"U", "symbol_kind":10, "sources":["T"], "category":"ambiguous"},
+    {"name":"nested-toscalar-search-source", "query":"T | extend X=toscalar(toscalar(search in (U) 'x'))", "probe":"U", "symbol_kind":10, "sources":["T","U"], "category":"tabular-unrepresented"},
+    {"name":"nested-toscalar-tabular-inside-scalar-expression", "query":"T | extend X=toscalar(toscalar(U | count)+1)", "probe":"U", "symbol_kind":10, "sources":["T","U"], "category":"tabular-unrepresented"},
     {"name":"nested-in-pipeline", "query":"T | extend X=toscalar(T | where a == toscalar(U))", "probe":"U", "symbol_kind":10, "sources":["T"], "category":"ambiguous"},
     {"name":"physical-quoted", "query":"T | extend X=toscalar(['U'])", "probe":"U", "symbol_kind":10, "sources":["T"], "category":"ambiguous"},
     {"name":"physical-qualified", "query":"T | extend X=toscalar(database('db').U)", "probe":"U", "symbol_kind":10, "sources":["T","U"], "category":"tabular-unrepresented"},
