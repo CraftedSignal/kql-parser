@@ -497,17 +497,37 @@ func TestScalarFunctionActualSourcesIndependentOfOperandOrder(t *testing.T) {
 }
 
 func TestScalarFunctionNamedTableActualSources(t *testing.T) {
+	var fixture struct {
+		Cases []struct {
+			Name        string   `json:"name"`
+			Query       string   `json:"query"`
+			WantSources []string `json:"expected_sources"`
+		} `json:"cases"`
+	}
+	contents, err := os.ReadFile("testdata/kusto_scalar_named_arguments.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(contents, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	if len(fixture.Cases) == 0 {
+		t.Fatal("named-argument oracle fixture is empty")
+	}
 	cases := []struct {
 		name, query string
 		want        []string
 	}{
-		{"named in positional order", `let F=(A:(x:long), n:long=0){toscalar(A|count)+n}; T | where F(A=U,n=1)>0`, []string{"T", "U"}},
-		{"reordered named", `let F=(A:(x:long), n:long=0){toscalar(A|count)+n}; T | where F(n=1,A=U)>0`, []string{"T", "U"}},
-		{"mixed named and positional", `let F=(A:(x:long), n:long=0){toscalar(A|count)+n}; T | where F(U,n=1)>0`, []string{"T", "U"}},
-		{"named then positional", `let F=(A:(x:long), n:long=0){toscalar(A|count)+n}; T | where F(A=U,1)>0`, []string{"T", "U"}},
-		{"nested named forwarding", `let F=(A:(x:long), n:long=0){toscalar(A|count)+n}; let G=(B:(x:long)){F(n=1,A=B)}; T | where G(U)>0`, []string{"T", "U"}},
-		{"quoted formal", `let F=(['A']:(x:long), n:long=0){toscalar(['A']|count)+n}; T | where F(n=1,['A']=U)>0`, []string{"T", "U"}},
 		{"label shadows function", `let A=(){toscalar(W|count)}; let F=(A:(x:long)){toscalar(A|count)}; T | where F(A=U)>0`, []string{"T", "U"}},
+	}
+	for _, tc := range fixture.Cases {
+		if tc.Name == "" || tc.Query == "" || len(tc.WantSources) == 0 {
+			t.Fatalf("oracle fixture case missing name, query, or expected sources: %+v", tc)
+		}
+		cases = append(cases, struct {
+			name, query string
+			want        []string
+		}{tc.Name, tc.Query, tc.WantSources})
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -2,11 +2,11 @@
   "reference_package": "@kusto/language-service-next",
   "reference_version": "12.4.1",
   "cases": [
-    {"name":"named table in positional order", "query":"let F=(A:(x:long), n:long=0){toscalar(A|count)+n}; T | where F(A=U,n=1)>0", "probe":"U", "symbol_kind":10},
-    {"name":"reordered named table", "query":"let F=(A:(x:long), n:long=0){toscalar(A|count)+n}; T | where F(n=1,A=U)>0", "probe":"U", "symbol_kind":10},
-    {"name":"mixed positional then named", "query":"let F=(A:(x:long), n:long=0){toscalar(A|count)+n}; T | where F(U,n=1)>0", "probe":"U", "symbol_kind":10},
-    {"name":"mixed named then positional", "query":"let F=(A:(x:long), n:long=0){toscalar(A|count)+n}; T | where F(A=U,1)>0", "probe":"U", "symbol_kind":10},
-    {"name":"nested named forwarding", "query":"let F=(A:(x:long), n:long=0){toscalar(A|count)+n}; let G=(B:(x:long)){F(n=1,A=B)}; T | where G(U)>0", "probe":"U", "symbol_kind":10},
-    {"name":"quoted formal name", "query":"let F=(['A']:(x:long), n:long=0){toscalar(['A']|count)+n}; T | where F(n=1,['A']=U)>0", "probe":"U", "symbol_kind":10}
+    {"name":"named table in positional order", "query":"let F=(A:(x:long), n:long=0){toscalar(A|count)+n}; T | where F(A=U,n=1)>0", "probe":"U", "symbol_kind":10, "expected_sources":["T","U"]},
+    {"name":"reordered named table", "query":"let F=(A:(x:long), n:long=0){toscalar(A|count)+n}; T | where F(n=1,A=U)>0", "probe":"U", "symbol_kind":10, "expected_sources":["T","U"]},
+    {"name":"mixed positional then named", "query":"let F=(A:(x:long), n:long=0){toscalar(A|count)+n}; T | where F(U,n=1)>0", "probe":"U", "symbol_kind":10, "expected_sources":["T","U"]},
+    {"name":"mixed named then positional", "query":"let F=(A:(x:long), n:long=0){toscalar(A|count)+n}; T | where F(A=U,1)>0", "probe":"U", "symbol_kind":10, "expected_sources":["T","U"]},
+    {"name":"nested named forwarding", "query":"let F=(A:(x:long), n:long=0){toscalar(A|count)+n}; let G=(B:(x:long)){F(n=1,A=B)}; T | where G(U)>0", "probe":"U", "symbol_kind":10, "expected_sources":["T","U"]},
+    {"name":"quoted formal name", "query":"let F=(['A']:(x:long), n:long=0){toscalar(['A']|count)+n}; T | where F(n=1,['A']=U)>0", "probe":"U", "symbol_kind":10, "expected_sources":["T","U"]}
   ]
 }
