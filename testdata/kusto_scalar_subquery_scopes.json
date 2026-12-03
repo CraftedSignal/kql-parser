@@ -111,6 +111,26 @@
       "name": "compact body returns scalar formal",
       "query": "let F=(q:long){q}; T | where F(1)==1",
       "want_hidden_dependency": false
+    },
+    {
+      "name": "sibling actual before subquery",
+      "query": "let U=datatable(v:long)[1]; let V=datatable(a:long)[1]; let F=(n:long){toscalar(T|count)}; let G=(Tab:(v:long),n:long){n}; V | where a==G(U,1)+F(1)",
+      "want_hidden_dependency": true
+    },
+    {
+      "name": "sibling actual after subquery",
+      "query": "let U=datatable(v:long)[1]; let V=datatable(a:long)[1]; let F=(n:long){toscalar(T|count)}; let G=(Tab:(v:long),n:long){n}; V | where a==F(1)+G(U,1)",
+      "want_hidden_dependency": true
+    },
+    {
+      "name": "nested actual before subquery",
+      "query": "let U=datatable(v:long)[1]; let V=datatable(a:long)[1]; let F=(n:long){toscalar(T|count)}; let G=(Tab:(v:long),n:long){n}; let H=(Tab:(v:long)){G(Tab,1)+F(1)}; V | where a==H(U)",
+      "want_hidden_dependency": true
+    },
+    {
+      "name": "nested actual after subquery",
+      "query": "let U=datatable(v:long)[1]; let V=datatable(a:long)[1]; let F=(n:long){toscalar(T|count)}; let G=(Tab:(v:long),n:long){n}; let H=(Tab:(v:long)){F(1)+G(Tab,1)}; V | where a==H(U)",
+      "want_hidden_dependency": true
     }
   ]
 }
