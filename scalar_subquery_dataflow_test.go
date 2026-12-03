@@ -493,3 +493,25 @@ func TestScalarFunctionActualSourcesIndependentOfOperandOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestScalarFunctionTabularActualWithoutScalarSubquery(t *testing.T) {
+	cases := []struct {
+		name, query       string
+		sources, patterns []string
+	}{
+		{"simple", `let G=(Tab:(v:long),n:long){n}; V | where a==G(U,1)`, []string{"V", "U"}, nil},
+		{"nested alias and calls", `let G=(Tab:(v:long),n:long){n}; let Outer=(A:(v:long)){let Alias=A; G(Alias,1)}; V | where a==Outer(U) or a==Outer(W)`, []string{"V", "U", "W"}, nil},
+		{"unused function", `let G=(Tab:(v:long),n:long){n}; V | where a==1`, []string{"V"}, nil},
+		{"wildcard", `let G=(Tab:(v:long),n:long){n}; V | where a==G((union K*,Other),1)`, []string{"V", "Other"}, []string{"K*"}},
+	}
+	for _, tc := range cases {
+		for name, result := range map[string]struct{ sources, patterns []string }{
+			"extract": {ExtractConditions(tc.query).DataSources, ExtractConditions(tc.query).DataSourcePatterns},
+			"analyze": {AnalyzeQuery(tc.query).DataSources, AnalyzeQuery(tc.query).DataSourcePatterns},
+		} {
+			if !reflect.DeepEqual(result.sources, tc.sources) || !reflect.DeepEqual(result.patterns, tc.patterns) {
+				t.Errorf("%s %s sources=%q patterns=%q, want %q %q", tc.name, name, result.sources, result.patterns, tc.sources, tc.patterns)
+			}
+		}
+	}
+}

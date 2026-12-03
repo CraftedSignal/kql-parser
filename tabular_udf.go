@@ -222,7 +222,7 @@ func usedTabularUDFs(declarations, usages antlr.Tree, tokens []antlr.Token, budg
 	}
 	if len(usage.functions) == 0 {
 		usage.scalarSubquery, usage.scalarSubqueryAmbiguous, usage.scalarFunctionDecls, usage.formalSources, usage.formalPatterns = reachableScalarSubquery(query, usages, tokens, budget)
-		if !usage.scalarSubquery {
+		if !usage.scalarSubquery && len(usage.formalSources) == 0 && len(usage.formalPatterns) == 0 {
 			return nil
 		}
 		return usage
@@ -876,15 +876,13 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 	// without catalog state they may be either a scalar binding or a table.
 	rootTabular, rootAmbiguous := classifyReachableToScalar(root, scalarSubqueryBindings, nil, false, budget)
 	found := inspect(root, scalarSubqueryBindings, nil, "root", false) || possible || rootTabular || rootAmbiguous
-	if found {
-		for _, call := range calls {
-			budget.step()
-			if call.function.declarationToken >= 0 {
-				budget.reserveMetadata(1, 0)
-				selectedFunctions[call.function.declarationToken] = true
-			}
-			collectFormalActuals(call.function, call.args, call.env, call.locals)
+	for _, call := range calls {
+		budget.step()
+		if found && call.function.declarationToken >= 0 {
+			budget.reserveMetadata(1, 0)
+			selectedFunctions[call.function.declarationToken] = true
 		}
+		collectFormalActuals(call.function, call.args, call.env, call.locals)
 	}
 	return found, possible || rootAmbiguous || ambiguousEncountered, selectedFunctions, formalSources, formalPatterns
 }

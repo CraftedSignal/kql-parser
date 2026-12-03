@@ -686,8 +686,9 @@ subquery, source discovery includes authored sources in that function body and
 the nested lets/functions that the body actually references; unused local
 function bodies remain excluded. Calls to reachable scalar functions also
 contribute resolvable positional actuals bound to tabular formals, including
-formals unused in the function body. Discovery is independent of the order of
-sibling calls in an expression. Binding follows call-site lexical scope,
+formals unused in the function body. Tabular actuals of reachable scalar calls
+are inventoried even when no scalar subquery occurs. Discovery is independent of
+the order of sibling calls in an expression. Binding follows call-site lexical scope,
 aliases, nested formal forwarding, and each reachable invocation; physical
 sources and wildcard patterns retain authored order and are de-duplicated. A
 formal parameter is not itself reported as a physical source. This inventory

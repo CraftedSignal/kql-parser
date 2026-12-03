@@ -131,6 +131,16 @@
       "name": "nested actual after subquery",
       "query": "let U=datatable(v:long)[1]; let V=datatable(a:long)[1]; let F=(n:long){toscalar(T|count)}; let G=(Tab:(v:long),n:long){n}; let H=(Tab:(v:long)){F(1)+G(Tab,1)}; V | where a==H(U)",
       "want_hidden_dependency": true
+    },
+    {
+      "name": "scalar table actual without subquery",
+      "query": "let U=datatable(v:long)[1]; let V=datatable(a:long)[1]; let W=datatable(v:long)[1]; let G=(Tab:(v:long),n:long){n}; V | where a==G(U,1)",
+      "want_hidden_dependency": false
+    },
+    {
+      "name": "nested scalar table actual without subquery",
+      "query": "let U=datatable(v:long)[1]; let V=datatable(a:long)[1]; let W=datatable(v:long)[1]; let G=(Tab:(v:long),n:long){n}; let Outer=(A:(v:long)){let Alias=A; G(Alias,1)}; V | where a==Outer(U) or a==Outer(W)",
+      "want_hidden_dependency": false
     }
   ]
 }
