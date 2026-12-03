@@ -1,0 +1,31 @@
+{
+  "reference_package": "@kusto/language-service-next",
+  "reference_version": "12.4.1",
+  "cases": [
+    {"name":"physical-name", "query":"T | extend X=toscalar(U)", "probe":"U", "symbol_kind":10, "sources":["T"], "category":"ambiguous"},
+    {"name":"nested-scalar-input", "query":"T | extend X=toscalar(tolong(toscalar(U)))", "probe":"U", "symbol_kind":10, "sources":["T"], "category":"ambiguous"},
+    {"name":"nested-toscalar", "query":"T | extend X=toscalar(toscalar(U))", "probe":"U", "symbol_kind":10, "sources":["T"], "category":"ambiguous"},
+    {"name":"nested-in-pipeline", "query":"T | extend X=toscalar(T | where a == toscalar(U))", "probe":"U", "symbol_kind":10, "sources":["T"], "category":"ambiguous"},
+    {"name":"physical-quoted", "query":"T | extend X=toscalar(['U'])", "probe":"U", "symbol_kind":10, "sources":["T"], "category":"ambiguous"},
+    {"name":"physical-qualified", "query":"T | extend X=toscalar(database('db').U)", "probe":"U", "symbol_kind":10, "sources":["T","U"], "category":"tabular-unrepresented"},
+    {"name":"scalar-let", "query":"let U=1; T | extend X=toscalar(U)", "probe":"U", "symbol_kind":2, "sources":["T"], "category":"scalar"},
+    {"name":"quoted-scalar-let", "query":"let ['U']=1; T | extend X=toscalar(['U'])", "probe":"U", "symbol_kind":2, "sources":["T"], "category":"scalar"},
+    {"name":"scalar-parameter", "query":"declare query_parameters(U:long); T | extend X=toscalar(U)", "probe":"U", "symbol_kind":2, "sources":["T"], "category":"parameter"},
+    {"name":"scalar-let-after-parameter", "query":"declare query_parameters(p:long); let U=1; T | extend X=toscalar(U)", "probe":"U", "symbol_kind":2, "sources":["T"], "category":"scalar"},
+    {"name":"scalar-function-after-parameter", "query":"declare query_parameters(p:long); let G=(q:long){q}; let U=G(1); T | extend X=toscalar(U)", "probe":"U", "symbol_kind":2, "sources":["T"], "category":"scalar"},
+    {"name":"quoted-scalar-parameter", "query":"declare query_parameters(['U']:long); T | extend X=toscalar(['U'])", "probe":"U", "symbol_kind":2, "sources":["T"], "category":"parameter"},
+    {"name":"tabular-let", "query":"let U=datatable(v:long)[1]; T | extend X=toscalar(U)", "probe":"U", "symbol_kind":2, "sources":["T"], "category":"tabular-unrepresented"},
+    {"name":"reachable-scalar-let", "query":"let U=datatable(v:long)[1]; let s=toscalar(U); T | extend X=s", "probe":"U", "symbol_kind":2, "sources":["T"], "category":"tabular-unrepresented"},
+    {"name":"reachable-physical-let", "query":"let s=toscalar(U); T | extend X=s", "probe":"U", "symbol_kind":10, "sources":["T"], "category":"ambiguous"},
+    {"name":"function-result-let", "query":"let G=(){datatable(v:long)[1]}; let U=G(); T | extend X=toscalar(U)", "probe":"U", "symbol_kind":2, "sources":["T"], "category":"tabular-unrepresented"},
+    {"name":"function-result-direct", "query":"let G=(){datatable(v:long)[1]}; T | extend X=toscalar(G())", "probe":"G", "symbol_kind":3, "sources":["T"], "category":"tabular-unrepresented"},
+    {"name":"scalar-function-result", "query":"let G=(q:long){q}; let U=G(1); T | extend X=toscalar(U)", "probe":"U", "symbol_kind":2, "sources":["T"], "category":"scalar"},
+    {"name":"scalar-function-calls-earlier-scalar", "query":"let G=(){1}; let F=(){G()}; T | extend X=toscalar(F())", "probe":"F", "symbol_kind":3, "sources":["T"], "category":"scalar"},
+    {"name":"scalar-function-calls-earlier-scalar-with-argument", "query":"let G=(q:long){q}; let F=(){G(1)}; T | extend X=toscalar(F())", "probe":"F", "symbol_kind":3, "sources":["T"], "category":"scalar"},
+    {"name":"shadowed-source-function", "query":"let workspace=(){1}; T | extend X=toscalar(workspace())", "probe":"workspace", "symbol_kind":3, "sources":["T"], "category":"scalar"},
+    {"name":"reachable-scalar-function", "query":"let F=(){toscalar(U)}; T | extend X=F()", "probe":"U", "symbol_kind":10, "sources":["T"], "category":"ambiguous"},
+    {"name":"unused-scalar-let", "query":"let U=datatable(v:long)[1]; let s=toscalar(U); T | extend X=1", "probe":"U", "symbol_kind":2, "sources":["T"], "category":"scalar"},
+    {"name":"unicode-before-let", "query":"let ['pré']=1; let U=datatable(v:long)[1]; let s=toscalar(U); T | extend X=s", "probe":"U", "symbol_kind":2, "sources":["T"], "category":"tabular-unrepresented"},
+    {"name":"piped-table", "query":"T | extend X=toscalar(U | count)", "probe":"U", "symbol_kind":10, "sources":["T","U"], "category":"pipe-represented"}
+  ]
+}

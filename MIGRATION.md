@@ -50,8 +50,11 @@ subquery now produce a bounded diagnostic and incomplete rowset dataflow, becaus
 the inner stages are not part of the outer graph. A bare scalar let reference
 that may reach such a subquery produces an ambiguity diagnostic when its name
 could also resolve to a row column. Unused bindings and scalar-only `toscalar`
-expressions remain complete; inline subqueries retain their existing
-nested-pipeline representation.
+expressions remain complete; inline piped subqueries retain their existing
+nested-pipeline representation. A reachable pipe-free `toscalar` input that
+is tabular or may denote a table now produces an incomplete-dataflow diagnostic
+instead of a complete graph. Unresolved names are not asserted as definite
+physical data sources without catalog evidence.
 
 `ComputedFields` and `ComputedExpressions` now index parser-produced names by
 their exact spelling. A query assigning `Fresh` does not also define `fresh`.
