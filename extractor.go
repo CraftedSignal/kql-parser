@@ -5765,6 +5765,14 @@ func hasKQLDeclareKeywordCandidate(query string, budget *parseBudget) bool {
 // stripDeclareStatements removes declare query_parameters(...) statements
 // These define query parameters but aren't part of the actual query
 func stripDeclareStatements(query string, recorders ...*kqlSourceRecorder) string {
+	result, _, _ := stripDeclareStatementsMapped(query, recorders...)
+	return result
+}
+
+// stripDeclareStatementsMapped also returns the authored spans removed and
+// the number of bytes trimmed from the resulting prefix. Callers that need to
+// translate authored offsets can build a single reusable position map.
+func stripDeclareStatementsMapped(query string, recorders ...*kqlSourceRecorder) (string, []kqlByteSpan, int) {
 	var recorder *kqlSourceRecorder
 	var budget *parseBudget
 	if len(recorders) > 0 {
@@ -5778,10 +5786,15 @@ func stripDeclareStatements(query string, recorders ...*kqlSourceRecorder) strin
 	// parse budget even though there is nothing to strip.
 	if !hasKQLDeclareKeywordCandidate(query, budget) {
 		result := strings.TrimLeft(query, " \t\n\r")
+		trimmed := len(query) - len(result)
 		if recorder != nil && recorder.Source != nil && recorder.Source.Text == query && len(result) < len(query) {
 			*recorder.Source = *applyKQLSourceEdits(recorder.Source, []kqlSourceEdit{{Start: 0, End: len(query) - len(result)}}, budget)
 		}
-		return result
+		var removed []kqlByteSpan
+		if trimmed > 0 {
+			removed = []kqlByteSpan{{Start: 0, End: trimmed}}
+		}
+		return result, removed, 0
 	}
 	var tokens []antlr.Token
 	if budget != nil {
@@ -5886,9 +5899,7 @@ func stripDeclareStatements(query string, recorders ...*kqlSourceRecorder) strin
 				hasTerminator = true
 			}
 			if start >= lastCopied && end >= start && end <= len(query) {
-				if recorder != nil && recorder.Source != nil && recorder.Source.Text == query {
-					sourceEdits = appendTemporary(sourceEdits, budget, kqlSourceEdit{Start: start, End: end})
-				}
+				sourceEdits = appendTemporary(sourceEdits, budget, kqlSourceEdit{Start: start, End: end})
 				b.WriteString(query[lastCopied:start])
 				lastCopied = end
 				changed = true
@@ -5935,7 +5946,12 @@ func stripDeclareStatements(query string, recorders ...*kqlSourceRecorder) strin
 			sourceAbort("declare prefix edit mismatch")
 		}
 	}
-	return result
+	trimmed := len(intermediate) - len(result)
+	removed := make([]kqlByteSpan, 0, len(sourceEdits)+1)
+	for _, edit := range sourceEdits {
+		removed = append(removed, kqlByteSpan{Start: edit.Start, End: edit.End})
+	}
+	return result, removed, trimmed
 }
 
 // stripLeadingComments removes leading // comments from a query. Unless
@@ -7499,7 +7515,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 	}
 
-	dataSources, dataSourcePatterns, protectedSourceInventory := extractPortableSourceInventory(query, normalizedQuery, source.LexicalLets, budget, sourceInventoryContext{mapped: mappedSource, tokens: rawStream.GetAllTokens(), selectors: selectors})
+	dataSources, dataSourcePatterns, protectedSourceInventory := extractPortableSourceInventory(query, normalizedQuery, source.LexicalLets, budget, sourceInventoryContext{mapped: mappedSource, tokens: rawStream.GetAllTokens(), selectedTokens: rawTokens, selectors: selectors, scalarFunctionDecls: scalarFunctionDecls(usedTabularFunctions)})
 	dataSources = removeUsedUDFSourceNames(dataSources, usedTabularFunctions, budget)
 	if authenticatedRootSource != "" {
 		dataSources = appendUnique(dataSources, authenticatedRootSource)
@@ -10089,16 +10105,20 @@ func extractPortableSourceInventory(originalQuery, normalizedQuery string, inher
 		letNames[name] = true
 	}
 
-	// Query-parameter declarations are batch metadata, not physical sources.
-	// Use the token-aware remover before source inventory scans authored text;
-	// retain originalQuery above for lexical let inventory and source mapping.
+	// Query parameters are metadata, not sources. Keep the existing root scanner
+	// coordinate space and pass the original query separately for selected-body
+	// slicing, where the reachability token stream was authored.
 	authoredQuery := originalQuery
-	originalQuery = stripDeclareStatements(originalQuery, &kqlSourceRecorder{Budget: budget})
-	// Masking preserves byte offsets but replaces multi-byte runes with spaces.
-	// Rebuild token coordinates when the authored inventory has changed.
+	var removedDeclareSpans []kqlByteSpan
+	var trimmedDeclarePrefix int
+	originalQuery, removedDeclareSpans, trimmedDeclarePrefix = stripDeclareStatementsMapped(originalQuery, &kqlSourceRecorder{Budget: budget})
+	positionMap := newAuthoredPositionMap(removedDeclareSpans, trimmedDeclarePrefix, budget)
+	var selectedScalarFunctions map[int]bool
+	if len(contexts) > 0 {
+		selectedScalarFunctions = contexts[0].scalarFunctionDecls
+	}
 	originalQuery = maskFunctionDeclarations(originalQuery, budget)
 	normalizedQuery = maskFunctionDeclarations(normalizedQuery, budget)
-
 	var scan *sourcePatternScan
 	if len(contexts) > 0 && contexts[0].selectors != nil && contexts[0].selectors.original == originalQuery {
 		scan = contexts[0].selectors
@@ -10106,6 +10126,9 @@ func extractPortableSourceInventory(originalQuery, normalizedQuery string, inher
 		scan = authoredDataSourcePatterns(originalQuery, budget, contexts[0].tokens)
 	} else {
 		scan = authoredDataSourcePatterns(originalQuery, budget)
+	}
+	if len(contexts) > 0 {
+		appendSelectedFunctionWrappers(scan, authoredQuery, contexts[0].selectedTokens, selectedScalarFunctions, positionMap, letNames, budget)
 	}
 	sources := scan.wrapperExactSources(letNames)
 	authored := extractDataSourcesFromQuery(scan.exactQuery(), letNames, budget)
