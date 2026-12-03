@@ -636,7 +636,7 @@ func classifyReachableToScalar(tokens []antlr.Token, env, locals *scalarSubquery
 		}
 		// Existing pipeline extraction represents piped toscalar inputs as a
 		// nested query. Do not duplicate that edge with an unsupported marker.
-		if containsKQLTokenType(argument, KQLLexerPIPE, budget) {
+		if containsRootKQLTokenType(argument, KQLLexerPIPE, budget) {
 			if includePipes {
 				tabular = true
 			}
@@ -653,6 +653,13 @@ func classifyReachableToScalar(tokens []antlr.Token, env, locals *scalarSubquery
 	return tabular, ambiguous
 }
 
+func containsRootKQLTokenType(tokens []antlr.Token, tokenType int, budget *parseBudget) bool {
+	for len(tokens) >= 2 && tokens[0].GetTokenType() == KQLLexerLPAREN && matchingKQLToken(tokens, 0, budget) == len(tokens)-1 {
+		tokens = tokens[1 : len(tokens)-1]
+	}
+	return containsTopLevelKQLTokenType(tokens, tokenType, budget)
+}
+
 // classifyToScalarArgument returns 0 for scalar, 1 for known tabular, and 2
 // when binding/return shape cannot be established from the query itself.
 func classifyToScalarArgument(argument []antlr.Token, env, locals *scalarSubqueryScope, budget *parseBudget) uint8 {
@@ -662,7 +669,7 @@ func classifyToScalarArgument(argument []antlr.Token, env, locals *scalarSubquer
 	if len(argument) == 0 {
 		return 2
 	}
-	if containsKQLTokenType(argument, KQLLexerPIPE, budget) {
+	if containsTopLevelKQLTokenType(argument, KQLLexerPIPE, budget) {
 		return 1
 	}
 	if argument[0].GetTokenType() == KQLLexerDATATABLE || argument[0].GetTokenType() == KQLLexerEXTERNALDATA || argument[0].GetTokenType() == KQLLexerUNION || argument[0].GetTokenType() == KQLLexerRANGE || argument[0].GetTokenType() == KQLLexerPRINT || argument[0].GetTokenType() == KQLLexerSEARCH || argument[0].GetTokenType() == KQLLexerFIND {
@@ -1318,6 +1325,41 @@ func containsKQLTokenType(tokens []antlr.Token, tokenType int, budget *parseBudg
 		budget.step()
 		if token.GetTokenType() == tokenType {
 			return true
+		}
+	}
+	return false
+}
+
+// containsTopLevelKQLTokenType ignores tokens inside nested expressions. A
+// pipe in a nested toscalar or membership subquery does not represent a pipe
+// belonging to the enclosing toscalar argument.
+func containsTopLevelKQLTokenType(tokens []antlr.Token, tokenType int, budget *parseBudget) bool {
+	paren, bracket, brace := 0, 0, 0
+	for _, token := range tokens {
+		budget.step()
+		kind := token.GetTokenType()
+		if kind == tokenType && paren == 0 && bracket == 0 && brace == 0 {
+			return true
+		}
+		switch kind {
+		case KQLLexerLPAREN:
+			paren++
+		case KQLLexerRPAREN:
+			if paren > 0 {
+				paren--
+			}
+		case KQLLexerLBRACKET:
+			bracket++
+		case KQLLexerRBRACKET:
+			if bracket > 0 {
+				bracket--
+			}
+		case KQLLexerLBRACE:
+			brace++
+		case KQLLexerRBRACE:
+			if brace > 0 {
+				brace--
+			}
 		}
 	}
 	return false

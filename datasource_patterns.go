@@ -247,7 +247,14 @@ func (s *sourcePatternScan) statement(text string, offset int, leading bool, dep
 	}
 	lower := strings.ToLower(text)
 	switch {
-	case strings.HasPrefix(lower, "search in"), strings.HasPrefix(lower, "find in"):
+	case hasKQLSourceOperatorPrefix(text, "search", s.budget):
+		if selectors, recognized := parsedSearchTableSelectors(text, s.budget); recognized {
+			for _, selector := range selectors {
+				s.selector(selector.text, offset+selector.start)
+			}
+			return
+		}
+	case strings.HasPrefix(lower, "find in"):
 		open := strings.IndexByte(text, '(')
 		if open >= 0 {
 			if close := findMatchingParen(text, open); close > open {
@@ -294,6 +301,86 @@ func (s *sourcePatternScan) statement(text string, offset int, leading bool, dep
 			s.selector(text, offset)
 		}
 	}
+}
+
+type searchTableSelectorSpan struct {
+	text  string
+	start int
+}
+
+// parsedSearchTableSelectors uses the generated search grammar and shared
+// search-scope validator so source inventory follows Kusto's actual `in (...)`
+// selector list, including options between `search` and `in`.
+func parsedSearchTableSelectors(text string, budget *parseBudget) ([]searchTableSelectorSpan, bool) {
+	budget.reserveWork(len(text))
+	stream := preflight(text, budget, false, nil)
+	var first antlr.Token
+	for _, token := range stream.GetAllTokens() {
+		budget.step()
+		if token.GetChannel() == antlr.TokenDefaultChannel && token.GetTokenType() != antlr.TokenEOF {
+			first = token
+			break
+		}
+	}
+	if first == nil || first.GetTokenType() != KQLLexerSEARCH {
+		return nil, false
+	}
+	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: stream, budget: budget})
+	parser.RemoveErrorListeners()
+	errors := &errorListener{budget: budget}
+	parser.AddErrorListener(errors)
+	tree := parser.Query()
+	if len(errors.errors) != 0 || tree == nil || tree.TabularExpression() == nil || tree.TabularExpression().TabularSource() == nil {
+		return nil, false
+	}
+	search := tree.TabularExpression().TabularSource().SearchOperator()
+	if search == nil {
+		return nil, false
+	}
+	if _, diagnostic := searchPredicateContext(search, budget); diagnostic != "" {
+		return nil, false
+	}
+	selectors := search.AllSearchTableSource()
+	if len(selectors) == 0 {
+		return nil, true
+	}
+	budget.reserveOutput(len(selectors))
+	result := make([]searchTableSelectorSpan, 0, len(selectors))
+	for _, selector := range selectors {
+		budget.step()
+		start, stop := selector.GetStart(), selector.GetStop()
+		if start == nil || stop == nil || stop.GetStop() < start.GetStart() {
+			return nil, false
+		}
+		startByte, endByte := kqlRuneSpanToBytes(text, start.GetStart(), stop.GetStop()+1, budget)
+		if startByte < 0 || endByte > len(text) || endByte <= startByte {
+			return nil, false
+		}
+		result = append(result, searchTableSelectorSpan{text: text[startByte:endByte], start: startByte})
+	}
+	return result, true
+}
+
+func kqlRuneSpanToBytes(text string, start, end int, budget *parseBudget) (int, int) {
+	if start < 0 || end < start {
+		return -1, -1
+	}
+	byteStart, byteEnd, runeIndex := -1, -1, 0
+	for byteIndex := range text {
+		budget.step()
+		if runeIndex == start {
+			byteStart = byteIndex
+		}
+		if runeIndex == end {
+			byteEnd = byteIndex
+			break
+		}
+		runeIndex++
+	}
+	if byteEnd < 0 && end == runeIndex {
+		byteEnd = len(text)
+	}
+	return byteStart, byteEnd
 }
 
 func (s *sourcePatternScan) selector(text string, offset int) {

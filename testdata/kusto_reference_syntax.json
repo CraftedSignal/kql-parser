@@ -1937,6 +1937,37 @@
       "query": "declare query_parameters(p:real=-.5); T | where X == 1",
       "valid": false,
       "batch": true
+    },
+    {
+      "name": "inline toscalar search input",
+      "query": "T | extend X=toscalar(search 'x')",
+      "valid": true
+    },
+    {
+      "name": "grouped inline toscalar search input",
+      "query": "T | extend X=toscalar((search 'x'))",
+      "valid": true
+    },
+    {
+      "name": "inline toscalar search source selector",
+      "query": "T | extend X=toscalar(search in (U) 'x')",
+      "valid": true
+    },
+    {
+      "name": "nested inline toscalar search input",
+      "query": "T | extend X=toscalar(T | where a==toscalar(search 'x'))",
+      "valid": true
+    },
+    {
+      "name": "let-bound search used by toscalar",
+      "query": "let U=search 'x'; T | extend X=toscalar(U)",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "malformed inline toscalar search selector",
+      "query": "T | extend X=toscalar(search in (T U) 'x')",
+      "valid": false
     }
   ],
   "matrices": [

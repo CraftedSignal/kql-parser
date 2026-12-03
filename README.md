@@ -454,6 +454,15 @@ produces an incomplete-dataflow diagnostic; an unresolved name is not added as
 a definite physical data source. Scalar built-ins are recognized from the
 pinned Kusto reference's function signatures, after local bindings are resolved.
 
+Pipe-free `toscalar(search ...)` inputs are recognized for validity and explicit
+`search in (...)` selectors retain their authored source inventory. A grouped
+search used as the left operand of a pipeline, such as
+`toscalar((search "x") | count)`, currently validates but extraction fails
+closed when the local output scope cannot be mapped; it publishes no partial
+source inventory or complete dataflow. The current grammar also rejects nested
+`toscalar(toscalar(...))` calls, including ones accepted by Kusto, rather than
+reporting them as successfully parsed.
+
 Partition-local scopes attach to the exact authored stage occurrence. Identical
 partition text inside a union input cannot acquire an outer partition's scope;
 repeated outer stages retain distinct IDs and byte spans. Leading/trailing line

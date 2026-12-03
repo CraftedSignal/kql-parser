@@ -45,7 +45,7 @@ func searchClauseSpans(tokens []antlr.Token, budget *parseBudget) []searchSpan {
 			continue
 		}
 		kind := t.GetTokenType()
-		if kind == KQLLexerSEARCH && (source || operator) {
+		if kind == KQLLexerSEARCH && (source || operator || searchStartsToScalarInput(tokens, i, budget)) {
 			depth, j := 0, i+1
 			for ; j < len(tokens); j++ {
 				budget.step()
@@ -97,6 +97,29 @@ func searchClauseSpans(tokens []antlr.Token, budget *parseBudget) []searchSpan {
 		}
 	}
 	return spans
+}
+
+// searchStartsToScalarInput identifies a search operator used as the tabular
+// argument of toscalar. The ordinary source/operator state machine is
+// intentionally shallow and resets at parentheses, so this local look-behind
+// handles the parenthesized argument forms without treating quoted text or
+// other scalar-call arguments as search operators.
+func searchStartsToScalarInput(tokens []antlr.Token, index int, budget *parseBudget) bool {
+	previousDefault := func(before int) int {
+		for i := before - 1; i >= 0; i-- {
+			budget.step()
+			if tokens[i].GetChannel() == antlr.TokenDefaultChannel {
+				return i
+			}
+		}
+		return -1
+	}
+
+	i := previousDefault(index)
+	for i >= 0 && tokens[i].GetTokenType() == KQLLexerLPAREN {
+		i = previousDefault(i)
+	}
+	return i >= 0 && tokens[i].GetTokenType() == KQLLexerTOSCALAR
 }
 
 func searchRuneBytes(query string, budget *parseBudget) []int {

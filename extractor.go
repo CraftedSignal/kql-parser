@@ -10457,8 +10457,25 @@ func extractDataSourcesFromStatement(statement string, letNames map[string]bool,
 
 	lower := strings.ToLower(statement)
 	switch {
-	case strings.HasPrefix(lower, "search in"):
-		return extractParenthesizedSources(statement, "search in", letNames, budget)
+	case hasKQLSourceOperatorPrefix(statement, "search", budget):
+		selectors, recognized := parsedSearchTableSelectors(statement, budget)
+		if !recognized {
+			return nil
+		}
+		var sources []string
+		for _, selector := range selectors {
+			budget.step()
+			if source := extractDataSourcesFromStatement(selector.text, letNames, true, budget); source != nil {
+				for _, name := range source {
+					budget.reserveOutput(1)
+					sources = appendUnique(sources, name)
+				}
+			} else {
+				budget.reserveOutput(1)
+				sources = appendUnique(sources, strings.TrimSpace(selector.text))
+			}
+		}
+		return sources
 	case strings.HasPrefix(lower, "find in"):
 		return extractParenthesizedSources(statement, "find in", letNames, budget)
 	case hasSourceOperatorPrefix(lower, "union"):
