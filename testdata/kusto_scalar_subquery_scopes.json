@@ -111,6 +111,51 @@
       "name": "compact body returns scalar formal",
       "query": "let F=(q:long){q}; T | where F(1)==1",
       "want_hidden_dependency": false
+    },
+    {
+      "name": "sibling actual before subquery",
+      "query": "let U=datatable(v:long)[1]; let V=datatable(a:long)[1]; let F=(n:long){toscalar(T|count)}; let G=(Tab:(v:long),n:long){n}; V | where a==G(U,1)+F(1)",
+      "want_hidden_dependency": true
+    },
+    {
+      "name": "sibling actual after subquery",
+      "query": "let U=datatable(v:long)[1]; let V=datatable(a:long)[1]; let F=(n:long){toscalar(T|count)}; let G=(Tab:(v:long),n:long){n}; V | where a==F(1)+G(U,1)",
+      "want_hidden_dependency": true
+    },
+    {
+      "name": "nested actual before subquery",
+      "query": "let U=datatable(v:long)[1]; let V=datatable(a:long)[1]; let F=(n:long){toscalar(T|count)}; let G=(Tab:(v:long),n:long){n}; let H=(Tab:(v:long)){G(Tab,1)+F(1)}; V | where a==H(U)",
+      "want_hidden_dependency": true
+    },
+    {
+      "name": "nested actual after subquery",
+      "query": "let U=datatable(v:long)[1]; let V=datatable(a:long)[1]; let F=(n:long){toscalar(T|count)}; let G=(Tab:(v:long),n:long){n}; let H=(Tab:(v:long)){F(1)+G(Tab,1)}; V | where a==H(U)",
+      "want_hidden_dependency": true
+    },
+    {
+      "name": "scalar table actual without subquery",
+      "query": "let U=datatable(v:long)[1]; let V=datatable(a:long)[1]; let W=datatable(v:long)[1]; let G=(Tab:(v:long),n:long){n}; V | where a==G(U,1)",
+      "want_hidden_dependency": false
+    },
+    {
+      "name": "nested scalar table actual without subquery",
+      "query": "let U=datatable(v:long)[1]; let V=datatable(a:long)[1]; let W=datatable(v:long)[1]; let G=(Tab:(v:long),n:long){n}; let Outer=(A:(v:long)){let Alias=A; G(Alias,1)}; V | where a==Outer(U) or a==Outer(W)",
+      "want_hidden_dependency": false
+    },
+    {
+      "name": "unrelated local does not shadow table actual",
+      "query": "let W=datatable(v:long)[1]; let V=datatable(a:long)[1]; let F=(){let W=1; 0}; let G=(Tab:(v:long)){1}; V | where a==G(W)",
+      "want_hidden_dependency": false
+    },
+    {
+      "name": "unrelated local does not shadow subquery actual",
+      "query": "let W=datatable(v:long)[1]; let V=datatable(a:long)[1]; let F=(){let W=1; 0}; let G=(Tab:(v:long)){toscalar(T|count)}; V | where a==G(W)",
+      "want_hidden_dependency": true
+    },
+    {
+      "name": "alias captures table before local shadow",
+      "query": "let W=datatable(v:long)[1]; let V=datatable(a:long)[1]; let G=(Tab:(v:long)){1}; let Outer=(){let Alias=W; let W=datatable(v:long)[1]; G(Alias)}; V | where a==Outer()",
+      "want_hidden_dependency": false
     }
   ]
 }
