@@ -7340,7 +7340,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	letExpressionIncomplete := false
 	mvApplyExpressionIncomplete := hasMvApplySubqueryFilters(rawStream.GetAllTokens(), utf8.RuneCountInString(query[:rootStart]), budget)
 	if len(letStatements) > 0 {
-		referencedLets, unresolvedLetReferences := rootReferencedLetBindings(tree, letStatements, budget)
+		referencedLets, unresolvedLetReferences := rootReferencedLetBindings(tree, letStatements, usedTabularFunctions, budget)
 		for index, binding := range letStatements {
 			budget.step()
 			if referencedLets[index] {
@@ -11988,7 +11988,7 @@ func portableLetPredicatesHaveUnscopedEntries(letPredicates, rootPredicates []Co
 	return false
 }
 
-func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, budget *parseBudget) (map[int]bool, bool) {
+func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, usedTabularFunctions *tabularUDFUsage, budget *parseBudget) (map[int]bool, bool) {
 	referenced := make(map[int]bool)
 	if query == nil || len(bindings) == 0 {
 		return referenced, false
@@ -12208,6 +12208,36 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, bud
 		}
 		return false
 	}
+	functionCallArgumentsMayHideBinding := func(call IFunctionCallContext) bool {
+		if call == nil || call.ArgumentList() == nil {
+			return false
+		}
+		for _, argument := range call.ArgumentList().AllArgument() {
+			budget.step()
+			if argument.Expression() != nil && mayHideBinding(argument.Expression().GetText()) {
+				return true
+			}
+		}
+		return false
+	}
+	handleTabularFunctionCall := func(call IFunctionCallContext) {
+		if call == nil {
+			return
+		}
+		if call.Identifier() != nil && usedTabularFunctions != nil {
+			name := tabularBindingName(call.Identifier().GetText(), budget)
+			if usedTabularFunctions.functions[name] {
+				match(name)
+				if functionCallArgumentsMayHideBinding(call) {
+					uncertain = true
+				}
+				return
+			}
+		}
+		if mayHideBinding(call.GetText()) {
+			uncertain = true
+		}
+	}
 	matchSource := func(name string) {
 		match(name)
 		// Exact quoted identities may contain dots. Explicitly qualified
@@ -12225,6 +12255,8 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, bud
 		if source := tabular.TabularSource(); source != nil {
 			if source.TableName() != nil {
 				matchSource(source.TableName().GetText())
+			} else if call := source.FunctionCall(); call != nil {
+				handleTabularFunctionCall(call)
 			} else if source.TabularExpression() == nil && source.MaterializeExpression() == nil && source.Datatable() == nil && mayHideBinding(source.GetText()) {
 				uncertain = true
 			}
@@ -12237,6 +12269,9 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, bud
 		}
 		for _, operator := range tabular.AllTabularOperator() {
 			budget.step()
+			if invoke := operator.InvokeOperator(); invoke != nil {
+				handleTabularFunctionCall(invoke.FunctionCall())
+			}
 			union := operator.UnionOperator()
 			if union != nil && union.UnionTables() != nil {
 				for _, table := range union.UnionTables().AllUnionTable() {
