@@ -197,15 +197,24 @@ func validateBatchDeclaration(declaration string, budget *parseBudget) []string 
 	if len(rawListener.errors) > 0 {
 		return shortenBatchSyntaxErrors(rawListener.errors, budget)
 	}
-	// Function bodies in let declarations are parsed as part of the declaration,
-	// before the main-query normalizer can rewrite bracket selectors. Normalize
-	// only the parser's private copy here; retain the raw tokens above for
-	// declaration validation and keep the caller's authored source untouched.
-	parserQuery := normalizeBatchFunctionBodySelectors(query, tokens, budget)
+	// Let declarations are parsed before the main-query normalizer can repair
+	// compact datatable rows or function-body selectors. Normalize only the
+	// parser's private copy here; retain raw tokens for declaration checks and
+	// keep the caller's authored source untouched.
+	parserQuery := normalizeBatchDatatableRows(query, tokens, budget)
 	listener := &errorListener{budget: budget}
 	parserStream := rawStream
+	parserTokens := tokens
 	if parserQuery != query {
 		parserStream = preflight(parserQuery, budget, true, listener)
+		hideBatchNormalizationMarkers(parserStream, budget)
+		parserTokens = parserStream.GetAllTokens()
+	}
+	selectorQuery := normalizeBatchFunctionBodySelectors(parserQuery, parserTokens, budget)
+	if selectorQuery != parserQuery {
+		parserQuery = selectorQuery
+		parserStream = preflight(parserQuery, budget, true, listener)
+		hideBatchNormalizationMarkers(parserStream, budget)
 	}
 	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: parserStream, budget: budget})
 	parser.RemoveErrorListeners()
@@ -231,6 +240,143 @@ func validateBatchDeclaration(declaration string, budget *parseBudget) []string 
 		return shortenBatchSyntaxErrors(listener.errors, budget)
 	}
 	return listener.errors
+}
+
+// normalizeBatchDatatableRows splits compact datatable row lists that the
+// lexer otherwise treats as bracket-quoted identifiers (for example [1] or
+// ['x']). The marker comment prevents the quoted-identifier alternatives
+// from consuming the row payload. It exists only in this private parser copy.
+func normalizeBatchDatatableRows(query string, tokens []antlr.Token, budget *parseBudget) string {
+	byteOffsets := newKQLRuneByteIndex(query, budget)
+	toByte := func(offset int) int {
+		if offset < 0 || offset >= len(byteOffsets) {
+			return len(query)
+		}
+		return byteOffsets[offset]
+	}
+	var output strings.Builder
+	lastCopied := 0
+	changed := false
+	for i, token := range tokens {
+		budget.step()
+		if token.GetChannel() != antlr.TokenDefaultChannel || token.GetTokenType() != KQLLexerQUOTED_IDENTIFIER || i == 0 || !batchPreviousDefaultTokenIs(tokens, i, KQLLexerRPAREN, budget) || !batchDatatableCallClose(tokens, i, budget) {
+			continue
+		}
+		text := token.GetText()
+		if len(text) < 2 || text[0] != '[' || text[len(text)-1] != ']' || strings.ContainsAny(text, "\r\n") {
+			continue
+		}
+		start, end := toByte(token.GetStart()), toByte(token.GetStop()+1)
+		if start < lastCopied || end <= start || end > len(query) {
+			continue
+		}
+		if !changed {
+			budget.reserveWork(len(query))
+			output.Grow(len(query) + len(text))
+			changed = true
+		}
+		output.WriteString(query[lastCopied : start+1])
+		output.WriteString("\n/*__batch_datatable_rows__*/\n")
+		output.WriteString(normalizeBatchDatatableRowStringQuotes(query[start+1 : end-1]))
+		output.WriteString("\n]")
+		lastCopied = end
+	}
+	if !changed {
+		return query
+	}
+	output.WriteString(query[lastCopied:])
+	return output.String()
+}
+
+// normalizeBatchDatatableRowStringQuotes rewrites doubled quote escapes in
+// ordinary literals to the equivalent backslash escape understood by this
+// parser grammar. Verbatim literals keep their doubled-quote spelling.
+func normalizeBatchDatatableRowStringQuotes(raw string) string {
+	var output strings.Builder
+	lastCopied := 0
+	changed := false
+	for i, quote, verbatim := 0, byte(0), false; i < len(raw); {
+		if quote == 0 {
+			if strings.HasPrefix(raw[i:], `"""`) || strings.HasPrefix(raw[i:], "```") {
+				delimiter := raw[i : i+3]
+				closing := strings.Index(raw[i+3:], delimiter)
+				if closing < 0 {
+					break
+				}
+				i += closing + 6
+				continue
+			}
+			if raw[i] == '\'' || raw[i] == '"' {
+				quote = raw[i]
+				verbatim = i > 0 && raw[i-1] == '@'
+			}
+			i++
+			continue
+		}
+		if !verbatim && raw[i] == '\\' && i+1 < len(raw) {
+			i += 2
+			continue
+		}
+		if raw[i] != quote {
+			i++
+			continue
+		}
+		runEnd := i + 1
+		for runEnd < len(raw) && raw[runEnd] == quote {
+			runEnd++
+		}
+		runLength := runEnd - i
+		if !verbatim && runLength >= 2 {
+			if !changed {
+				output.Grow(len(raw) + 2)
+				changed = true
+			}
+			output.WriteString(raw[lastCopied:i])
+			pairs := runLength / 2
+			for range pairs {
+				output.WriteByte('\\')
+				output.WriteByte(quote)
+			}
+			if runLength%2 != 0 {
+				output.WriteByte(quote)
+				quote = 0
+			}
+			lastCopied = runEnd
+		} else if runLength%2 != 0 {
+			quote = 0
+		}
+		i = runEnd
+	}
+	if !changed {
+		return raw
+	}
+	output.WriteString(raw[lastCopied:])
+	return output.String()
+}
+
+func batchPreviousDefaultTokenIs(tokens []antlr.Token, at, kind int, budget *parseBudget) bool {
+	for i := at - 1; i >= 0; i-- {
+		budget.step()
+		if tokens[i].GetChannel() == antlr.TokenDefaultChannel && tokens[i].GetTokenType() != antlr.TokenEOF {
+			return tokens[i].GetTokenType() == kind
+		}
+	}
+	return false
+}
+
+// Authored block comments have already been rejected from the original token
+// stream. The marker is the only block comment introduced into parserQuery.
+func hideBatchNormalizationMarkers(stream *antlr.CommonTokenStream, budget *parseBudget) {
+	tokens := stream.GetAllTokens()
+	for i, token := range tokens {
+		budget.step()
+		if token.GetTokenType() == KQLLexerBLOCK_COMMENT && token.GetText() == "/*__batch_datatable_rows__*/" {
+			marker := antlr.NewCommonToken(token.GetSource(), token.GetTokenType(), antlr.TokenHiddenChannel, token.GetStart(), token.GetStop())
+			marker.SetText(token.GetText())
+			marker.SetTokenIndex(token.GetTokenIndex())
+			tokens[i] = marker
+		}
+	}
 }
 
 // normalizeBatchFunctionBodySelectors adapts only postfix selector tokens in
@@ -266,6 +412,13 @@ func normalizeBatchFunctionBodySelectors(query string, tokens []antlr.Token, bud
 		} else if kind == KQLLexerRBRACE && len(functionScopes) > 0 {
 			functionScopes = functionScopes[:len(functionScopes)-1]
 		} else if kind == KQLLexerQUOTED_IDENTIFIER && len(functionScopes) > 0 && functionScopes[len(functionScopes)-1] && batchSelectorBaseToken(previous) {
+			// A compact datatable row list is lexed as QUOTED_IDENTIFIER when
+			// it has no whitespace (for example, [1]). It is the row payload of
+			// datatable(...), not a postfix selector, even inside a function.
+			if batchDatatableCallClose(tokens, i, budget) {
+				previous = token
+				continue
+			}
 			raw := token.GetText()
 			if strings.HasPrefix(raw, "[") && strings.HasSuffix(raw, "]") {
 				start := toByte(token.GetStart())
@@ -320,6 +473,47 @@ func normalizeBatchFunctionBodySelectors(query string, tokens []antlr.Token, bud
 	}
 	output.WriteString(query[lastCopied:])
 	return output.String()
+}
+
+// batchDatatableCallClose reports whether the prior significant token closes
+// a datatable(...) schema call. The bracket token after that call begins the
+// row list and must remain authored syntax during declaration validation.
+func batchDatatableCallClose(tokens []antlr.Token, bracketIndex int, budget *parseBudget) bool {
+	if bracketIndex <= 0 || bracketIndex > len(tokens) {
+		return false
+	}
+	closeIndex := bracketIndex - 1
+	for closeIndex >= 0 && (tokens[closeIndex].GetChannel() != antlr.TokenDefaultChannel || tokens[closeIndex].GetTokenType() == antlr.TokenEOF) {
+		budget.step()
+		closeIndex--
+	}
+	if closeIndex < 0 || tokens[closeIndex].GetTokenType() != KQLLexerRPAREN {
+		return false
+	}
+	depth := 0
+	for i := closeIndex; i >= 0; i-- {
+		token := tokens[i]
+		if token.GetChannel() != antlr.TokenDefaultChannel || token.GetTokenType() == antlr.TokenEOF {
+			budget.step()
+			continue
+		}
+		switch token.GetTokenType() {
+		case KQLLexerRPAREN:
+			depth++
+		case KQLLexerLPAREN:
+			depth--
+			if depth == 0 {
+				callee := i - 1
+				for callee >= 0 && tokens[callee].GetChannel() != antlr.TokenDefaultChannel {
+					budget.step()
+					callee--
+				}
+				return callee >= 0 && strings.EqualFold(tokens[callee].GetText(), "datatable")
+			}
+		}
+		budget.step()
+	}
+	return false
 }
 
 func batchIdentifierFollows(tokens []antlr.Token, at, endRune int, budget *parseBudget) bool {

@@ -3,6 +3,72 @@
   "reference_version": "12.4.1",
   "cases": [
     {
+      "name": "compact datatable rows in let batch declaration",
+      "query": "let U=datatable(v:long)[1]; T | extend X=1",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "compact string datatable row in let batch declaration",
+      "query": "let U=datatable(v:string)['é']; T | where v=='é'",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "escaped quote compact string datatable row in let batch declaration",
+      "query": "let U=datatable(v:string)['a''b']; T | extend X=1",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "escaped quote compact double-quoted datatable row",
+      "query": "let U=datatable(v:string)[\"a\"\"b\"]; T | extend X=1",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "escaped quote compact verbatim datatable row",
+      "query": "let U=datatable(v:string)[@'a''b']; T | extend X=1",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "multiline compact datatable row with repeated quotes",
+      "query": "let U=datatable(v:string)[\"\"\"a\"\"b\"\"\"]; T | extend X=1",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "empty compact string datatable row",
+      "query": "let U=datatable(v:string)['']; T | extend X=1",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "compact datatable rows in nested function let declaration",
+      "query": "let F=(){let U=datatable(v:long)[1]; U}; F() | where v==1",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "compact string datatable row in nested function declaration",
+      "query": "let F=(){datatable(v:string)['é']}; F() | where v=='é'",
+      "valid": true,
+      "batch": true
+    },
+    {
+      "name": "missing comma in compact datatable rows in let declaration",
+      "query": "let U=datatable(v:long)[1 2]; T | extend X=1",
+      "valid": false,
+      "batch": true
+    },
+    {
+      "name": "missing comma in compact datatable rows in nested function let declaration",
+      "query": "let F=(){let U=datatable(v:long)[1 2]; U}; F() | where v==1",
+      "valid": false,
+      "batch": true
+    },
+    {
       "name": "single-quoted static selector with whitespace in project expression",
       "query": "T | project A=Payload ['key']",
       "valid": true
