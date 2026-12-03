@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/antlr4-go/antlr/v4"
 )
 
 func TestReachableScalarTabularSubqueriesMakeDataflowIncomplete(t *testing.T) {
@@ -168,7 +170,7 @@ let S='toscalar(W|count)'; toscalar(U|count)}; T|where A==F()`,
 }
 
 func TestScalarFormalInventoryHonorsCancellationAndBudgets(t *testing.T) {
-	query := `let F=(Tab:(v:long)){toscalar(Tab|count)}; V | where a==F(U)`
+	query := `let F=(Tab:(v:long)){toscalar(Tab|count)}; let Outer=(){let Alias=U; let Alias2=Alias; F(Alias2)}; V | where a==Outer()`
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if got := ExtractConditionsContext(ctx, query); len(got.Errors) == 0 || !strings.Contains(got.Errors[0], "context canceled") || len(got.Conditions) != 0 {
@@ -185,6 +187,93 @@ func TestScalarFormalInventoryHonorsCancellationAndBudgets(t *testing.T) {
 				t.Fatalf("budget exhaustion returned partial results: %+v", got)
 			}
 		})
+	}
+}
+
+func TestNestedTabularFormalAliasForwarding(t *testing.T) {
+	queries := []struct {
+		name    string
+		query   string
+		sources []string
+	}{
+		{
+			name:    "formal passed through local alias",
+			query:   `let F=(Tab:(v:long)){toscalar(Tab|count)}; let Outer=(A:(v:long)){let Alias=A; F(Alias)}; V | where a==Outer(U)`,
+			sources: []string{"V", "U"},
+		},
+		{
+			name:    "multi-hop aliases",
+			query:   `let F=(Tab:(v:long)){toscalar(Tab|count)}; let Outer=(){let Alias=U; let Alias2=Alias; F(Alias2)}; V | where a==Outer()`,
+			sources: []string{"V", "U"},
+		},
+		{
+			name:    "declaration scope survives nested shadow",
+			query:   `let F=(Tab:(v:long)){toscalar(Tab|count)}; let Outer=(){let A=U; let Alias=A; let Inner=(){let A=W; F(Alias)}; Inner()}; V | where a==Outer()`,
+			sources: []string{"V", "U"},
+		},
+	}
+	for _, tc := range queries {
+		t.Run(tc.name, func(t *testing.T) {
+			if errors := Validate(tc.query); len(errors) != 0 {
+				t.Fatalf("KQL rejected by syntax validator: %v", errors)
+			}
+			extract := ExtractConditions(tc.query)
+			extractContext := ExtractConditionsContext(context.Background(), tc.query)
+			analyze := AnalyzeQuery(tc.query)
+			analyzeContext := AnalyzeQueryContext(context.Background(), tc.query)
+			for api, result := range map[string]struct {
+				errors  []string
+				sources []string
+				flow    *QueryDataflow
+			}{
+				"extract":         {extract.Errors, extract.DataSources, extract.Dataflow},
+				"extract context": {extractContext.Errors, extractContext.DataSources, extractContext.Dataflow},
+				"analyze":         {analyze.Errors, analyze.DataSources, analyze.Dataflow},
+				"analyze context": {analyzeContext.Errors, analyzeContext.DataSources, analyzeContext.Dataflow},
+			} {
+				if !reflect.DeepEqual(result.sources, tc.sources) {
+					t.Errorf("%s sources = %q, want %q", api, result.sources, tc.sources)
+				}
+				if len(result.errors) == 0 || result.flow != nil && result.flow.Complete {
+					t.Errorf("%s should retain incomplete hidden-subquery metadata: errors=%q flow=%+v", api, result.errors, result.flow)
+				}
+			}
+		})
+	}
+}
+
+func TestScalarFormalAliasForwardingInBatch(t *testing.T) {
+	query := `let F=(Tab:(v:long)){toscalar(Tab|count)}; let Outer=(A:(v:long)){let Alias=A; F(Alias)}; V | where a==Outer(U);`
+	for name, result := range map[string]*ParseBatchResult{
+		"batch":         ParseBatch(query),
+		"batch context": ParseBatchContext(context.Background(), query),
+	} {
+		if len(result.Errors) != 0 || len(result.Results) != 1 || result.Results[0].Result == nil {
+			t.Fatalf("%s result = %+v", name, result)
+		}
+		if got, want := result.Results[0].Result.DataSources, []string{"V", "U"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s sources = %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestResolveScalarActualStopsAliasCycles(t *testing.T) {
+	stream := antlr.NewCommonTokenStream(NewKQLLexer(antlr.NewInputStream("A B")), antlr.TokenDefaultChannel)
+	stream.Fill()
+	tokens := stream.GetAllTokens()
+	if len(tokens) < 2 || !isKQLNameToken(tokens[0]) || !isKQLNameToken(tokens[1]) {
+		t.Fatalf("cycle test tokens = %#v", tokens)
+	}
+	a := &scalarSubqueryScope{name: "A"}
+	b := &scalarSubqueryScope{name: "B"}
+	a.binding = scalarSubqueryBinding{tabular: true, rhs: []antlr.Token{tokens[1]}, env: b}
+	b.binding = scalarSubqueryBinding{tabular: true, rhs: []antlr.Token{tokens[0]}, env: a}
+
+	budget, cancel := newParseBudget(context.Background(), defaultParseLimits())
+	defer cancel()
+	got := resolveScalarActual([]antlr.Token{tokens[0]}, a, nil, budget)
+	if len(got) != 0 {
+		t.Fatalf("cyclic aliases resolved to %q; want fail-closed empty result", got[0].GetText())
 	}
 }
 

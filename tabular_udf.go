@@ -325,6 +325,7 @@ type scalarSubqueryScope struct {
 	parent  *scalarSubqueryScope
 	name    string
 	binding scalarSubqueryBinding
+	origin  *scalarSubqueryScope
 }
 
 func scalarBodyName(token antlr.Token, budget *parseBudget) string {
@@ -336,13 +337,18 @@ func scalarBodyName(token antlr.Token, budget *parseBudget) string {
 }
 
 func scalarSubqueryLookup(scope *scalarSubqueryScope, name string, budget *parseBudget) (scalarSubqueryBinding, bool) {
+	binding, _, found := scalarSubqueryLookupScope(scope, name, budget)
+	return binding, found
+}
+
+func scalarSubqueryLookupScope(scope *scalarSubqueryScope, name string, budget *parseBudget) (scalarSubqueryBinding, *scalarSubqueryScope, bool) {
 	for current := scope; current != nil; current = current.parent {
 		budget.step()
 		if current.name == name {
-			return current.binding, true
+			return current.binding, current, true
 		}
 	}
-	return scalarSubqueryBinding{}, false
+	return scalarSubqueryBinding{}, nil, false
 }
 
 func scalarCallArguments(expression []antlr.Token, nameIndex int, budget *parseBudget) ([][]antlr.Token, bool) {
@@ -390,33 +396,67 @@ func cloneScalarSubqueryPrefix(scope, stop, parent *scalarSubqueryScope, budget 
 		return parent
 	}
 	budget.reserveMetadata(1, len(scope.name))
-	clone := &scalarSubqueryScope{name: scope.name, binding: scope.binding}
+	clone := &scalarSubqueryScope{name: scope.name, binding: scope.binding, origin: scope}
 	clone.parent = cloneScalarSubqueryPrefix(scope.parent, stop, parent, budget)
 	return clone
 }
 
+func capturedScalarSubqueryScope(scope, active *scalarSubqueryScope, budget *parseBudget) *scalarSubqueryScope {
+	if scope == nil {
+		return nil
+	}
+	for current := active; current != nil; current = current.parent {
+		budget.step()
+		if current == scope || current.origin == scope {
+			return current
+		}
+	}
+	return scope
+}
+
 func resolveScalarActual(actual []antlr.Token, env, locals *scalarSubqueryScope, budget *parseBudget) []antlr.Token {
-	for len(actual) >= 2 && actual[0].GetTokenType() == KQLLexerLPAREN && matchingKQLToken(actual, 0, budget) == len(actual)-1 {
-		actual = actual[1 : len(actual)-1]
+	current := actual
+	currentEnv, currentLocals := env, locals
+	budget.reserveMetadata(1, 0)
+	visited := make(map[*scalarSubqueryScope]bool)
+	for {
+		for len(current) >= 2 && current[0].GetTokenType() == KQLLexerLPAREN && matchingKQLToken(current, 0, budget) == len(current)-1 {
+			current = current[1 : len(current)-1]
+		}
+		if len(current) != 1 || (!isKQLNameToken(current[0]) && current[0].GetTokenType() != KQLLexerCLIENT_PARAMETER) {
+			return current
+		}
+		name := scalarBodyName(current[0], budget)
+		binding, owner, found := scalarSubqueryLookupScope(currentLocals, name, budget)
+		if !found {
+			binding, owner, found = scalarSubqueryLookupScope(currentEnv, name, budget)
+		}
+		if !found {
+			return current
+		}
+		if visited[owner] {
+			return nil
+		}
+		budget.reserveMetadata(1, 0)
+		visited[owner] = true
+		if binding.formal {
+			if len(binding.actual) == 0 {
+				return current
+			}
+			// Actual tokens are authored in the invocation that supplied them.
+			current = binding.actual
+			continue
+		}
+		if !binding.tabular || binding.function || len(binding.rhs) == 0 {
+			return current
+		}
+		// A let alias keeps the lexical environment visible at its declaration.
+		// Invocation clones carry the actuals for captured formals, so map the
+		// captured prefix back to that live clone before resolving the RHS.
+		current = binding.rhs
+		currentEnv = binding.env
+		currentLocals = capturedScalarSubqueryScope(binding.localEnv, currentLocals, budget)
 	}
-	if len(actual) != 1 || (!isKQLNameToken(actual[0]) && actual[0].GetTokenType() != KQLLexerCLIENT_PARAMETER) {
-		return actual
-	}
-	name := scalarBodyName(actual[0], budget)
-	binding, found := scalarSubqueryLookup(locals, name, budget)
-	if !found {
-		binding, found = scalarSubqueryLookup(env, name, budget)
-	}
-	if !found {
-		return actual
-	}
-	if binding.formal && len(binding.actual) > 0 {
-		return binding.actual
-	}
-	if binding.tabular && !binding.function && len(binding.rhs) > 0 {
-		return binding.rhs
-	}
-	return actual
 }
 
 func scalarInvocationLocals(function scalarSubqueryBinding, args [][]antlr.Token, env, locals *scalarSubqueryScope, budget *parseBudget) *scalarSubqueryScope {
