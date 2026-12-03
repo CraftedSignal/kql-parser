@@ -535,7 +535,7 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 				break
 			}
 			expression, ok := b.owners.rhsSource(item)
-			if !ok && item.AS() != nil {
+			if !ok {
 				expression, ok = b.owners.authoredContext(item.Expression(), b.budget)
 			}
 			if !ok {
@@ -1144,11 +1144,11 @@ func (b *kqlDataflowBuilder) annotateLeaves() {
 		if leaf == nil || leaf.Search == nil {
 			continue
 		}
-		stage, ok := findStage(ctx)
-		if !ok {
-			if index, found := b.stageBySearch[ctx]; found {
-				stage, ok = b.flow.Stages[index], true
-			}
+		stage, ok := DataflowStage{}, false
+		if index, found := b.stageBySearch[ctx]; found {
+			stage, ok = b.flow.Stages[index], true
+		} else if index, found := b.stageByPosition[dataflowOperatorInfo{Pipeline: leaf.Search.Pipeline, PipeStage: leaf.Search.PipeStage}]; found {
+			stage, ok = b.flow.Stages[index], true
 		}
 		if !ok || len(stage.Inputs) == 0 {
 			continue
