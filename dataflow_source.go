@@ -1044,12 +1044,35 @@ func applyKQLSourceEdits(src *kqlMappedSource, edits []kqlSourceEdit, budget *pa
 	out := &kqlMappedSource{Original: src.Original, Occurrences: append([]kqlSourceOccurrence(nil), src.Occurrences...), SelectedOwnerID: src.SelectedOwnerID, Protected: src.Protected}
 	var pieces []kqlSourcePiece
 	var builder strings.Builder
+	// Source edits can copy ranges in arbitrary order. Index piece boundaries
+	// once so each range visits only its intersecting pieces, rather than
+	// rescanning the entire prefix for every edit.
+	var pieceEnds []int
 	appendRange := func(lo, hi int) {
 		if lo == hi {
 			return
 		}
-		at := 0
-		for _, piece := range src.Pieces {
+		at, first := 0, 0
+		if len(src.Pieces) > 1 {
+			if pieceEnds == nil {
+				budget.reserveWork(len(src.Pieces))
+				pieceEnds = make([]int, len(src.Pieces))
+				end := 0
+				for i, piece := range src.Pieces {
+					budget.step()
+					end += len(piece.Text)
+					pieceEnds[i] = end
+				}
+			}
+			first = sort.Search(len(pieceEnds), func(i int) bool {
+				budget.step()
+				return pieceEnds[i] > lo
+			})
+			if first > 0 {
+				at = pieceEnds[first-1]
+			}
+		}
+		for _, piece := range src.Pieces[first:] {
 			budget.step()
 			end := at + len(piece.Text)
 			if end <= lo {

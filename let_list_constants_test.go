@@ -119,3 +119,32 @@ func TestEmbeddedLetListProofSharesWork(t *testing.T) {
 		t.Fatalf("proof work=%d for 1000 items", budget.work)
 	}
 }
+
+// The output allowance is widened only for this complexity regression: each
+// authored reference retains its existing provenance output charges.
+func TestEmbeddedLetListConstantsMappingWork(t *testing.T) {
+	query := `let a="x"; T | where field in (` + strings.Repeat(`a,`, 999) + `a)`
+	limits := defaultParseLimits()
+	limits.maxWork = 600000
+	limits.maxOutputItems = 10000
+	got := extractConditionsContext(context.Background(), query, limits)
+	if len(got.Errors) > 0 || len(got.Conditions) != 1 || len(got.Conditions[0].Alternatives) != 1000 {
+		t.Fatalf("indexed source mapping failed: conditions=%d errors=%v", len(got.Conditions), got.Errors)
+	}
+}
+
+func TestEmbeddedLetListHiddenSourceInChild(t *testing.T) {
+	query := `let a=h"α" "β"; T | join (U | where field in (a,"γ")) on K`
+	got := ExtractConditions(query)
+	if len(got.Errors) > 0 || len(got.Joins) != 1 || got.Joins[0].Subsearch == nil {
+		t.Fatalf("child missing: %+v", got)
+	}
+	child := got.Joins[0].Subsearch
+	if len(child.Conditions) != 1 || child.Conditions[0].RHS == nil || len(child.Conditions[0].RHS.Items) != 2 {
+		t.Fatalf("child conditions=%+v", child.Conditions)
+	}
+	item := child.Conditions[0].RHS.Items[0]
+	if item.Source != `h"α" "β"` || item.Binding != "a" || item.Value != "αβ" {
+		t.Fatalf("child source lost: %+v", item)
+	}
+}
