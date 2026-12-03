@@ -40,20 +40,15 @@ func TestKustoReferenceToscalarBindings(t *testing.T) {
 				"extract": {a.DataSources, a.Dataflow, a.Errors}, "extract context": {b.DataSources, b.Dataflow, b.Errors},
 				"analyze": {c.DataSources, c.Dataflow, c.Errors}, "analyze context": {d.DataSources, d.Dataflow, d.Errors},
 			}
-			// ParseBatch currently rejects compact datatable rows during its
-			// separate declaration validation; that syntax gap is independent of
-			// the binding behavior tested here.
-			if !strings.Contains(tc.Query, "datatable(") {
-				for name, batch := range map[string]*ParseBatchResult{
-					"batch": ParseBatch(tc.Query), "batch context": ParseBatchContext(context.Background(), tc.Query),
-				} {
-					if len(batch.Errors) != 0 || len(batch.Results) != 1 || batch.Results[0].Result == nil {
-						t.Errorf("%s unexpected batch result: %+v", name, batch)
-						continue
-					}
-					r := batch.Results[0].Result
-					results[name] = result{r.DataSources, r.Dataflow, r.Errors}
+			for name, batch := range map[string]*ParseBatchResult{
+				"batch": ParseBatch(tc.Query), "batch context": ParseBatchContext(context.Background(), tc.Query),
+			} {
+				if len(batch.Errors) != 0 || len(batch.Results) != 1 || batch.Results[0].Result == nil {
+					t.Errorf("%s unexpected batch result: %+v", name, batch)
+					continue
 				}
+				r := batch.Results[0].Result
+				results[name] = result{r.DataSources, r.Dataflow, r.Errors}
 			}
 			for name, got := range results {
 				if !reflect.DeepEqual(got.sources, tc.Sources) {
