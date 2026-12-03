@@ -684,11 +684,17 @@ server schema.
 When a reachable scalar user-defined function contains a `toscalar()` tabular
 subquery, source discovery includes authored sources in that function body and
 the nested lets/functions that the body actually references; unused local
-function bodies remain excluded. A formal parameter is not itself reported as
-a physical source. The extractor does not yet resolve actual table arguments
-passed to tabular formals (for example, the `U` in `F(U)`), so those references
-may be absent. Such reachable scalar subqueries retain an incomplete-dataflow
-diagnostic; their source inventory is not complete.
+function bodies remain excluded. Calls to reachable scalar functions also
+contribute resolvable positional actuals bound to tabular formals, including
+formals unused in the function body. Binding follows call-site lexical scope,
+aliases, nested formal forwarding, and each reachable invocation; physical
+sources and wildcard patterns retain authored order and are de-duplicated. A
+formal parameter is not itself reported as a physical source. This inventory
+does not resolve actuals whose table-versus-column role or binding cannot be
+established structurally, and unsupported or unresolved expressions may omit
+references. Those names are not invented as definite physical sources; the
+existing incomplete-dataflow diagnostics remain applicable to reachable
+`toscalar()` cases whose rowset dependency cannot be resolved.
 
 [Wildcard union source selectors](https://learn.microsoft.com/en-us/kusto/query/union-operator)
 are preserved separately in `DataSourcePatterns`

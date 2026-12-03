@@ -20,6 +20,8 @@ type tabularUDFUsage struct {
 	scalarFunctionDecls     map[int]bool
 	scalarSubquery          bool
 	scalarSubqueryAmbiguous bool
+	formalSources           []string
+	formalPatterns          []string
 }
 
 func significantKQLTokens(tokens []antlr.Token, budget *parseBudget) []antlr.Token {
@@ -219,13 +221,13 @@ func usedTabularUDFs(declarations, usages antlr.Tree, tokens []antlr.Token, budg
 		resolve(reference.name, reference.bare)
 	}
 	if len(usage.functions) == 0 {
-		usage.scalarSubquery, usage.scalarSubqueryAmbiguous, usage.scalarFunctionDecls = reachableScalarSubquery(query, usages, tokens, budget)
+		usage.scalarSubquery, usage.scalarSubqueryAmbiguous, usage.scalarFunctionDecls, usage.formalSources, usage.formalPatterns = reachableScalarSubquery(query, usages, tokens, budget)
 		if !usage.scalarSubquery {
 			return nil
 		}
 		return usage
 	}
-	usage.scalarSubquery, usage.scalarSubqueryAmbiguous, usage.scalarFunctionDecls = reachableScalarSubquery(query, usages, tokens, budget)
+	usage.scalarSubquery, usage.scalarSubqueryAmbiguous, usage.scalarFunctionDecls, usage.formalSources, usage.formalPatterns = reachableScalarSubquery(query, usages, tokens, budget)
 	return usage
 }
 
@@ -309,6 +311,14 @@ type scalarSubqueryBinding struct {
 	formal             bool
 	id                 string
 	declarationToken   int
+	formals            []scalarSubqueryFormal
+	actual             []antlr.Token
+	captureEnv         *scalarSubqueryScope
+}
+
+type scalarSubqueryFormal struct {
+	name    string
+	tabular bool
 }
 
 type scalarSubqueryScope struct {
@@ -335,7 +345,104 @@ func scalarSubqueryLookup(scope *scalarSubqueryScope, name string, budget *parse
 	return scalarSubqueryBinding{}, false
 }
 
-func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.Token, budget *parseBudget) (bool, bool, map[int]bool) {
+func scalarCallArguments(expression []antlr.Token, nameIndex int, budget *parseBudget) ([][]antlr.Token, bool) {
+	if nameIndex+1 >= len(expression) || expression[nameIndex+1].GetTokenType() != KQLLexerLPAREN {
+		return nil, false
+	}
+	close := matchingParen(expression, nameIndex+1, budget)
+	if close < 0 {
+		return nil, false
+	}
+	var args [][]antlr.Token
+	start, paren, bracket, brace := nameIndex+2, 0, 0, 0
+	for i := nameIndex + 2; i < close; i++ {
+		budget.step()
+		switch expression[i].GetTokenType() {
+		case KQLLexerLPAREN:
+			paren++
+		case KQLLexerRPAREN:
+			paren--
+		case KQLLexerLBRACKET:
+			bracket++
+		case KQLLexerRBRACKET:
+			bracket--
+		case KQLLexerLBRACE:
+			brace++
+		case KQLLexerRBRACE:
+			brace--
+		case KQLLexerCOMMA:
+			if paren == 0 && bracket == 0 && brace == 0 {
+				budget.reserveMetadata(1, 16)
+				args = append(args, expression[start:i])
+				start = i + 1
+			}
+		}
+	}
+	if start < close || len(args) > 0 {
+		budget.reserveMetadata(1, 16)
+		args = append(args, expression[start:close])
+	}
+	return args, true
+}
+
+func cloneScalarSubqueryPrefix(scope, stop, parent *scalarSubqueryScope, budget *parseBudget) *scalarSubqueryScope {
+	if scope == nil || scope == stop {
+		return parent
+	}
+	budget.reserveMetadata(1, len(scope.name))
+	clone := &scalarSubqueryScope{name: scope.name, binding: scope.binding}
+	clone.parent = cloneScalarSubqueryPrefix(scope.parent, stop, parent, budget)
+	return clone
+}
+
+func resolveScalarActual(actual []antlr.Token, env, locals *scalarSubqueryScope, budget *parseBudget) []antlr.Token {
+	for len(actual) >= 2 && actual[0].GetTokenType() == KQLLexerLPAREN && matchingKQLToken(actual, 0, budget) == len(actual)-1 {
+		actual = actual[1 : len(actual)-1]
+	}
+	if len(actual) != 1 || (!isKQLNameToken(actual[0]) && actual[0].GetTokenType() != KQLLexerCLIENT_PARAMETER) {
+		return actual
+	}
+	name := scalarBodyName(actual[0], budget)
+	binding, found := scalarSubqueryLookup(locals, name, budget)
+	if !found {
+		binding, found = scalarSubqueryLookup(env, name, budget)
+	}
+	if !found {
+		return actual
+	}
+	if binding.formal && len(binding.actual) > 0 {
+		return binding.actual
+	}
+	if binding.tabular && !binding.function && len(binding.rhs) > 0 {
+		return binding.rhs
+	}
+	return actual
+}
+
+func scalarInvocationLocals(function scalarSubqueryBinding, args [][]antlr.Token, env, locals *scalarSubqueryScope, budget *parseBudget) *scalarSubqueryScope {
+	parent := function.env
+	if function.captureEnv != nil && locals != nil {
+		parent = locals
+	}
+	invocation := cloneScalarSubqueryPrefix(function.localEnv, function.captureEnv, parent, budget)
+	for index, formal := range function.formals {
+		if index >= len(args) {
+			continue
+		}
+		actual := resolveScalarActual(args[index], env, locals, budget)
+		for scope := invocation; scope != nil; scope = scope.parent {
+			budget.step()
+			if scope.name == formal.name && scope.binding.formal {
+				budget.reserveMetadata(len(actual), 16)
+				scope.binding.actual = actual
+				break
+			}
+		}
+	}
+	return invocation
+}
+
+func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.Token, budget *parseBudget) (bool, bool, map[int]bool, []string, []string) {
 	astTabular := make(map[int]bool)
 	astScalarFormal := make(map[int]bool)
 	var parameterScope *scalarSubqueryScope
@@ -389,7 +496,7 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 	var parseBinding func([]antlr.Token, *scalarSubqueryScope, string, *scalarSubqueryScope) scalarSubqueryBinding
 	parseBinding = func(rhs []antlr.Token, env *scalarSubqueryScope, id string, captured *scalarSubqueryScope) scalarSubqueryBinding {
 		budget.reserveMetadata(3, 0)
-		entry := scalarSubqueryBinding{rhs: rhs, env: env, localEnv: captured, id: id}
+		entry := scalarSubqueryBinding{rhs: rhs, env: env, localEnv: captured, captureEnv: captured, id: id}
 		if open, close, bodyClose, candidate := tabularFunctionShape(rhs, budget); candidate {
 			entry.function = true
 			entry.tabular = provenTabularFunctionBody(rhs, close, bodyClose, budget)
@@ -411,6 +518,8 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 					name := tabularBindingName(rhs[j].GetText(), budget)
 					tabularFormal := j+2 < close && rhs[j+1].GetTokenType() == KQLLexerCOLON && rhs[j+2].GetTokenType() == KQLLexerLPAREN
 					budget.reserveMetadata(1, len(name))
+					budget.reserveMetadataStrings(1, name)
+					entry.formals = append(entry.formals, scalarSubqueryFormal{name: name, tabular: tabularFormal})
 					formal := scalarSubqueryBinding{formal: true, tabular: tabularFormal}
 					entry.localEnv = &scalarSubqueryScope{parent: entry.localEnv, name: name, binding: formal}
 					paramExpected = false
@@ -512,7 +621,7 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 		rhsStart := i + 3
 		rhsEnd := findLetRHSBoundary(tokens, rhsStart, budget)
 		if rhsEnd < rhsStart {
-			return false, false, nil
+			return false, false, nil, nil, nil
 		}
 		budget.reserveMetadata(1, len(name)+32)
 		entryID := "let@" + strconv.Itoa(tokens[i+1].GetTokenIndex()) + ":" + name
@@ -533,14 +642,63 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 		break
 	}
 	if usageStart >= len(tokens) {
-		return false, false, nil
+		return false, false, nil, nil, nil
 	}
 	rootReferences := scalarExpressionReferenceTokens(usages, budget)
 
 	budget.reserveMetadata(1, 0)
-	visited := make(map[string]bool)
+	budget.reserveMetadata(2, 0)
+	active := make(map[string]bool)
 	selectedFunctions := make(map[int]bool)
 	ambiguousEncountered := false
+	budget.reserveMetadata(3, 0)
+	letNames := make(map[string]bool)
+	for i := 0; i+1 < len(tokens); i++ {
+		budget.step()
+		if tokens[i].GetTokenType() == KQLLexerLET && isKQLNameToken(tokens[i+1]) {
+			name := tabularBindingName(tokens[i+1].GetText(), budget)
+			budget.reserveMetadataStrings(1, name)
+			letNames[name] = true
+		}
+	}
+	var formalSources, formalPatterns []string
+	formalSourceSet, formalPatternSet := make(map[string]bool), make(map[string]bool)
+	collectFormalActuals := func(function scalarSubqueryBinding, args [][]antlr.Token, env, locals *scalarSubqueryScope) {
+		for index, formal := range function.formals {
+			budget.step()
+			if !formal.tabular || index >= len(args) || len(args[index]) == 0 {
+				continue
+			}
+			actual := resolveScalarActual(args[index], env, locals, budget)
+			if len(actual) == 0 || actual[0].GetInputStream() == nil {
+				continue
+			}
+			start := actual[0].GetStart()
+			stop := actual[len(actual)-1].GetStop()
+			if start < 0 || stop < start {
+				continue
+			}
+			budget.reserveWork(stop - start + 1)
+			text := actual[0].GetInputStream().GetText(start, stop)
+			actualSources, actualPatterns, _ := extractPortableSourceInventory(text, text, letNames, budget)
+			for _, source := range actualSources {
+				if !formalSourceSet[source] {
+					budget.reserveMetadataStrings(1, source)
+					budget.reserveOutput(1)
+					formalSourceSet[source] = true
+					formalSources = append(formalSources, source)
+				}
+			}
+			for _, pattern := range actualPatterns {
+				if !formalPatternSet[pattern] {
+					budget.reserveMetadataStrings(1, pattern)
+					budget.reserveOutput(1)
+					formalPatternSet[pattern] = true
+					formalPatterns = append(formalPatterns, pattern)
+				}
+			}
+		}
+	}
 	var inspect func([]antlr.Token, *scalarSubqueryScope, *scalarSubqueryScope, string, bool) bool
 	inspect = func(expression []antlr.Token, env, locals *scalarSubqueryScope, scope string, checkScalar bool) bool {
 		subqueryFound := false
@@ -573,57 +731,83 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 					continue
 				}
 				key := local.id
-				if !visited[key] {
-					budget.reserveMetadata(1, len(key))
-					visited[key] = true
-					if local.function {
-						if subqueryFound && i+1 < len(expression) && expression[i+1].GetTokenType() == KQLLexerLPAREN && local.declarationToken >= 0 {
+				if active[key] {
+					ambiguousEncountered = true
+					subqueryFound = true
+					continue
+				}
+				active[key] = true
+				if local.function {
+					args, isCall := scalarCallArguments(expression, i, budget)
+					if !isCall {
+						delete(active, key)
+						continue
+					}
+					if subqueryFound && local.declarationToken >= 0 {
+						budget.reserveMetadata(1, 0)
+						selectedFunctions[local.declarationToken] = true
+						collectFormalActuals(local, args, env, locals)
+					}
+					invocationLocals := scalarInvocationLocals(local, args, env, locals, budget)
+					if inspect(local.body, local.env, invocationLocals, key, true) {
+						if local.declarationToken >= 0 {
 							budget.reserveMetadata(1, 0)
 							selectedFunctions[local.declarationToken] = true
 						}
-						if inspect(local.body, local.env, local.localEnv, key, true) {
-							if local.declarationToken >= 0 {
-								budget.reserveMetadata(1, 0)
-								selectedFunctions[local.declarationToken] = true
-							}
-							return true
-						}
-					} else if inspect(local.rhs, local.env, local.localEnv, key, true) {
-						if local.declarationToken >= 0 {
-							selectedFunctions[local.declarationToken] = true
-						}
-						return true
+						collectFormalActuals(local, args, env, locals)
+						subqueryFound = true
 					}
+				} else if inspect(local.rhs, local.env, local.localEnv, key, true) {
+					if local.declarationToken >= 0 {
+						budget.reserveMetadata(1, 0)
+						selectedFunctions[local.declarationToken] = true
+					}
+					subqueryFound = true
 				}
+				delete(active, key)
 				continue
 			}
 			entry, ok := scalarSubqueryLookup(env, name, budget)
-			if !ok || visited[entry.id] {
+			if !ok {
 				continue
 			}
 			if entry.function && (i+1 >= len(expression) || expression[i+1].GetTokenType() != KQLLexerLPAREN) && (scope == "root" || len(expression) != 1) {
 				continue
 			}
+			if active[entry.id] {
+				ambiguousEncountered = true
+				subqueryFound = true
+				continue
+			}
 			budget.reserveMetadata(1, len(entry.id))
-			visited[entry.id] = true
+			active[entry.id] = true
 			if entry.function {
-				if subqueryFound && i+1 < len(expression) && expression[i+1].GetTokenType() == KQLLexerLPAREN && entry.declarationToken >= 0 {
+				args, isCall := scalarCallArguments(expression, i, budget)
+				if !isCall {
+					delete(active, entry.id)
+					continue
+				}
+				if subqueryFound && entry.declarationToken >= 0 {
 					budget.reserveMetadata(1, 0)
 					selectedFunctions[entry.declarationToken] = true
+					collectFormalActuals(entry, args, env, locals)
 				}
-				if inspect(entry.body, entry.env, entry.localEnv, entry.id, true) {
+				invocationLocals := scalarInvocationLocals(entry, args, env, locals, budget)
+				if inspect(entry.body, entry.env, invocationLocals, entry.id, true) {
 					if entry.declarationToken >= 0 {
 						budget.reserveMetadata(1, 0)
 						selectedFunctions[entry.declarationToken] = true
 					}
-					return true
+					collectFormalActuals(entry, args, env, locals)
+					subqueryFound = true
 				}
 			} else if inspect(entry.rhs, entry.env, entry.localEnv, entry.id, true) {
 				if entry.declarationToken >= 0 {
 					selectedFunctions[entry.declarationToken] = true
 				}
-				return true
+				subqueryFound = true
 			}
+			delete(active, entry.id)
 		}
 		return subqueryFound
 	}
@@ -649,7 +833,7 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 	// the public graph. Unknown bare names are deliberately ambiguous here:
 	// without catalog state they may be either a scalar binding or a table.
 	rootTabular, rootAmbiguous := classifyReachableToScalar(root, scalarSubqueryBindings, nil, false, budget)
-	return inspect(root, scalarSubqueryBindings, nil, "root", false) || possible || rootTabular || rootAmbiguous, possible || rootAmbiguous || ambiguousEncountered, selectedFunctions
+	return inspect(root, scalarSubqueryBindings, nil, "root", false) || possible || rootTabular || rootAmbiguous, possible || rootAmbiguous || ambiguousEncountered, selectedFunctions, formalSources, formalPatterns
 }
 
 func classifyReachableToScalar(tokens []antlr.Token, env, locals *scalarSubqueryScope, includePipes bool, budget *parseBudget) (bool, bool) {
