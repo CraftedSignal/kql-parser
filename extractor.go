@@ -2,6 +2,7 @@ package kql
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
@@ -386,6 +387,9 @@ func (l *errorListener) SyntaxError(recognizer antlr.Recognizer, offendingSymbol
 // normalizeQuery preprocesses a KQL query to normalize operators and functions that the parser doesn't handle well.
 // This converts case-sensitive operators and special functions to their standard forms for parsing purposes.
 func normalizeQuery(query string) string {
+	if !utf8.ValidString(query) {
+		return query
+	}
 	return normalize(query, false)
 }
 
@@ -7068,7 +7072,8 @@ func extractConditionsContext(ctx context.Context, query string, limits parseLim
 func extractConditionsContextOptions(ctx context.Context, query string, limits parseLimits, declarations bool) (result *ParseResult) {
 	defer func() {
 		if value := recover(); value != nil {
-			result = &ParseResult{Conditions: []Condition{}, Commands: []string{}, Errors: []string{parseFailure(value).Error()}}
+			err := parseFailure(value)
+			result = &ParseResult{Conditions: []Condition{}, Commands: []string{}, Errors: []string{err.Error()}, ExpressionIncomplete: errors.Is(err, errInvalidUTF8)}
 		}
 	}()
 	budget, cancel := newParseBudget(ctx, limits)
@@ -7083,7 +7088,7 @@ func extractConditionsInternal(query string, budget *parseBudget) (result *Parse
 
 func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (result *ParseResult) {
 	query := source.Authored
-	budget.input(query)
+	rejectInvalidUTF8(query, budget)
 	selectorInventory := &kqlSelectorPreflight{}
 	rawStream := preflight(query, budget, false, nil, selectorInventory)
 	if !validEntityGroupDeclarations(rawStream.GetAllTokens(), budget) {
@@ -7281,6 +7286,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	}
 	expression := remapConditionExpression(rawExpression, conditionIndexMap, budget)
 	authenticatedRootSource := ""
+	portableKeywordIncomplete := false
 	if !containsScalarExpression(expression, budget) && !hasPortableFieldConditions(conditions) {
 		var note string
 		var extracted []Condition
@@ -7325,6 +7331,9 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 			if !containsCondition(conditions, condition) {
 				budget.reserveOutput(1 + len(condition.Alternatives) + operandOutputCost(condition.RHS, budget))
 				conditions = append(conditions, condition)
+				if condition.Field == "_keyword_" && (len(lexerErrors.errors) != 0 || len(parserErrors.errors) != 0) {
+					portableKeywordIncomplete = true
+				}
 			}
 		}
 		if expression != nil && len(conditions) > portableStart {
@@ -7432,7 +7441,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 	}
 	unionExpressionIncomplete := len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && hasUnionBranchFilters(tree, budget)
-	expressionIncomplete := extractor.scalarScopedFilter || findInputExpressionIncomplete || partitionExpressionIncomplete || parseWhereExpressionIncomplete || mvApplyExpressionIncomplete || forkFacetExpressionIncomplete || len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && (unionExpressionIncomplete || letExpressionIncomplete)
+	expressionIncomplete := extractor.scalarScopedFilter || findInputExpressionIncomplete || partitionExpressionIncomplete || parseWhereExpressionIncomplete || mvApplyExpressionIncomplete || forkFacetExpressionIncomplete || portableKeywordIncomplete || len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && (unionExpressionIncomplete || letExpressionIncomplete)
 	if !expressionIncomplete {
 		synchronizeFlatConditionConnectors(expression, conditions, budget)
 	}

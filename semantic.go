@@ -1,6 +1,9 @@
 package kql
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 // SemanticQuery is the parser-owned semantic view of a KQL query.
 // It resolves ANTLR/listener output into stable condition-bearing nodes so
@@ -109,7 +112,8 @@ func analyzeQueryContext(ctx context.Context, query string, limits parseLimits) 
 func analyzeQueryContextOptions(ctx context.Context, query string, limits parseLimits, declarations bool) (result *SemanticQuery) {
 	defer func() {
 		if value := recover(); value != nil {
-			result = &SemanticQuery{Errors: []string{parseFailure(value).Error()}}
+			err := parseFailure(value)
+			result = &SemanticQuery{Errors: []string{err.Error()}, ExpressionIncomplete: errors.Is(err, errInvalidUTF8)}
 		}
 	}()
 	budget, cancel := newParseBudget(ctx, limits)
