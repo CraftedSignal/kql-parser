@@ -49,9 +49,9 @@ func joinAdjacentStringLiterals(query string, budgets ...*parseBudget) string {
 }
 
 type compoundStringToken struct {
-	start, end, opening, width        int
-	quote                             byte
-	verbatim, hidden, valid, boundary bool
+	start, end, opening, width               int
+	quote                                    byte
+	verbatim, hidden, valid, boundary, octal bool
 }
 
 // compoundStringAt consumes a whole token, including malformed escape text.
@@ -118,7 +118,18 @@ func compoundStringAt(query string, start int, budget *parseBudget) (compoundStr
 			break
 		}
 		switch query[i] {
-		case 'b', 't', 'n', 'f', 'r', '"', '\'', '\\', '0':
+		case 'a', 'b', 't', 'n', 'f', 'r', 'v', '"', '\'', '\\':
+		case '0', '1', '2', '3', '4', '5', '6', '7':
+			maxDigits := 2
+			if query[i] <= '3' {
+				maxDigits = 3
+			}
+			digits := 1
+			for ; digits < maxDigits && i+1 < len(query) && query[i+1] >= '0' && query[i+1] <= '7'; digits++ {
+				i++
+				budget.step()
+			}
+			t.octal = digits < maxDigits && i+1 < len(query) && query[i+1] == t.quote
 		case 'U':
 			end, valid := unicodeScalarEscape(query, i, budget)
 			t.valid = t.valid && valid
@@ -239,6 +250,19 @@ func planCompoundStrings(query string, budget *parseBudget) []literalRewrite {
 func renderCompoundString(query string, tokens []compoundStringToken, homogeneous bool, budget *parseBudget) string {
 	first, last := tokens[0], tokens[len(tokens)-1]
 	var out strings.Builder
+	// Decode octal-bearing runs separately so digits in the next token cannot
+	// extend a one- or two-digit escape across an authored literal boundary.
+	pendingOctal := false
+	for _, token := range tokens {
+		budget.step()
+		if token.opening == token.end-token.width {
+			continue
+		}
+		if pendingOctal && query[token.opening] >= '0' && query[token.opening] <= '7' {
+			homogeneous = false
+		}
+		pendingOctal = token.octal
+	}
 	if homogeneous {
 		size := first.opening - first.start + last.width
 		for _, token := range tokens {

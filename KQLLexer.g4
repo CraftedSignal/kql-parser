@@ -400,7 +400,8 @@ MULTILINE_STRING
     ;
 
 fragment ESC_SEQ
-    : '\\' [btnfr"'\\]
+    : '\\' [abtnfrv"'\\]
+    | '\\' ([0-3] [0-7] [0-7] | [0-7] [0-7]?)
     | '\\x' HEX_DIGIT HEX_DIGIT
     | '\\u' HEX_DIGIT HEX_DIGIT HEX_DIGIT HEX_DIGIT
     | '\\U' UNICODE_SCALAR_8

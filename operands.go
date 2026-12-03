@@ -130,6 +130,10 @@ func decodeKQLStringBudgeted(source string, budget *parseBudget) string {
 		}
 		i++
 		switch s[i] {
+		case 'a':
+			b.WriteByte('\a')
+		case 'v':
+			b.WriteByte('\v')
 		case 'b':
 			b.WriteByte('\b')
 		case 'f':
@@ -140,8 +144,18 @@ func decodeKQLStringBudgeted(source string, budget *parseBudget) string {
 			b.WriteByte('\r')
 		case 't':
 			b.WriteByte('\t')
-		case '0':
-			b.WriteByte(0)
+		case '0', '1', '2', '3', '4', '5', '6', '7':
+			// Octal consumes at most two digits unless the first is 0..3.
+			maxDigits := 2
+			if s[i] <= '3' {
+				maxDigits = 3
+			}
+			value := rune(s[i] - '0')
+			for digits := 1; digits < maxDigits && i+1 < len(s) && s[i+1] >= '0' && s[i+1] <= '7'; digits++ {
+				i++
+				value = value*8 + rune(s[i]-'0')
+			}
+			b.WriteRune(value)
 		case 'u', 'U', 'x':
 			n := 4
 			switch s[i] {
