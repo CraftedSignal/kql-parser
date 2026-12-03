@@ -12031,7 +12031,7 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, bud
 	// table-reference node. Treat a lexical match only as possible dependency,
 	// never as an edge from which to emit predicates. Known literal bindings
 	// cannot hide tabular filters. Tokens exclude comments and string contents.
-	mayHideBinding := func(text string) bool {
+	mayHideBinding := func(text string, shadowed ...map[string]bool) bool {
 		text = scanPortableLetExpression(text, budget)
 		budget.reserveWork(len(text))
 		cleaned := strings.TrimSpace(stripKQLComments(text, budget))
@@ -12110,6 +12110,12 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, bud
 				next++
 			}
 			name := token.GetText()
+			if len(shadowed) > 0 && shadowed[0][decodeKQLIdentifier(name, budget)] {
+				continue // a function formal shadows outer lets throughout its body
+			}
+			if (prior == KQLLexerLPAREN || prior == KQLLexerCOMMA) && next < len(tokens) && tokens[next].GetTokenType() == KQLLexerASSIGN {
+				continue // named-argument labels identify a parameter, not a let value
+			}
 			composite := false
 			// Numeric-leading authored identifiers can be split into several
 			// lexer tokens before normalization prepends an underscore.
@@ -12271,10 +12277,14 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, bud
 		queue = queue[1:]
 		binding := bindings[index]
 		currentLimit = index
-		expressionQuery := parseLetTabularExpression(binding.Expression, budget)
+		formalNames, functionShape := letFunctionFormalScope(binding.Expression, budget)
+		var expressionQuery IQueryContext
+		if !functionShape {
+			expressionQuery = parseLetTabularExpression(binding.Expression, budget)
+		}
 		if expressionQuery != nil {
 			visitTabular(expressionQuery.TabularExpression())
-		} else if referencedLetContainsFilter([]LetStatement{binding}, map[int]bool{0: true}, budget) || mayHideBinding(binding.Expression) {
+		} else if referencedLetContainsFilter([]LetStatement{binding}, map[int]bool{0: true}, budget) || mayHideBinding(binding.Expression, formalNames) {
 			// A reachable unsupported body can hide dependencies even without a
 			// local filter, for example (EarlierBinding)[key]. No dependency edge
 			// or predicate ownership is inferred from this lexical possibility.
@@ -12299,6 +12309,211 @@ func parseLetTabularExpression(expression string, budget *parseBudget) IQueryCon
 		return parseKQLQuery(syntheticSource+expression, budget)
 	}
 	return nil
+}
+
+func letFunctionFormalNames(expression string, budget *parseBudget) map[string]bool {
+	names, _ := letFunctionFormalScope(expression, budget)
+	return names
+}
+
+func letFunctionFormalScope(expression string, budget *parseBudget) (map[string]bool, bool) {
+	// Function declarations begin with a parenthesized formal list followed by
+	// the body token. Extract only identifiers that begin top-level parameter
+	// segments; nested tabular-column names are deliberately excluded. This
+	// token path handles quoted formals and compact {x} bodies, which the wrapper
+	// query parser can reject even though the source lexer recognizes the shape.
+	lexerErrors := &errorListener{budget: budget}
+	tokens := preflight(expression, budget, true, lexerErrors).GetAllTokens()
+	if len(lexerErrors.errors) != 0 {
+		return nil, false
+	}
+	if !letFunctionFormalShape(tokens, budget) {
+		return nil, false
+	}
+	// This filtered view is temporary metadata, but it still owns a backing
+	// array. Reserve its worst-case size before allocating/appending.
+	budget.reserveMetadata(len(tokens), 0)
+	visible := make([]antlr.Token, 0, len(tokens))
+	for _, token := range tokens {
+		budget.step()
+		if token.GetChannel() == antlr.TokenDefaultChannel && token.GetTokenType() != antlr.TokenEOF {
+			visible = append(visible, token)
+		}
+	}
+	open, close := -1, -1
+	depth := 0
+	for i, token := range visible {
+		budget.step()
+		switch token.GetTokenType() {
+		case KQLLexerLPAREN:
+			if open < 0 {
+				open = i
+			}
+			depth++
+		case KQLLexerRPAREN:
+			depth--
+			if depth == 0 {
+				close = i
+			}
+		}
+		if close >= 0 {
+			break
+		}
+	}
+	if open != 0 || close <= open {
+		return nil, true
+	}
+
+	budget.reserveMetadata(1, 0) // map container
+	parameters := make(map[string]bool)
+	if open+1 == close {
+		return parameters, true
+	}
+	segmentStart := open + 1
+	segmentDepth := 0
+	braceDepth := 0
+	var runeBytes []int
+	for i := segmentStart; i <= close; i++ {
+		budget.step()
+		if i < close {
+			switch visible[i].GetTokenType() {
+			case KQLLexerLPAREN:
+				segmentDepth++
+			case KQLLexerRPAREN:
+				segmentDepth--
+			case KQLLexerLBRACE:
+				braceDepth++
+			case KQLLexerRBRACE:
+				braceDepth--
+			}
+		}
+		if i != close && (visible[i].GetTokenType() != KQLLexerCOMMA || segmentDepth != 0 || braceDepth != 0) {
+			continue
+		}
+		if segmentStart >= i || !validFunctionFormalSegment(expression, visible[segmentStart:i], budget, &runeBytes) {
+			return nil, true
+		}
+		name := decodeKQLIdentifier(visible[segmentStart].GetText(), budget)
+		budget.reserveMetadata(1, len(name))
+		parameters[name] = true
+		segmentStart = i + 1
+	}
+	return parameters, true
+}
+
+func validFunctionFormalSegment(expression string, tokens []antlr.Token, budget *parseBudget, runeBytes *[]int) bool {
+	if len(tokens) < 3 || !isKQLNameToken(tokens[0]) || tokens[0].GetTokenType() == KQLLexerCLIENT_PARAMETER || tokens[1].GetTokenType() != KQLLexerCOLON {
+		return false
+	}
+	index := 2
+	if tokens[index].GetTokenType() == KQLLexerLPAREN {
+		index++
+		if index < len(tokens) && tokens[index].GetTokenType() == KQLLexerSTAR {
+			index++
+		} else {
+			for {
+				if index+2 >= len(tokens) || !isKQLNameToken(tokens[index]) || tokens[index].GetTokenType() == KQLLexerCLIENT_PARAMETER || tokens[index+1].GetTokenType() != KQLLexerCOLON || !isFunctionTypeNameToken(tokens[index+2]) {
+					return false
+				}
+				index += 3
+				if index >= len(tokens) || tokens[index].GetTokenType() != KQLLexerCOMMA {
+					break
+				}
+				index++
+			}
+		}
+		return index == len(tokens)-1 && tokens[index].GetTokenType() == KQLLexerRPAREN
+	}
+	if !isFunctionTypeNameToken(tokens[index]) {
+		return false
+	}
+	index++
+	if index == len(tokens) {
+		return true
+	}
+	if tokens[index].GetTokenType() != KQLLexerASSIGN || index+1 == len(tokens) {
+		return false
+	}
+	startRune, endRune := tokens[index+1].GetStart(), tokens[len(tokens)-1].GetStop()+1
+	if startRune < 0 || endRune <= startRune {
+		return false
+	}
+	if *runeBytes == nil {
+		*runeBytes = newKQLRuneByteIndex(expression, budget)
+	}
+	if endRune >= len(*runeBytes) {
+		return false
+	}
+	start, end := (*runeBytes)[startRune], (*runeBytes)[endRune]
+	if start < 0 || end <= start || end > len(expression) {
+		return false
+	}
+	const prefix = "print __kql_default_probe = "
+	const suffix = ""
+	value := expression[start:end]
+	budget.reserveWork(len(prefix) + len(value) + len(suffix))
+	return parseKQLQuery(prefix+value+suffix, budget) != nil
+}
+
+func isFunctionTypeNameToken(token antlr.Token) bool {
+	if token == nil {
+		return false
+	}
+	switch token.GetTokenType() {
+	case KQLLexerIDENTIFIER, KQLLexerQUOTED_IDENTIFIER,
+		KQLLexerTYPE_BOOL, KQLLexerTYPE_DATETIME, KQLLexerTYPE_DECIMAL,
+		KQLLexerTYPE_DOUBLE, KQLLexerTYPE_DYNAMIC, KQLLexerTYPE_GUID,
+		KQLLexerTYPE_INT, KQLLexerTYPE_LONG, KQLLexerTYPE_REAL,
+		KQLLexerTYPE_STRING, KQLLexerTYPE_TIMESPAN:
+		return true
+	default:
+		return false
+	}
+}
+
+func hasLetFunctionFormalShape(expression string, budget *parseBudget) bool {
+	lexerErrors := &errorListener{budget: budget}
+	tokens := preflight(expression, budget, true, lexerErrors).GetAllTokens()
+	return len(lexerErrors.errors) == 0 && letFunctionFormalShape(tokens, budget)
+}
+
+func letFunctionFormalShape(tokens []antlr.Token, budget *parseBudget) bool {
+	first := -1
+	for i, token := range tokens {
+		budget.step()
+		if token.GetChannel() == antlr.TokenDefaultChannel && token.GetTokenType() != antlr.TokenEOF {
+			first = i
+			break
+		}
+	}
+	if first < 0 || tokens[first].GetTokenType() != KQLLexerLPAREN {
+		return false
+	}
+	depth := 0
+	for i := first; i < len(tokens); i++ {
+		token := tokens[i]
+		budget.step()
+		if token.GetChannel() != antlr.TokenDefaultChannel || token.GetTokenType() == antlr.TokenEOF {
+			continue
+		}
+		switch token.GetTokenType() {
+		case KQLLexerLPAREN:
+			depth++
+		case KQLLexerRPAREN:
+			depth--
+			if depth == 0 {
+				for j := i + 1; j < len(tokens); j++ {
+					budget.step()
+					if tokens[j].GetChannel() == antlr.TokenDefaultChannel && tokens[j].GetTokenType() != antlr.TokenEOF {
+						kind := tokens[j].GetTokenType()
+						return kind == KQLLexerLBRACE || kind == KQLLexerCLIENT_PARAMETER
+					}
+				}
+				return false
+			}
+		}
+	}
+	return false
 }
 
 func parseKQLQuery(expression string, budget *parseBudget) IQueryContext {
