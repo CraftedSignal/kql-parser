@@ -14,20 +14,23 @@ import (
 // not transitive dependency discovery. Spans refer to its comment-free inventory
 // text, never to the query/dataflow source published to callers.
 type sourcePatternScan struct {
-	text         string
-	original     string
-	spans        []kqlByteSpan
-	patterns     []string
-	patternSpans map[kqlByteSpan]bool
-	seen         map[kqlByteSpan]bool
-	patternSeen  map[string]bool
-	budget       *parseBudget
-	wrappers     []sourceWrapper
-	exact        []sourceOccurrence
-	letNames     map[string]bool
-	collectExact bool
-	aliases      []sourceAliasBinding
-	aliasSpans   map[kqlByteSpan]bool
+	text           string
+	original       string
+	spans          []kqlByteSpan
+	patterns       []string
+	patternSpans   map[kqlByteSpan]bool
+	patternValues  map[kqlByteSpan]string
+	seen           map[kqlByteSpan]bool
+	patternSeen    map[string]bool
+	budget         *parseBudget
+	wrappers       []sourceWrapper
+	exact          []sourceOccurrence
+	letNames       map[string]bool
+	collectExact   bool
+	aliases        []sourceAliasBinding
+	aliasSpans     map[kqlByteSpan]bool
+	functionBodies []kqlByteSpan
+	wrappersOnly   bool
 }
 
 func authoredDataSourcePatterns(query string, budget *parseBudget, tokenLists ...[]antlr.Token) *sourcePatternScan {
@@ -395,13 +398,13 @@ func kqlRuneSpanToBytes(text string, start, end int, budget *parseBudget) (int, 
 }
 
 func (s *sourcePatternScan) selector(text string, offset int) {
-	s.budget.reserveWork(len(text))
 	trimmed := strings.TrimLeft(text, " \t\r\n")
 	offset += len(text) - len(trimmed)
 	text = trimmed
 	if text == "" {
 		return
 	}
+	s.budget.reserveWork(len(text))
 	if end, alias := s.aliasSelector(text, offset); alias {
 		s.add(text[:end], offset, false)
 		if s.aliasSpans == nil {
@@ -695,9 +698,11 @@ func sourceSelectorsPossible(tokens []antlr.Token, budget *parseBudget) bool {
 }
 
 type sourceInventoryContext struct {
-	mapped    *kqlMappedSource
-	tokens    []antlr.Token
-	selectors *sourcePatternScan
+	mapped              *kqlMappedSource
+	tokens              []antlr.Token
+	selectedTokens      []antlr.Token
+	selectors           *sourcePatternScan
+	scalarFunctionDecls map[int]bool
 }
 
 // isKQLSetStatement recognizes the statement form in KQLParser.g4. Source

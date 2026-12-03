@@ -681,6 +681,15 @@ unused tabular user-defined function bodies are intentionally excluded, and
 unsupported constructs may omit references. No source is resolved against a
 server schema.
 
+When a reachable scalar user-defined function contains a `toscalar()` tabular
+subquery, source discovery includes authored sources in that function body and
+the nested lets/functions that the body actually references; unused local
+function bodies remain excluded. A formal parameter is not itself reported as
+a physical source. The extractor does not yet resolve actual table arguments
+passed to tabular formals (for example, the `U` in `F(U)`), so those references
+may be absent. Such reachable scalar subqueries retain an incomplete-dataflow
+diagnostic; their source inventory is not complete.
+
 [Wildcard union source selectors](https://learn.microsoft.com/en-us/kusto/query/union-operator)
 are preserved separately in `DataSourcePatterns`
 (`data_source_patterns` in JSON), on extraction and semantic results. For

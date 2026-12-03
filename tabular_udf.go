@@ -17,6 +17,7 @@ type tabularUDFBinding struct {
 type tabularUDFUsage struct {
 	functions               map[string]bool
 	symbols                 map[string]bool
+	scalarFunctionDecls     map[int]bool
 	scalarSubquery          bool
 	scalarSubqueryAmbiguous bool
 }
@@ -218,13 +219,13 @@ func usedTabularUDFs(declarations, usages antlr.Tree, tokens []antlr.Token, budg
 		resolve(reference.name, reference.bare)
 	}
 	if len(usage.functions) == 0 {
-		usage.scalarSubquery, usage.scalarSubqueryAmbiguous = reachableScalarSubquery(query, usages, tokens, budget)
+		usage.scalarSubquery, usage.scalarSubqueryAmbiguous, usage.scalarFunctionDecls = reachableScalarSubquery(query, usages, tokens, budget)
 		if !usage.scalarSubquery {
 			return nil
 		}
 		return usage
 	}
-	usage.scalarSubquery, usage.scalarSubqueryAmbiguous = reachableScalarSubquery(query, usages, tokens, budget)
+	usage.scalarSubquery, usage.scalarSubqueryAmbiguous, usage.scalarFunctionDecls = reachableScalarSubquery(query, usages, tokens, budget)
 	return usage
 }
 
@@ -307,6 +308,7 @@ type scalarSubqueryBinding struct {
 	scalarFormalResult bool
 	formal             bool
 	id                 string
+	declarationToken   int
 }
 
 type scalarSubqueryScope struct {
@@ -333,7 +335,7 @@ func scalarSubqueryLookup(scope *scalarSubqueryScope, name string, budget *parse
 	return scalarSubqueryBinding{}, false
 }
 
-func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.Token, budget *parseBudget) (bool, bool) {
+func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.Token, budget *parseBudget) (bool, bool, map[int]bool) {
 	astTabular := make(map[int]bool)
 	astScalarFormal := make(map[int]bool)
 	var parameterScope *scalarSubqueryScope
@@ -439,6 +441,7 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 					budget.reserveMetadata(1, len(localName)+26)
 					localID := "local@" + strconv.Itoa(body[localStart].GetTokenIndex()) + ":" + localName
 					local := parseBinding(body[localStart:localEnd], env, localID, entry.localEnv)
+					local.declarationToken = body[i+1].GetTokenIndex()
 					entry.localEnv = &scalarSubqueryScope{parent: entry.localEnv, name: localName, binding: local}
 					i = localEnd
 					if i < len(body) && body[i].GetTokenType() == KQLLexerSEMICOLON {
@@ -509,11 +512,12 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 		rhsStart := i + 3
 		rhsEnd := findLetRHSBoundary(tokens, rhsStart, budget)
 		if rhsEnd < rhsStart {
-			return false, false
+			return false, false, nil
 		}
 		budget.reserveMetadata(1, len(name)+32)
 		entryID := "let@" + strconv.Itoa(tokens[i+1].GetTokenIndex()) + ":" + name
 		entry := parseBinding(tokens[rhsStart:rhsEnd], scalarSubqueryBindings, entryID, nil)
+		entry.declarationToken = tokens[i+1].GetTokenIndex()
 		if entry.scalarFormalResult && entry.function {
 			entry.tabular = false
 		} else if astScalarFormal[tokens[i+1].GetTokenIndex()] && entry.function {
@@ -529,21 +533,21 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 		break
 	}
 	if usageStart >= len(tokens) {
-		return false, false
+		return false, false, nil
 	}
 	rootReferences := scalarExpressionReferenceTokens(usages, budget)
 
 	budget.reserveMetadata(1, 0)
 	visited := make(map[string]bool)
+	selectedFunctions := make(map[int]bool)
 	ambiguousEncountered := false
 	var inspect func([]antlr.Token, *scalarSubqueryScope, *scalarSubqueryScope, string, bool) bool
 	inspect = func(expression []antlr.Token, env, locals *scalarSubqueryScope, scope string, checkScalar bool) bool {
+		subqueryFound := false
 		if checkScalar {
 			tabular, ambiguous := classifyReachableToScalar(expression, env, locals, true, budget)
-			if tabular || ambiguous {
-				ambiguousEncountered = ambiguousEncountered || ambiguous
-				return true
-			}
+			subqueryFound = tabular || ambiguous
+			ambiguousEncountered = ambiguousEncountered || ambiguous
 		}
 		ignored := make(map[int]bool)
 		if !checkScalar {
@@ -573,10 +577,21 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 					budget.reserveMetadata(1, len(key))
 					visited[key] = true
 					if local.function {
+						if subqueryFound && i+1 < len(expression) && expression[i+1].GetTokenType() == KQLLexerLPAREN && local.declarationToken >= 0 {
+							budget.reserveMetadata(1, 0)
+							selectedFunctions[local.declarationToken] = true
+						}
 						if inspect(local.body, local.env, local.localEnv, key, true) {
+							if local.declarationToken >= 0 {
+								budget.reserveMetadata(1, 0)
+								selectedFunctions[local.declarationToken] = true
+							}
 							return true
 						}
 					} else if inspect(local.rhs, local.env, local.localEnv, key, true) {
+						if local.declarationToken >= 0 {
+							selectedFunctions[local.declarationToken] = true
+						}
 						return true
 					}
 				}
@@ -592,14 +607,25 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 			budget.reserveMetadata(1, len(entry.id))
 			visited[entry.id] = true
 			if entry.function {
+				if subqueryFound && i+1 < len(expression) && expression[i+1].GetTokenType() == KQLLexerLPAREN && entry.declarationToken >= 0 {
+					budget.reserveMetadata(1, 0)
+					selectedFunctions[entry.declarationToken] = true
+				}
 				if inspect(entry.body, entry.env, entry.localEnv, entry.id, true) {
+					if entry.declarationToken >= 0 {
+						budget.reserveMetadata(1, 0)
+						selectedFunctions[entry.declarationToken] = true
+					}
 					return true
 				}
 			} else if inspect(entry.rhs, entry.env, entry.localEnv, entry.id, true) {
+				if entry.declarationToken >= 0 {
+					selectedFunctions[entry.declarationToken] = true
+				}
 				return true
 			}
 		}
-		return false
+		return subqueryFound
 	}
 	possible := false
 	root := tokens[usageStart:]
@@ -623,7 +649,7 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 	// the public graph. Unknown bare names are deliberately ambiguous here:
 	// without catalog state they may be either a scalar binding or a table.
 	rootTabular, rootAmbiguous := classifyReachableToScalar(root, scalarSubqueryBindings, nil, false, budget)
-	return inspect(root, scalarSubqueryBindings, nil, "root", false) || possible || rootTabular || rootAmbiguous, possible || rootAmbiguous || ambiguousEncountered
+	return inspect(root, scalarSubqueryBindings, nil, "root", false) || possible || rootTabular || rootAmbiguous, possible || rootAmbiguous || ambiguousEncountered, selectedFunctions
 }
 
 func classifyReachableToScalar(tokens []antlr.Token, env, locals *scalarSubqueryScope, includePipes bool, budget *parseBudget) (bool, bool) {
@@ -1399,6 +1425,13 @@ func removeUsedUDFSourceNames(sources []string, usage *tabularUDFUsage, budget *
 	return out
 }
 
+func scalarFunctionDecls(usage *tabularUDFUsage) map[int]bool {
+	if usage == nil || !usage.scalarSubquery {
+		return nil
+	}
+	return usage.scalarFunctionDecls
+}
+
 func tabularUDFDiagnostic(errors []string, usage *tabularUDFUsage, budget *parseBudget) []string {
 	if usage == nil || len(usage.functions) == 0 && !usage.scalarSubquery {
 		return errors
@@ -1441,6 +1474,13 @@ func tabularUDFDiagnostic(errors []string, usage *tabularUDFUsage, budget *parse
 // Source inventory must not interpret function-local statements as query inputs.
 // Preserve offsets and line breaks for the selector and source mapping helpers.
 func maskFunctionDeclarations(query string, budget *parseBudget) string {
+	return maskFunctionDeclarationsExcept(query, budget, nil)
+}
+
+// maskFunctionDeclarationsExcept keeps only function declarations whose name
+// token is selected by the reachable scalar-source analysis. Unselected
+// functions remain hidden from the authored source inventory.
+func maskFunctionDeclarationsExcept(query string, budget *parseBudget, selected map[int]bool) string {
 	if !strings.Contains(query, "{") {
 		return query
 	}
@@ -1454,6 +1494,11 @@ func maskFunctionDeclarations(query string, budget *parseBudget) string {
 		}
 		end := findLetRHSBoundary(tokens, i+3, budget)
 		if _, _, _, candidate := tabularFunctionShape(tokens[i+3:end], budget); !candidate {
+			continue
+		}
+		if selected != nil && selected[tokens[i+1].GetTokenIndex()] {
+			// Continue through the retained function body so local function
+			// declarations can still be masked independently when unreachable.
 			continue
 		}
 		if masked == nil {
