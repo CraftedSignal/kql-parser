@@ -716,10 +716,10 @@ func validateMembershipQuery(query string, budget *parseBudget) {
 	tree := parser.Query()
 	budget.check()
 	if len(listener.errors) != 0 {
-		membershipFailure("invalid tabular predicate syntax: " + shortenSyntaxError(listener.errors[0]))
+		panic(budgetAbort{predicateSyntaxError{fmt.Errorf("membership source preservation failed: invalid tabular predicate syntax: %s", shortenSyntaxError(listener.errors[0]))}})
 	}
 	if _, diagnostic := validateKQLSearches(tree, budget); diagnostic != "" {
-		membershipFailure("invalid tabular predicate syntax: " + diagnostic)
+		panic(budgetAbort{predicateSyntaxError{fmt.Errorf("membership source preservation failed: invalid tabular predicate syntax: %s", diagnostic)}})
 	}
 }
 

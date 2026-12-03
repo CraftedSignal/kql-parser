@@ -113,7 +113,7 @@ func analyzeQueryContextOptions(ctx context.Context, query string, limits parseL
 	defer func() {
 		if value := recover(); value != nil {
 			err := parseFailure(value)
-			result = &SemanticQuery{Errors: []string{err.Error()}, ExpressionIncomplete: errors.Is(err, errInvalidUTF8)}
+			result = &SemanticQuery{Errors: []string{err.Error()}, ExpressionIncomplete: errors.Is(err, errInvalidUTF8) || isPredicateSyntaxError(err)}
 		}
 	}()
 	budget, cancel := newParseBudget(ctx, limits)

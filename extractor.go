@@ -367,8 +367,9 @@ func (e *conditionExtractor) leaveDataflowOwner() {
 // errorListener collects parse errors
 type errorListener struct {
 	*antlr.DefaultErrorListener
-	errors []string
-	budget *parseBudget
+	errors      []string
+	diagnostics []syntaxDiagnostic
+	budget      *parseBudget
 }
 
 func (l *errorListener) SyntaxError(recognizer antlr.Recognizer, offendingSymbol interface{}, line, column int, msg string, e antlr.RecognitionException) {
@@ -381,6 +382,19 @@ func (l *errorListener) SyntaxError(recognizer antlr.Recognizer, offendingSymbol
 			msg = msg[:1024]
 		}
 	}
+	diagnostic := syntaxDiagnostic{line: line, column: column}
+	if parser, ok := recognizer.(*KQLParser); ok {
+		for node := antlr.Tree(parser.GetParserRuleContext()); node != nil; node = node.GetParent() {
+			if l.budget != nil {
+				l.budget.step()
+			}
+			switch node.(type) {
+			case *WhereOperatorContext, *SearchOperatorContext:
+				diagnostic.predicate = true
+			}
+		}
+	}
+	l.diagnostics = append(l.diagnostics, diagnostic)
 	l.errors = append(l.errors, msg)
 }
 
@@ -7073,7 +7087,7 @@ func extractConditionsContextOptions(ctx context.Context, query string, limits p
 	defer func() {
 		if value := recover(); value != nil {
 			err := parseFailure(value)
-			result = &ParseResult{Conditions: []Condition{}, Commands: []string{}, Errors: []string{err.Error()}, ExpressionIncomplete: errors.Is(err, errInvalidUTF8)}
+			result = &ParseResult{Conditions: []Condition{}, Commands: []string{}, Errors: []string{err.Error()}, ExpressionIncomplete: errors.Is(err, errInvalidUTF8) || isPredicateSyntaxError(err)}
 		}
 	}()
 	budget, cancel := newParseBudget(ctx, limits)
@@ -7148,14 +7162,14 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		normalization.membership.bind(tree, normalizedQuery, budget)
 	}
 	if len(normalization.membership.entries) > 0 && (len(lexerErrors.errors) > 0 || len(parserErrors.errors) > 0) {
-		return &ParseResult{Conditions: []Condition{}, Errors: append(lexerErrors.errors, parserErrors.errors...)}
+		return &ParseResult{Conditions: []Condition{}, ExpressionIncomplete: true, Errors: append(lexerErrors.errors, parserErrors.errors...)}
 	}
 	searchCount, searchError := validateKQLSearches(tree, budget)
 	if (normalization.searchCount > 0 || searchCount > 0) && (searchCount != normalization.searchCount || searchError != "" || len(lexerErrors.errors) > 0 || len(parserErrors.errors) > 0) {
 		if searchError == "" {
 			searchError = "malformed or unsupported search syntax"
 		}
-		return &ParseResult{Conditions: []Condition{}, Errors: []string{searchError}}
+		return &ParseResult{Conditions: []Condition{}, ExpressionIncomplete: true, Errors: []string{searchError}}
 	}
 
 	// Walk the tree to extract conditions
@@ -7441,7 +7455,8 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 	}
 	unionExpressionIncomplete := len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && hasUnionBranchFilters(tree, budget)
-	expressionIncomplete := extractor.scalarScopedFilter || findInputExpressionIncomplete || partitionExpressionIncomplete || parseWhereExpressionIncomplete || mvApplyExpressionIncomplete || forkFacetExpressionIncomplete || portableKeywordIncomplete || len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && (unionExpressionIncomplete || letExpressionIncomplete)
+	syntaxExpressionIncomplete := syntaxErrorsAffectPredicate(stream.GetAllTokens(), lexerErrors, parserErrors, budget)
+	expressionIncomplete := syntaxExpressionIncomplete || extractor.scalarScopedFilter || findInputExpressionIncomplete || partitionExpressionIncomplete || parseWhereExpressionIncomplete || mvApplyExpressionIncomplete || forkFacetExpressionIncomplete || portableKeywordIncomplete || len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && (unionExpressionIncomplete || letExpressionIncomplete)
 	if !expressionIncomplete {
 		synchronizeFlatConditionConnectors(expression, conditions, budget)
 	}
@@ -7481,6 +7496,9 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 			expressionFragments = append(expressionFragments, &ConditionExpression{Operator: BooleanCondition, ConditionIndex: index})
 		}
 		warning := ""
+		if syntaxExpressionIncomplete {
+			warning = "boolean-expression: syntax recovery affects predicate ownership, so no complete expression can be published"
+		}
 		if letExpressionIncomplete {
 			warning = "boolean-expression: reachable let-scoped filters have unknown source ownership, so no complete expression can be published"
 		}
