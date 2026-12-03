@@ -383,7 +383,7 @@ func (l *errorListener) SyntaxError(recognizer antlr.Recognizer, offendingSymbol
 		}
 	}
 	diagnostic := syntaxDiagnostic{line: line, column: column}
-	if parser, ok := recognizer.(*KQLParser); ok {
+	if parser, ok := recognizer.(antlr.Parser); ok {
 		for node := antlr.Tree(parser.GetParserRuleContext()); node != nil; node = node.GetParent() {
 			if l.budget != nil {
 				l.budget.step()

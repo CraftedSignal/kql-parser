@@ -28,12 +28,39 @@ func syntaxErrorsAffectPredicate(tokens []antlr.Token, lexer, parser *errorListe
 			stage := ""
 			seenPredicate := false
 			awaitingOperator := false
+			type scopeState struct {
+				stage                           string
+				seenPredicate, awaitingOperator bool
+				closing                         string
+			}
+			var scopes []scopeState
 			for _, token := range tokens {
 				budget.step()
 				if token.GetLine() > diagnostic.line || token.GetLine() == diagnostic.line && token.GetColumn() >= diagnostic.column {
-					break
+					// Recovery can stop before authored downstream stages. Only
+					// a final-stage diagnostic can leave an earlier predicate
+					// authoritative without proving those stages were parsed.
+					if token.GetChannel() == antlr.TokenDefaultChannel && token.GetText() == "|" {
+						return true
+					}
+					continue
 				}
 				if token.GetChannel() != antlr.TokenDefaultChannel {
+					continue
+				}
+				switch token.GetText() {
+				case "(", "[", "{":
+					closing := map[string]string{"(": ")", "[": "]", "{": "}"}[token.GetText()]
+					scopes = append(scopes, scopeState{stage, seenPredicate, awaitingOperator, closing})
+					stage, seenPredicate, awaitingOperator = "", false, false
+					continue
+				case ")", "]", "}":
+					if len(scopes) == 0 || scopes[len(scopes)-1].closing != token.GetText() {
+						return true
+					}
+					previous := scopes[len(scopes)-1]
+					scopes = scopes[:len(scopes)-1]
+					stage, seenPredicate, awaitingOperator = previous.stage, previous.seenPredicate, previous.awaitingOperator
 					continue
 				}
 				if awaitingOperator {
@@ -46,6 +73,11 @@ func syntaxErrorsAffectPredicate(tokens []antlr.Token, lexer, parser *errorListe
 				if token.GetText() == "|" {
 					awaitingOperator = true
 					stage = ""
+				}
+			}
+			for _, scope := range scopes {
+				if scope.stage == "where" || scope.stage == "filter" || scope.stage == "search" {
+					return true
 				}
 			}
 			if !seenPredicate {
