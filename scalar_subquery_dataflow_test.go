@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -491,6 +492,94 @@ func TestScalarFunctionActualSourcesIndependentOfOperandOrder(t *testing.T) {
 					t.Errorf("%s %s %q sources = %q, want %q", tc.name, name, expression, sources, tc.want)
 				}
 			}
+		}
+	}
+}
+
+func TestScalarFunctionNamedTableActualSources(t *testing.T) {
+	cases := []struct {
+		name, query string
+		want        []string
+	}{
+		{"named in positional order", `let F=(A:(x:long), n:long=0){toscalar(A|count)+n}; T | where F(A=U,n=1)>0`, []string{"T", "U"}},
+		{"reordered named", `let F=(A:(x:long), n:long=0){toscalar(A|count)+n}; T | where F(n=1,A=U)>0`, []string{"T", "U"}},
+		{"mixed named and positional", `let F=(A:(x:long), n:long=0){toscalar(A|count)+n}; T | where F(U,n=1)>0`, []string{"T", "U"}},
+		{"named then positional", `let F=(A:(x:long), n:long=0){toscalar(A|count)+n}; T | where F(A=U,1)>0`, []string{"T", "U"}},
+		{"nested named forwarding", `let F=(A:(x:long), n:long=0){toscalar(A|count)+n}; let G=(B:(x:long)){F(n=1,A=B)}; T | where G(U)>0`, []string{"T", "U"}},
+		{"quoted formal", `let F=(['A']:(x:long), n:long=0){toscalar(['A']|count)+n}; T | where F(n=1,['A']=U)>0`, []string{"T", "U"}},
+		{"label shadows function", `let A=(){toscalar(W|count)}; let F=(A:(x:long)){toscalar(A|count)}; T | where F(A=U)>0`, []string{"T", "U"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			for name, result := range map[string]*ParseResult{
+				"extract":              ExtractConditions(tc.query),
+				"context":              ExtractConditionsContext(context.Background(), tc.query),
+				"declarations":         ExtractConditionsWithDeclarations(tc.query),
+				"declarations context": ExtractConditionsWithDeclarationsContext(context.Background(), tc.query),
+			} {
+				if !reflect.DeepEqual(result.DataSources, tc.want) {
+					t.Errorf("%s sources=%q errors=%q want %q", name, result.DataSources, result.Errors, tc.want)
+				}
+			}
+			for name, result := range map[string]*SemanticQuery{
+				"analyze":              AnalyzeQuery(tc.query),
+				"context":              AnalyzeQueryContext(context.Background(), tc.query),
+				"declarations":         AnalyzeQueryWithDeclarations(tc.query),
+				"declarations context": AnalyzeQueryWithDeclarationsContext(context.Background(), tc.query),
+			} {
+				if !reflect.DeepEqual(result.DataSources, tc.want) {
+					t.Errorf("semantic %s sources=%q errors=%q want %q", name, result.DataSources, result.Errors, tc.want)
+				}
+			}
+		})
+	}
+}
+
+func TestScalarFunctionInvalidNamedActualMappingFailsClosed(t *testing.T) {
+	queries := []string{
+		`let F=(A:(x:long), n:long=0){n}; T | where F(unknown=U)>0`,
+		`let F=(A:(x:long), n:long=0){n}; T | where F(A=U,A=W)>0`,
+		`let F=(A:(x:long), n:long=0){toscalar(A|count)+n}; T | where F(A=U,A=W)>0`,
+	}
+	for _, query := range queries {
+		for name, result := range map[string]*ParseResult{
+			"extract": ExtractConditions(query),
+			"context": ExtractConditionsContext(context.Background(), query),
+		} {
+			if !containsString(result.Errors, "incomplete named-argument dataflow: a function call with tabular formals has malformed, duplicate, or unknown named arguments") {
+				t.Errorf("%s did not mark invalid argument binding incomplete: errors=%q query=%s", name, result.Errors, query)
+			}
+			if slices.Contains(result.DataSources, "unknown") || slices.Contains(result.DataSources, "A") || slices.Contains(result.DataSources, "n") {
+				t.Errorf("%s leaked a formal/label as a source: %q (errors %q)", name, result.DataSources, result.Errors)
+			}
+			if slices.Contains(result.DataSources, "U") || slices.Contains(result.DataSources, "W") {
+				t.Errorf("%s leaked an actual from an invalid mapping: %q", name, result.DataSources)
+			}
+		}
+	}
+}
+
+func TestScalarFunctionOutOfOrderNamedThenPositionalFailsAcrossAPIs(t *testing.T) {
+	query := `let F=(A:(x:long), n:long=0){toscalar(A|count)+n}; T | where F(n=1,U)>0`
+	want := "incomplete named-argument dataflow: a function call with tabular formals has malformed, duplicate, or unknown named arguments"
+	for name, result := range map[string]*ParseResult{
+		"extract":              ExtractConditions(query),
+		"context":              ExtractConditionsContext(context.Background(), query),
+		"declarations":         ExtractConditionsWithDeclarations(query),
+		"declarations context": ExtractConditionsWithDeclarationsContext(context.Background(), query),
+	} {
+		if !containsString(result.Errors, want) || !reflect.DeepEqual(result.DataSources, []string{"T"}) {
+			t.Errorf("%s did not fail closed: sources=%q errors=%q", name, result.DataSources, result.Errors)
+		}
+	}
+	for name, result := range map[string]*SemanticQuery{
+		"analyze":              AnalyzeQuery(query),
+		"context":              AnalyzeQueryContext(context.Background(), query),
+		"declarations":         AnalyzeQueryWithDeclarations(query),
+		"declarations context": AnalyzeQueryWithDeclarationsContext(context.Background(), query),
+	} {
+		if !containsString(result.Errors, want) || !reflect.DeepEqual(result.DataSources, []string{"T"}) {
+			t.Errorf("semantic %s did not fail closed: sources=%q errors=%q", name, result.DataSources, result.Errors)
 		}
 	}
 }
