@@ -18,7 +18,9 @@ const symbols = Kusto.Language.Symbols;
 // T deliberately has a U column: toscalar's input cannot bind the outer row.
 const t = new symbols.TableSymbol.$ctor7('T', 'a:long,U:long');
 const u = new symbols.TableSymbol.$ctor7('U', 'v:long');
-const database = new symbols.DatabaseSymbol.ctor('db', [t, u]);
+const v = new symbols.TableSymbol.$ctor7('V', 'a:long');
+const w = new symbols.TableSymbol.$ctor7('W', 'v:long');
+const database = new symbols.DatabaseSymbol.ctor('db', [t, u, v, w]);
 const globals = Kusto.Language.GlobalState.Default.WithDatabase(database);
 if (!Array.isArray(fixture.cases) || fixture.cases.length === 0) throw new Error('no toscalar cases');
 let failures = 0;

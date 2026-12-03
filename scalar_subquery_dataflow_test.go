@@ -41,6 +41,21 @@ let S='toscalar(W|count)'; toscalar(U|count)}; T|where A==F()`,
 		"tabular UDF argument":                          `let F2=(){U}; let X=(n:long){toscalar(F2())}; T | where A==X(1)`,
 		"tabular formal argument":                       `let F=(T:(a:int)){toscalar(T)}; U | where A==F(U)`,
 		"unproven tabular formal actual":                `let F=(T:(A:long)){toscalar(T|count)}; V | where X==F(U)`,
+		"unused tabular formal actual":                  `let F=(Tab:(v:long)){toscalar(T|count)}; V | where a==F(U)`,
+		"tabular formal actual with nested call":        `let Inner=(Tab:(v:long)){toscalar(Tab|count)}; let Outer=(Tab:(v:long)){Inner(Tab)}; T | where a==Outer(U)`,
+		"nested forwarding multiple invocations":        `let Inner=(Tab:(v:long)){toscalar(Tab|count)}; let Outer=(Tab:(v:long)){Inner(Tab)}; V | where a==Outer(U) or a==Outer(W)`,
+		"tabular formal with scalar default":            `let F=(Tab:(v:long),n:long=1){toscalar(Tab|count)}; V | where a==F(U)`,
+		"case-distinct tabular formals":                 `let F=(Tab:(v:long),tab:(v:long)){toscalar(Tab|count)+toscalar(tab|count)}; V | where a==F(U,W)`,
+		"quoted tabular actual":                         `let F=(Tab:(v:long)){toscalar(Tab|count)}; V | where a==F(['U'])`,
+		"local shadows table formal":                    `let F=(Tab:(v:long)){let Tab=datatable(v:long)[1];toscalar(Tab|count)}; V | where a==F(U)`,
+		"recursive scalar subquery fails closed":        `let F=(Tab:(v:long)){toscalar(F(Tab)|count)}; V | where a==F(U)`,
+		"unresolved table actual stays incomplete":      `let F=(Tab:(v:long)){toscalar(Tab|count)}; V | where a==F(Unknown())`,
+		"tabular formal actual through alias":           `let Alias=U; let F=(Tab:(v:long)){toscalar(Tab|count)}; T | where a==F(Alias)`,
+		"tabular formal actual wildcard multiple calls": `let F=(Tab:(A:long)){toscalar(Tab|count)}; V | where X==F((union K*,Other)) or X==F((union L*,Another))`,
+		"nested shadowed function actual":               `let F=(Tab:(v:long)){toscalar(Tab|count)}; let Outer=(){let F=(Tab:(v:long)){toscalar(U|count)}; F(W)}; V | where a==Outer()`,
+		"outer call survives nested shadowing":          `let F=(Tab:(v:long)){toscalar(Tab|count)}; let Outer=(){let F=(n:long){toscalar(U|count)}; F(1)}; V | where a==F(W) and a==Outer()`,
+		"actual matches formal in unrelated function":   `let F=(Tab:(v:long)){toscalar(Tab|count)}; T | where A==F(Tab)`,
+		"sibling local function does not shadow global": `let F=(Tab:(v:long)){toscalar(Tab|count)}; let A=(){let F=(n:long, Tab:(v:long)){toscalar(U|count)}; F(1,W)}; let B=(){F(X)}; V | where a==A() or a==B()`,
 		"function call shares column name":              `let X=(n:long){toscalar(U|count)}; T|extend X=1|where X(1)==2`,
 		"nested call shares column name":                `let X=(n:long){toscalar(U|count)}; let Outer=(){X(1)}; T|extend X=1|where Outer()==2`,
 		"bare scalar column ambiguity":                  `let U=datatable(v:long)[1]; let X=toscalar(U|count); T|extend X=1|where B==X`,
@@ -94,7 +109,46 @@ let S='toscalar(W|count)'; toscalar(U|count)}; T|where A==F()`,
 					wantSources = []string{"U"}
 				}
 				if name == "unproven tabular formal actual" {
+					wantSources = []string{"V", "U"}
+				}
+				if name == "unused tabular formal actual" {
+					wantSources = []string{"T", "V", "U"}
+				}
+				if name == "tabular formal actual with nested call" {
+					wantSources = []string{"T", "U"}
+				}
+				if name == "nested forwarding multiple invocations" {
+					wantSources = []string{"V", "U", "W"}
+				}
+				if name == "tabular formal with scalar default" || name == "quoted tabular actual" || name == "local shadows table formal" || name == "recursive scalar subquery fails closed" {
+					wantSources = []string{"V", "U"}
+				}
+				if name == "case-distinct tabular formals" {
+					wantSources = []string{"V", "U", "W"}
+				}
+				if name == "unresolved table actual stays incomplete" {
 					wantSources = []string{"V"}
+				}
+				if name == "tabular formal actual through alias" {
+					wantSources = []string{"U", "T"}
+				}
+				if name == "tabular formal actual wildcard multiple calls" {
+					wantSources = []string{"V", "Other", "Another"}
+					if !reflect.DeepEqual(result.patterns, []string{"K*", "L*"}) {
+						t.Errorf("%s patterns = %q, want [K* L*]", api, result.patterns)
+					}
+				}
+				if name == "nested shadowed function actual" {
+					wantSources = []string{"U", "V", "W"}
+				}
+				if name == "outer call survives nested shadowing" {
+					wantSources = []string{"U", "V", "W"}
+				}
+				if name == "actual matches formal in unrelated function" {
+					wantSources = []string{"T", "Tab"}
+				}
+				if name == "sibling local function does not shadow global" {
+					wantSources = []string{"U", "V", "W", "X"}
 				}
 				if name == "scalar let" || name == "global scalar let" || name == "global scalar let transitive" || name == "tabular let alias" || name == "referenced local scalar alias" {
 					wantSources = []string{"U", "T"}
@@ -108,6 +162,27 @@ let S='toscalar(W|count)'; toscalar(U|count)}; T|where A==F()`,
 				if !reflect.DeepEqual(result.sources, wantSources) {
 					t.Errorf("%s sources = %q, want %q", api, result.sources, wantSources)
 				}
+			}
+		})
+	}
+}
+
+func TestScalarFormalInventoryHonorsCancellationAndBudgets(t *testing.T) {
+	query := `let F=(Tab:(v:long)){toscalar(Tab|count)}; V | where a==F(U)`
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if got := ExtractConditionsContext(ctx, query); len(got.Errors) == 0 || !strings.Contains(got.Errors[0], "context canceled") || len(got.Conditions) != 0 {
+		t.Fatalf("canceled source traversal returned partial results: %+v", got)
+	}
+	for name, limits := range map[string]parseLimits{
+		"work":           func() parseLimits { l := defaultParseLimits(); l.maxWork = 1; return l }(),
+		"metadata items": func() parseLimits { l := defaultParseLimits(); l.maxMetadataItems = 0; return l }(),
+		"metadata bytes": func() parseLimits { l := defaultParseLimits(); l.maxMetadataBytes = 0; return l }(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := extractConditionsContext(context.Background(), query, limits)
+			if len(got.Errors) == 0 || len(got.Conditions) != 0 || got.Dataflow != nil {
+				t.Fatalf("budget exhaustion returned partial results: %+v", got)
 			}
 		})
 	}

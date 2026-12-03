@@ -28,6 +28,12 @@
     {"name":"reachable-scalar-function", "query":"let F=(){toscalar(U)}; T | extend X=F()", "probe":"U", "symbol_kind":10, "sources":["T"], "category":"ambiguous"},
     {"name":"unused-scalar-let", "query":"let U=datatable(v:long)[1]; let s=toscalar(U); T | extend X=1", "probe":"U", "symbol_kind":2, "sources":["T"], "category":"scalar"},
     {"name":"unicode-before-let", "query":"let ['pré']=1; let U=datatable(v:long)[1]; let s=toscalar(U); T | extend X=s", "probe":"U", "symbol_kind":2, "sources":["T"], "category":"tabular-unrepresented"},
-    {"name":"piped-table", "query":"T | extend X=toscalar(U | count)", "probe":"U", "symbol_kind":10, "sources":["T","U"], "category":"pipe-represented"}
+    {"name":"piped-table", "query":"T | extend X=toscalar(U | count)", "probe":"U", "symbol_kind":10, "sources":["T","U"], "category":"pipe-represented"},
+    {"name":"tabular-formal-actual-to-scalar-function", "query":"let F=(Tab:(v:long)){toscalar(Tab|count)}; V | where a==F(U)", "probe":"U", "symbol_kind":10, "sources":["V","U"], "category":"tabular-unrepresented"},
+    {"name":"unused-tabular-formal-actual", "query":"let F=(Tab:(v:long)){toscalar(T|count)}; V | where a==F(U)", "probe":"U", "symbol_kind":10, "sources":["T","V","U"], "category":"tabular-unrepresented"},
+    {"name":"nested-shadowed-tabular-formal-actual", "query":"let F=(Tab:(v:long)){toscalar(Tab|count)}; let Outer=(){let F=(Tab:(v:long)){toscalar(U|count)}; F(W)}; V | where a==Outer()", "probe":"W", "symbol_kind":10, "sources":["U","V","W"], "category":"tabular-unrepresented"},
+    {"name":"tabular-formal-with-defaulted-scalar", "query":"let F=(Tab:(v:long),n:long=1){toscalar(Tab|count)}; V | where a==F(U)", "probe":"U", "symbol_kind":10, "sources":["V","U"], "category":"tabular-unrepresented"},
+    {"name":"quoted-tabular-actual", "query":"let F=(Tab:(v:long)){toscalar(Tab|count)}; V | where a==F(['U'])", "probe":"U", "symbol_kind":10, "sources":["V","U"], "category":"tabular-unrepresented"},
+    {"name":"nested-forwarding-multiple-call-sites", "query":"let Inner=(Tab:(v:long)){toscalar(Tab|count)}; let Outer=(Tab:(v:long)){Inner(Tab)}; V | where a==Outer(U) or a==Outer(W)", "probe":"W", "symbol_kind":10, "sources":["V","U","W"], "category":"tabular-unrepresented"}
   ]
 }
