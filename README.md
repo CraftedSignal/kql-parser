@@ -447,8 +447,12 @@ subquery make rowset dataflow incomplete. A bare scalar let reference that may
 resolve to such a subquery also produces a bounded ambiguity diagnostic because
 the parser has no row schema to distinguish a let binding from a same-named
 column. Unused bindings and scalar-only `toscalar` expressions do not trigger
-these diagnostics. An inline `toscalar` subquery keeps its existing
-nested-pipeline representation.
+these diagnostics. Inline piped `toscalar` subqueries retain their existing
+nested-pipeline representation. A reachable pipe-free `toscalar` input that is
+tabular or cannot be distinguished from a table without a catalog instead
+produces an incomplete-dataflow diagnostic; an unresolved name is not added as
+a definite physical data source. Scalar built-ins are recognized from the
+pinned Kusto reference's function signatures, after local bindings are resolved.
 
 Partition-local scopes attach to the exact authored stage occurrence. Identical
 partition text inside a union input cannot acquire an outer partition's scope;

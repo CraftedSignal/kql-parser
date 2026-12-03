@@ -7190,8 +7190,20 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		partitionPredicateCandidates = authoredPartitionPredicateCandidates(query, rawStream.GetAllTokens(), budget)
 	}
 	var usedTabularFunctions *tabularUDFUsage
-	rawTokens, hasFunctionCandidate := tabularUDFDefinitionTokens(rawStream.GetAllTokens(), budget)
-	if hasFunctionCandidate {
+	allDefinitionTokens := rawStream.GetAllTokens()
+	rawTokens, hasFunctionCandidate := tabularUDFDefinitionTokens(allDefinitionTokens, budget)
+	hasToScalarCandidate := false
+	for _, token := range allDefinitionTokens {
+		budget.step()
+		if token.GetChannel() == antlr.TokenDefaultChannel && token.GetTokenType() == KQLLexerTOSCALAR {
+			hasToScalarCandidate = true
+			break
+		}
+	}
+	if hasToScalarCandidate && !hasFunctionCandidate {
+		rawTokens = significantKQLTokens(allDefinitionTokens, budget)
+	}
+	if hasFunctionCandidate || hasToScalarCandidate {
 		// Normalization removes leading let statements. Reuse the original token
 		// stream only when a lambda-shaped let needs classification. The lexer
 		// also recognizes quoted declaration names and ignores comments.
