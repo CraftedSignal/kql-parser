@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -101,6 +102,45 @@ func TestSearchOutputDataflowIsOpaque(t *testing.T) {
 						t.Fatal("graph/conditions JSON changed", err)
 					}
 				})
+			}
+		})
+	}
+}
+
+func TestSearchOutputDataflowInsideToScalarKeepsParentInventory(t *testing.T) {
+	for _, test := range []struct {
+		name, query string
+		sources     []string
+	}{
+		{"database search", `T | extend x=toscalar((search 'x') | count)`, []string{"T"}},
+		{"explicit search selectors", `T | extend x=toscalar((search kind=case_sensitive in (Logs,Other) 'x') | count)`, []string{"T", "Logs", "Other"}},
+		{"search selector after newline trivia", "T | extend x=toscalar((search\n in (Logs,Other) 'x') | count)", []string{"T", "Logs", "Other"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if errors := Validate(test.query); len(errors) != 0 {
+				t.Fatalf("valid nested search query failed validation: %v", errors)
+			}
+			result := ExtractConditions(test.query)
+			if len(result.Errors) != 0 {
+				t.Fatalf("valid nested search query failed extraction: %v", result.Errors)
+			}
+			if !reflect.DeepEqual(result.DataSources, test.sources) {
+				t.Fatalf("source inventory = %q, want %q", result.DataSources, test.sources)
+			}
+			if result.Dataflow == nil || result.Dataflow.Complete {
+				t.Fatalf("nested search output should remain explicitly incomplete: %+v", result.Dataflow)
+			}
+			foundDiagnostic := false
+			for _, diagnostic := range result.Dataflow.Diagnostics {
+				if diagnostic.Code == "unsupported_stage_dataflow" && strings.Contains(diagnostic.Message, "search output schema") {
+					foundDiagnostic = true
+				}
+			}
+			if !foundDiagnostic {
+				t.Fatalf("missing explicit incomplete-search diagnostic: %+v", result.Dataflow.Diagnostics)
+			}
+			if len(result.Dataflow.Scopes) == 0 || result.Dataflow.OutputScopeID == "" {
+				t.Fatalf("nested search output scope was lost: %+v", result.Dataflow)
 			}
 		})
 	}

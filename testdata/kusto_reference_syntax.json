@@ -1949,6 +1949,31 @@
       "valid": true
     },
     {
+      "name": "search pipeline inside parenthesized toscalar input",
+      "query": "T | extend X=toscalar((search 'x') | count)",
+      "valid": true
+    },
+    {
+      "name": "search pipeline with multiline explicit selectors inside parenthesized toscalar input",
+      "query": "T | extend X=toscalar((search\nin (Logs,Other) 'x') | count)",
+      "valid": true
+    },
+    {
+      "name": "grouped search pipeline source inventory without options",
+      "query": "let T=datatable(A:long)[1]; T | extend X=toscalar(((search in (T) 'x') | where A==1) | count)",
+      "valid": true
+    },
+    {
+      "name": "grouped search pipeline source inventory with options",
+      "query": "let T=datatable(A:long)[1]; T | extend X=toscalar(((search kind=case_sensitive in (T) 'x') | where A==1) | count)",
+      "valid": true
+    },
+    {
+      "name": "grouped wildcard search pipeline selector",
+      "query": "T | extend X=toscalar(((search kind=default in (U*) 'x') | where A==1) | count)",
+      "valid": true
+    },
+    {
       "name": "inline toscalar search source selector",
       "query": "T | extend X=toscalar(search in (U) 'x')",
       "valid": true

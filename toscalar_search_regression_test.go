@@ -19,6 +19,10 @@ func TestInlineSearchIsValidAsToScalarTabularInput(t *testing.T) {
 		{name: "explicit search source", query: `T | extend X=toscalar(search in (U) 'x')`, wantDataSources: []string{"T", "U"}},
 		{name: "optioned explicit source", query: `T | extend X=toscalar(search kind=case_sensitive in (U) 'x')`, wantDataSources: []string{"T", "U"}},
 		{name: "wildcard explicit source", query: `T | extend X=toscalar(search kind=default in (U*) 'x')`, wantDataSources: []string{"T"}, wantPatterns: []string{"U*"}},
+		{name: "grouped search pipeline", query: `T | extend X=toscalar(((search in (Logs,Other) 'x') | where A==1) | count)`, wantDataSources: []string{"T", "Logs", "Other"}},
+		{name: "grouped optioned search pipeline", query: `T | extend X=toscalar(((search kind=case_sensitive in (Logs,Other) 'x') | where A==1) | count)`, wantDataSources: []string{"T", "Logs", "Other"}},
+		{name: "grouped wildcard search pipeline", query: `T | extend X=toscalar(((search kind=default in (U*) 'x') | where A==1) | count)`, wantDataSources: []string{"T"}, wantPatterns: []string{"U*"}},
+		{name: "grouped quoted physical search table", query: `T | extend X=toscalar((['search'] | count))`, wantDataSources: []string{"T", "search"}},
 		{name: "direct piped search", query: `T | extend X=toscalar(search 'x' | count)`, wantDataSources: []string{"T"}},
 		{name: "explicit piped search", query: `T | extend X=toscalar(search kind=case_sensitive in (U) 'x' | summarize count())`, wantDataSources: []string{"T", "U"}},
 		{name: "nested pipeline scope", query: `T | extend X=toscalar(T | where a==toscalar(search 'x'))`, wantDataSources: []string{"T"}},
@@ -147,20 +151,72 @@ func TestInlinePipedSearchFragmentUsesItsNestedDataflowStage(t *testing.T) {
 	t.Fatalf("no search stage in dataflow: %+v", result.Dataflow.Stages)
 }
 
-func TestGroupedSearchPipelineFailsClosedWhenLocalOutputScopeIsUnavailable(t *testing.T) {
+func TestGroupedSearchPipelineDoesNotBorrowOuterStageProvenance(t *testing.T) {
+	query := `T | extend X=toscalar((search 'x') | where A==1 | count)`
+	result := AnalyzeQuery(query)
+	if result.Dataflow == nil || result.Dataflow.Complete {
+		t.Fatalf("expected incomplete grouped-search dataflow: %+v errors=%v", result.Dataflow, result.Errors)
+	}
+	var leaves []*SearchPredicate
+	for _, fragment := range result.ExpressionFragments {
+		leaves = append(leaves, semanticSearchLeaves(fragment)...)
+	}
+	if len(leaves) != 1 {
+		t.Fatalf("search fragments = %d, want one", len(leaves))
+	}
+	leaf := leaves[0]
+	if leaf.StageID != "" || leaf.InputScopeID != "" {
+		t.Fatalf("unrepresented nested search borrowed stage provenance: pipeline=%d stage=%q input=%q", leaf.Pipeline, leaf.StageID, leaf.InputScopeID)
+	}
+}
+
+func TestSiblingInlineSearchFragmentsKeepDistinctStageProvenance(t *testing.T) {
+	query := `T | extend X=toscalar(search 'x' | where A==1), Y=toscalar(search 'y' | where B==2)`
+	result := AnalyzeQuery(query)
+	if result.Dataflow == nil {
+		t.Fatalf("expected dataflow: %v", result.Errors)
+	}
+	var leaves []*SearchPredicate
+	for _, fragment := range result.ExpressionFragments {
+		leaves = append(leaves, semanticSearchLeaves(fragment)...)
+	}
+	if len(leaves) != 2 {
+		t.Fatalf("search fragments = %d, want two", len(leaves))
+	}
+	seen := make(map[string]bool)
+	for _, leaf := range leaves {
+		var found *DataflowStage
+		for i := range result.Dataflow.Stages {
+			stage := &result.Dataflow.Stages[i]
+			if stage.ID == leaf.StageID {
+				found = stage
+				break
+			}
+		}
+		if found == nil || found.Pipeline != leaf.Pipeline || len(found.Inputs) == 0 || found.Inputs[0].ScopeID != leaf.InputScopeID {
+			t.Fatalf("search fragment provenance has no matching stage: pipeline=%d stage=%q input=%q", leaf.Pipeline, leaf.StageID, leaf.InputScopeID)
+		}
+		if seen[leaf.StageID] {
+			t.Fatalf("sibling search fragments share stage %q", leaf.StageID)
+		}
+		seen[leaf.StageID] = true
+	}
+}
+
+func TestGroupedSearchPipelineRetainsParentInventoryWithOpaqueLocalOutput(t *testing.T) {
 	query := `T | extend X=toscalar((search 'x') | count)`
 	if diagnostics := Validate(query); len(diagnostics) != 0 {
 		t.Fatalf("Validate rejected the Kusto-valid grouped search pipeline: %v", diagnostics)
 	}
 	check := func(name string, errors []string, flow *QueryDataflow, sources []string) {
-		if len(errors) == 0 {
-			t.Errorf("%s reported success without a representable local output scope", name)
+		if len(errors) != 0 {
+			t.Errorf("%s failed extraction: %v", name, errors)
 		}
-		if flow != nil && flow.Complete {
-			t.Errorf("%s published complete dataflow despite unavailable local output scope", name)
+		if !reflect.DeepEqual(sources, []string{"T"}) {
+			t.Errorf("%s source inventory = %q, want [T]", name, sources)
 		}
-		if len(sources) != 0 {
-			t.Errorf("%s unexpectedly published partial source inventory %q", name, sources)
+		if flow == nil || flow.Complete {
+			t.Errorf("%s did not mark unrepresented nested search output incomplete", name)
 		}
 	}
 	extracted := ExtractConditions(query)

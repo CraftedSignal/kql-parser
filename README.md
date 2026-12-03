@@ -457,9 +457,10 @@ pinned Kusto reference's function signatures, after local bindings are resolved.
 Pipe-free `toscalar(search ...)` inputs are recognized for validity and explicit
 `search in (...)` selectors retain their authored source inventory. A grouped
 search used as the left operand of a pipeline, such as
-`toscalar((search "x") | count)`, currently validates but extraction fails
-closed when the local output scope cannot be mapped; it publishes no partial
-source inventory or complete dataflow. The current grammar also rejects nested
+`toscalar((search "x") | count)`, retains the containing query's source
+inventory and receives an opaque local output scope. Since the search output
+schema is not represented as a standalone stage, dataflow is marked incomplete
+with an explicit diagnostic. The current grammar also rejects nested
 `toscalar(toscalar(...))` calls, including ones accepted by Kusto, rather than
 reporting them as successfully parsed.
 
