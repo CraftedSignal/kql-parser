@@ -12031,7 +12031,7 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, bud
 	// table-reference node. Treat a lexical match only as possible dependency,
 	// never as an edge from which to emit predicates. Known literal bindings
 	// cannot hide tabular filters. Tokens exclude comments and string contents.
-	mayHideBinding := func(text string) bool {
+	mayHideBinding := func(text string, shadowed ...map[string]bool) bool {
 		text = scanPortableLetExpression(text, budget)
 		budget.reserveWork(len(text))
 		cleaned := strings.TrimSpace(stripKQLComments(text, budget))
@@ -12110,6 +12110,12 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, bud
 				next++
 			}
 			name := token.GetText()
+			if len(shadowed) > 0 && shadowed[0][decodeKQLIdentifier(name, budget)] {
+				continue // a function formal shadows outer lets throughout its body
+			}
+			if (prior == KQLLexerLPAREN || prior == KQLLexerCOMMA) && next < len(tokens) && tokens[next].GetTokenType() == KQLLexerASSIGN {
+				continue // named-argument labels identify a parameter, not a let value
+			}
 			composite := false
 			// Numeric-leading authored identifiers can be split into several
 			// lexer tokens before normalization prepends an underscore.
@@ -12274,7 +12280,7 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, bud
 		expressionQuery := parseLetTabularExpression(binding.Expression, budget)
 		if expressionQuery != nil {
 			visitTabular(expressionQuery.TabularExpression())
-		} else if referencedLetContainsFilter([]LetStatement{binding}, map[int]bool{0: true}, budget) || mayHideBinding(binding.Expression) {
+		} else if referencedLetContainsFilter([]LetStatement{binding}, map[int]bool{0: true}, budget) || mayHideBinding(binding.Expression, letFunctionFormalNames(binding.Expression, budget)) {
 			// A reachable unsupported body can hide dependencies even without a
 			// local filter, for example (EarlierBinding)[key]. No dependency edge
 			// or predicate ownership is inferred from this lexical possibility.
@@ -12299,6 +12305,34 @@ func parseLetTabularExpression(expression string, budget *parseBudget) IQueryCon
 		return parseKQLQuery(syntheticSource+expression, budget)
 	}
 	return nil
+}
+
+func letFunctionFormalNames(expression string, budget *parseBudget) map[string]bool {
+	// Parse the declaration in a small query context so the grammar identifies
+	// formal parameters structurally. A lexical scan alone would confuse a
+	// parameter name with an earlier let binding of the same spelling.
+	const prefix = "let __kql_formal_probe = "
+	const suffix = "; __kql_formal_probe"
+	budget.reserveWork(len(prefix) + len(expression) + len(suffix))
+	query := parseKQLQuery(prefix+expression+suffix, budget)
+	if query == nil || len(query.AllStatement()) == 0 {
+		return nil
+	}
+	let := query.Statement(0).LetStatement()
+	if let == nil || let.FunctionParameters() == nil {
+		return nil
+	}
+	budget.reserveMetadata(1, 0) // account for the formal-name set itself
+	parameters := make(map[string]bool)
+	for _, parameter := range let.FunctionParameters().AllFunctionParameter() {
+		budget.step()
+		if parameter.Identifier() != nil {
+			name := decodeKQLIdentifier(parameter.Identifier().GetText(), budget)
+			budget.reserveMetadata(1, len(name))
+			parameters[name] = true
+		}
+	}
+	return parameters
 }
 
 func parseKQLQuery(expression string, budget *parseBudget) IQueryContext {
