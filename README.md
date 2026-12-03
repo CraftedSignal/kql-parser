@@ -460,9 +460,9 @@ search used as the left operand of a pipeline, such as
 `toscalar((search "x") | count)`, retains the containing query's source
 inventory and receives an opaque local output scope. Since the search output
 schema is not represented as a standalone stage, dataflow is marked incomplete
-with an explicit diagnostic. The current grammar also rejects nested
-`toscalar(toscalar(...))` calls, including ones accepted by Kusto, rather than
-reporting them as successfully parsed.
+with an explicit diagnostic. The grammar accepts scalar-expression and tabular
+inputs to `toscalar`, including recursively nested expressions and nested
+search inputs recognized by Kusto 12.4.1.
 
 Partition-local scopes attach to the exact authored stage occurrence. Identical
 partition text inside a union input cannot acquire an outer partition's scope;

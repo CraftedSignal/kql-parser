@@ -1979,6 +1979,26 @@
       "valid": true
     },
     {
+      "name": "nested toscalar over explicit search input",
+      "query": "T | extend X=toscalar(toscalar(search in (U) 'x'))",
+      "valid": true
+    },
+    {
+      "name": "toscalar arithmetic expression input",
+      "query": "T | extend X=toscalar(1+2)",
+      "valid": true
+    },
+    {
+      "name": "toscalar nested tabular result in arithmetic expression",
+      "query": "T | extend X=toscalar(toscalar(U | count)+1)",
+      "valid": true
+    },
+    {
+      "name": "toscalar scalar function input",
+      "query": "T | extend X=toscalar(new_guid())",
+      "valid": true
+    },
+    {
       "name": "nested inline toscalar search input",
       "query": "T | extend X=toscalar(T | where a==toscalar(search 'x'))",
       "valid": true

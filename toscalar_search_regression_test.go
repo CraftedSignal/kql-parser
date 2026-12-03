@@ -17,6 +17,7 @@ func TestInlineSearchIsValidAsToScalarTabularInput(t *testing.T) {
 		{name: "direct", query: `T | extend X=toscalar(search 'x')`, wantDataSources: []string{"T"}},
 		{name: "grouped", query: `T | extend X=toscalar((search 'x'))`, wantDataSources: []string{"T"}},
 		{name: "explicit search source", query: `T | extend X=toscalar(search in (U) 'x')`, wantDataSources: []string{"T", "U"}},
+		{name: "nested toscalar explicit search source", query: `T | extend X=toscalar(toscalar(search in (U) 'x'))`, wantDataSources: []string{"T", "U"}},
 		{name: "optioned explicit source", query: `T | extend X=toscalar(search kind=case_sensitive in (U) 'x')`, wantDataSources: []string{"T", "U"}},
 		{name: "wildcard explicit source", query: `T | extend X=toscalar(search kind=default in (U*) 'x')`, wantDataSources: []string{"T"}, wantPatterns: []string{"U*"}},
 		{name: "grouped search pipeline", query: `T | extend X=toscalar(((search in (Logs,Other) 'x') | where A==1) | count)`, wantDataSources: []string{"T", "Logs", "Other"}},
@@ -125,6 +126,67 @@ func TestQuotedSearchTextInsideToScalarIsNotASearchOperator(t *testing.T) {
 	}
 }
 
+func TestNestedToScalarSearchRespectsParseControls(t *testing.T) {
+	query := `T | extend X=toscalar(toscalar(search in (U) 'x'))`
+
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if errors := ValidateContext(canceled, query); len(errors) == 0 || !strings.Contains(strings.Join(errors, " "), "context canceled") {
+		t.Fatalf("canceled nested toscalar query returned %v", errors)
+	}
+
+	limits := defaultParseLimits()
+	limits.maxTokens = 10
+	if errors := validateContext(context.Background(), query, limits); len(errors) == 0 || !strings.Contains(strings.Join(errors, " "), "parser limit exceeded: token count") {
+		t.Fatalf("token-limited nested toscalar query returned %v", errors)
+	}
+
+	for _, malformed := range []string{
+		`T | extend X=toscalar(toscalar(search in (U) 'x')`,
+		`T | extend X=toscalar(toscalar(search in (U) 'x')))`,
+	} {
+		if errors := Validate(malformed); len(errors) == 0 {
+			t.Errorf("accepted malformed nested toscalar query %q", malformed)
+		}
+	}
+}
+
+func TestToScalarAcceptsScalarExpressionArguments(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		query          string
+		sources        []string
+		wantIncomplete bool
+	}{
+		{name: "arithmetic", query: `T | extend X=toscalar(1+2)`, sources: []string{"T"}},
+		{name: "function call", query: `T | extend X=toscalar(new_guid())`, sources: []string{"T"}},
+		{name: "nested function call", query: `T | extend X=toscalar(strlen('x'))`, sources: []string{"T"}},
+		{name: "tabular result in arithmetic", query: `T | extend X=toscalar(toscalar(U | count)+1)`, sources: []string{"T", "U"}, wantIncomplete: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if diagnostics := Validate(tc.query); len(diagnostics) != 0 {
+				t.Fatalf("Validate rejected Kusto-valid scalar toscalar argument: %v", diagnostics)
+			}
+			result := AnalyzeQuery(tc.query)
+			if !reflect.DeepEqual(result.DataSources, tc.sources) {
+				t.Fatalf("source inventory = %q, want %q", result.DataSources, tc.sources)
+			}
+			if result.Dataflow == nil {
+				if !tc.wantIncomplete || !strings.Contains(strings.Join(result.Errors, " "), "scalar subquery dataflow") {
+					t.Fatalf("unexpected missing dataflow: %+v", result)
+				}
+				return
+			}
+			if tc.wantIncomplete && result.Dataflow.Complete {
+				t.Fatalf("tabular result inside scalar expression published complete dataflow: %+v", result.Dataflow)
+			}
+			if !tc.wantIncomplete && (!result.Dataflow.Complete || len(result.Errors) != 0) {
+				t.Fatalf("scalar-only toscalar argument was not complete: flow=%+v errors=%v", result.Dataflow, result.Errors)
+			}
+		})
+	}
+}
+
 func TestInlinePipedSearchFragmentUsesItsNestedDataflowStage(t *testing.T) {
 	query := `T | extend X=toscalar(search in (U) 'x' | where a>1) | where a==2`
 	result := AnalyzeQuery(query)
@@ -225,17 +287,20 @@ func TestGroupedSearchPipelineRetainsParentInventoryWithOpaqueLocalOutput(t *tes
 	check("analyze", analyzed.Errors, analyzed.Dataflow, analyzed.DataSources)
 }
 
-func TestNestedToScalarSearchRemainsRejectedByCurrentGrammar(t *testing.T) {
+func TestNestedToScalarSearchIsAcceptedWithoutCompleteDataflow(t *testing.T) {
 	query := `T | extend X=toscalar(toscalar(search in (U) 'x'))`
-	if diagnostics := Validate(query); len(diagnostics) == 0 {
-		t.Fatal("nested toscalar search was reported as valid although current grammar cannot parse nested toscalar calls")
+	if diagnostics := Validate(query); len(diagnostics) != 0 {
+		t.Fatalf("Validate rejected Kusto-valid nested toscalar search: %v", diagnostics)
 	}
 	result := AnalyzeQuery(query)
-	if len(result.Errors) == 0 {
-		t.Fatal("analysis reported success for nested toscalar search unsupported by current grammar")
+	if !reflect.DeepEqual(result.DataSources, []string{"T", "U"}) {
+		t.Fatalf("nested toscalar source inventory = %q, want [T U]", result.DataSources)
 	}
 	if result.Dataflow != nil && result.Dataflow.Complete {
-		t.Fatalf("unsupported nested toscalar search published complete dataflow: %+v", result.Dataflow)
+		t.Fatalf("nested toscalar search published complete dataflow: %+v", result.Dataflow)
+	}
+	if result.Dataflow == nil && !strings.Contains(strings.Join(result.Errors, " "), "scalar subquery dataflow") {
+		t.Fatalf("nested toscalar search omitted both dataflow and its fail-closed diagnostic: %+v", result)
 	}
 }
 
