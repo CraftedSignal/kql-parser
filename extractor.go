@@ -10486,6 +10486,12 @@ func extractDataSourcesFromStatement(statement string, letNames map[string]bool,
 		// A lookup's right side has the form of a join's.
 		return extractJoinSources("join "+statement[len("lookup "):], letNames, budget)
 	}
+	if strings.HasPrefix(statement, "(") && len(splitTopLevelPipeSegments(statement)) > 1 {
+		// A parenthesized local pipeline is a source query in its own right.
+		// Rescan its stages so a leading search operator is never mistaken for a
+		// physical table name when the pipeline is nested under toscalar.
+		return extractDataSourcesFromQuery(statement, letNames, budget)
+	}
 
 	if !allowLeadingSource {
 		return nil

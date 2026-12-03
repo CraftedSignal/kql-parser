@@ -238,6 +238,13 @@ func (s *sourcePatternScan) statement(text string, offset int, leading bool, dep
 	if strings.HasPrefix(text, "(") {
 		text, offset = unwrapSourceQuery(text, offset, depth, s.budget)
 	}
+	if strings.HasPrefix(text, "(") && len(splitTopLevelPipeSegments(text)) > 1 {
+		// A grouped local query may itself contain a leading source operator,
+		// e.g. `((search in (T) 'x') | where A==1)`. Rescan the unwrapped
+		// pipeline structurally so `search` cannot become a fake table selector.
+		s.query(text, offset, depth+1)
+		return
+	}
 	if text == "" {
 		return
 	}

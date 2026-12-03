@@ -169,6 +169,17 @@ func buildKQLDataflow(tree antlr.Tree, owners *kqlSourceOwners, extractor *condi
 				childOutput = b.inputScope(childPipeline)
 				outputOK = true
 			}
+			if !outputOK && len(child.AllTabularOperator()) == 0 && child.TabularSource() != nil && child.TabularSource().SearchOperator() != nil {
+				// A search used as a parenthesized scalar-subquery source has no
+				// standalone stage owner in the outer authored pipeline. Preserve
+				// its local output as opaque and incomplete instead of aborting the
+				// containing query and discarding its source inventory.
+				childOutput = b.scope(childPipeline, "opaque", "", "", nil, nil)
+				b.flow.Complete = false
+				b.budget.reserveMetadataStrings(0, "unsupported_stage_dataflow", "unrepresented search output schema")
+				b.flow.Diagnostics = append(b.flow.Diagnostics, DataflowDiagnostic{Code: "unsupported_stage_dataflow", Message: "unrepresented search output schema"})
+				outputOK = true
+			}
 			if !outputOK {
 				sourceAbort("local source has no output scope")
 			}
@@ -1146,9 +1157,16 @@ func (b *kqlDataflowBuilder) annotateLeaves() {
 		}
 		stage, ok := DataflowStage{}, false
 		if index, found := b.stageBySearch[ctx]; found {
-			stage, ok = b.flow.Stages[index], true
-		} else if index, found := b.stageByPosition[dataflowOperatorInfo{Pipeline: leaf.Search.Pipeline, PipeStage: leaf.Search.PipeStage}]; found {
-			stage, ok = b.flow.Stages[index], true
+			candidate := b.flow.Stages[index]
+			if candidate.Pipeline == leaf.Search.Pipeline && candidate.PipeStage == leaf.Search.PipeStage {
+				stage, ok = candidate, true
+			}
+		}
+		if !ok {
+			if index, found := b.stageByPosition[dataflowOperatorInfo{Pipeline: leaf.Search.Pipeline, PipeStage: leaf.Search.PipeStage}]; found {
+				stage = b.flow.Stages[index]
+				ok = stage.Pipeline == leaf.Search.Pipeline && stage.PipeStage == leaf.Search.PipeStage
+			}
 		}
 		if !ok || len(stage.Inputs) == 0 {
 			continue
