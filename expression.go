@@ -539,6 +539,7 @@ func synchronizeFlatConditionConnectors(expression *ConditionExpression, conditi
 	}
 	seen := make([]bool, len(conditions))
 	budget.reserveWork(len(seen))
+	nextFlatIndex := 0
 	var validate func(*ConditionExpression) bool
 	validate = func(node *ConditionExpression) bool {
 		budget.step()
@@ -548,10 +549,11 @@ func synchronizeFlatConditionConnectors(expression *ConditionExpression, conditi
 		switch node.Operator {
 		case BooleanCondition:
 			index := node.ConditionIndex
-			if index < 0 || index >= len(conditions) || seen[index] {
+			if index < 0 || index >= len(conditions) || seen[index] || index != nextFlatIndex {
 				return false
 			}
 			seen[index] = true
+			nextFlatIndex++
 			return true
 		case BooleanAnd, BooleanOr:
 			if len(node.Children) == 0 {

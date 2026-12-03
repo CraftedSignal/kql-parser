@@ -174,3 +174,22 @@ func TestFlatLogicalOpsRemainBestEffortAcrossScalarLeaves(t *testing.T) {
 		}
 	}
 }
+
+func TestFlatConnectorSynchronizationRejectsPermutedConditionLeaves(t *testing.T) {
+	conditions := []Condition{{LogicalOp: "OR"}, {LogicalOp: "OR"}}
+	expression := &ConditionExpression{
+		Operator: BooleanAnd,
+		Children: []*ConditionExpression{
+			{Operator: BooleanCondition, ConditionIndex: 1},
+			{Operator: BooleanCondition, ConditionIndex: 0},
+		},
+	}
+
+	synchronizeFlatConditionConnectors(expression, conditions)
+
+	got := []string{conditions[0].LogicalOp, conditions[1].LogicalOp}
+	want := []string{"OR", "OR"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("permuted leaves mutated flat connectors to %v, want unchanged %v", got, want)
+	}
+}
