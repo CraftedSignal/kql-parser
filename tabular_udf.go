@@ -20,6 +20,7 @@ type tabularUDFUsage struct {
 	scalarFunctionDecls     map[int]bool
 	scalarSubquery          bool
 	scalarSubqueryAmbiguous bool
+	namedArgumentAmbiguous  bool
 	formalSources           []string
 	formalPatterns          []string
 }
@@ -221,13 +222,13 @@ func usedTabularUDFs(declarations, usages antlr.Tree, tokens []antlr.Token, budg
 		resolve(reference.name, reference.bare)
 	}
 	if len(usage.functions) == 0 {
-		usage.scalarSubquery, usage.scalarSubqueryAmbiguous, usage.scalarFunctionDecls, usage.formalSources, usage.formalPatterns = reachableScalarSubquery(query, usages, tokens, budget)
-		if !usage.scalarSubquery && len(usage.formalSources) == 0 && len(usage.formalPatterns) == 0 {
+		usage.scalarSubquery, usage.scalarSubqueryAmbiguous, usage.scalarFunctionDecls, usage.formalSources, usage.formalPatterns, usage.namedArgumentAmbiguous = reachableScalarSubquery(query, usages, tokens, budget)
+		if !usage.scalarSubquery && len(usage.formalSources) == 0 && len(usage.formalPatterns) == 0 && !usage.namedArgumentAmbiguous {
 			return nil
 		}
 		return usage
 	}
-	usage.scalarSubquery, usage.scalarSubqueryAmbiguous, usage.scalarFunctionDecls, usage.formalSources, usage.formalPatterns = reachableScalarSubquery(query, usages, tokens, budget)
+	usage.scalarSubquery, usage.scalarSubqueryAmbiguous, usage.scalarFunctionDecls, usage.formalSources, usage.formalPatterns, usage.namedArgumentAmbiguous = reachableScalarSubquery(query, usages, tokens, budget)
 	return usage
 }
 
@@ -393,6 +394,55 @@ func scalarCallArguments(expression []antlr.Token, nameIndex int, budget *parseB
 	return args, true
 }
 
+// bindScalarActuals maps a call's positional and named arguments onto formal
+// parameter order. A malformed, duplicate, or unknown named argument makes
+// the whole mapping unusable: partially binding it can invent provenance.
+func bindScalarActuals(formals []scalarSubqueryFormal, args [][]antlr.Token, budget *parseBudget) ([][]antlr.Token, bool) {
+	budget.reserveMetadata(2*len(formals), 0)
+	bound := make([][]antlr.Token, len(formals))
+	assigned := make([]bool, len(formals))
+	highestNamed := -1
+	budget.reserveMetadata(1, 0)
+	formalByName := make(map[string]int, len(formals))
+	for i, formal := range formals {
+		budget.reserveMetadata(1, len(formal.name)+16)
+		formalByName[formal.name] = i
+	}
+	positional := 0
+	for _, arg := range args {
+		budget.step()
+		if len(arg) == 0 {
+			return nil, false
+		}
+		if len(arg) >= 2 && isKQLNameToken(arg[0]) && arg[1].GetTokenType() == KQLLexerASSIGN {
+			name := tabularBindingName(arg[0].GetText(), budget)
+			index, ok := formalByName[name]
+			if !ok || assigned[index] || len(arg) == 2 {
+				return nil, false
+			}
+			assigned[index], bound[index] = true, arg[2:]
+			if index > highestNamed {
+				highestNamed = index
+			}
+			continue
+		}
+		for positional < len(formals) && assigned[positional] {
+			positional++
+		}
+		// A later named slot cannot be followed by positional actuals that
+		// would fill an earlier hole (e.g. f(c=3, 1, 2)).
+		if positional < highestNamed {
+			return nil, false
+		}
+		if positional >= len(formals) {
+			return nil, false
+		}
+		assigned[positional], bound[positional] = true, arg
+		positional++
+	}
+	return bound, true
+}
+
 func cloneScalarSubqueryPrefix(scope, stop, parent *scalarSubqueryScope, budget *parseBudget) *scalarSubqueryScope {
 	if scope == nil || scope == stop {
 		return parent
@@ -467,17 +517,20 @@ func resolveScalarActualScoped(actual []antlr.Token, env, locals *scalarSubquery
 	}
 }
 
-func scalarInvocationLocals(function scalarSubqueryBinding, args [][]antlr.Token, env, locals *scalarSubqueryScope, budget *parseBudget) *scalarSubqueryScope {
+func scalarInvocationLocals(function scalarSubqueryBinding, bound [][]antlr.Token, valid bool, env, locals *scalarSubqueryScope, budget *parseBudget) *scalarSubqueryScope {
 	parent := function.env
 	if function.captureEnv != nil && locals != nil {
 		parent = locals
 	}
 	invocation := cloneScalarSubqueryPrefix(function.localEnv, function.captureEnv, parent, budget)
+	if !valid {
+		return invocation
+	}
 	for index, formal := range function.formals {
-		if index >= len(args) {
+		if index >= len(bound) || len(bound[index]) == 0 {
 			continue
 		}
-		actual, actualEnv, actualLocals := resolveScalarActualScoped(args[index], env, locals, budget)
+		actual, actualEnv, actualLocals := resolveScalarActualScoped(bound[index], env, locals, budget)
 		for scope := invocation; scope != nil; scope = scope.parent {
 			budget.step()
 			if scope.name == formal.name && scope.binding.formal {
@@ -491,7 +544,7 @@ func scalarInvocationLocals(function scalarSubqueryBinding, args [][]antlr.Token
 	return invocation
 }
 
-func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.Token, budget *parseBudget) (bool, bool, map[int]bool, []string, []string) {
+func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.Token, budget *parseBudget) (bool, bool, map[int]bool, []string, []string, bool) {
 	astTabular := make(map[int]bool)
 	astScalarFormal := make(map[int]bool)
 	var parameterScope *scalarSubqueryScope
@@ -670,7 +723,7 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 		rhsStart := i + 3
 		rhsEnd := findLetRHSBoundary(tokens, rhsStart, budget)
 		if rhsEnd < rhsStart {
-			return false, false, nil, nil, nil
+			return false, false, nil, nil, nil, false
 		}
 		budget.reserveMetadata(1, len(name)+32)
 		entryID := "let@" + strconv.Itoa(tokens[i+1].GetTokenIndex()) + ":" + name
@@ -691,7 +744,7 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 		break
 	}
 	if usageStart >= len(tokens) {
-		return false, false, nil, nil, nil
+		return false, false, nil, nil, nil, false
 	}
 	rootReferences := scalarExpressionReferenceTokens(usages, budget)
 
@@ -700,16 +753,20 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 	active := make(map[string]bool)
 	selectedFunctions := make(map[int]bool)
 	ambiguousEncountered := false
+	namedArgumentAmbiguous := false
 
 	var formalSources, formalPatterns []string
 	formalSourceSet, formalPatternSet := make(map[string]bool), make(map[string]bool)
-	collectFormalActuals := func(function scalarSubqueryBinding, args [][]antlr.Token, env, locals *scalarSubqueryScope) {
+	collectFormalActuals := func(function scalarSubqueryBinding, bound [][]antlr.Token, valid bool, env, locals *scalarSubqueryScope) {
+		if !valid {
+			return
+		}
 		for index, formal := range function.formals {
 			budget.step()
-			if !formal.tabular || index >= len(args) || len(args[index]) == 0 {
+			if !formal.tabular || index >= len(bound) || len(bound[index]) == 0 {
 				continue
 			}
-			actual, actualEnv, actualLocals := resolveScalarActualScoped(args[index], env, locals, budget)
+			actual, actualEnv, actualLocals := resolveScalarActualScoped(bound[index], env, locals, budget)
 			if len(actual) == 0 || actual[0].GetInputStream() == nil {
 				continue
 			}
@@ -756,13 +813,14 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 	// can reveal a scalar subquery after an earlier call has already been visited.
 	type scalarActualCall struct {
 		function    scalarSubqueryBinding
-		args        [][]antlr.Token
+		bound       [][]antlr.Token
+		valid       bool
 		env, locals *scalarSubqueryScope
 	}
 	var calls []scalarActualCall
-	recordCall := func(function scalarSubqueryBinding, args [][]antlr.Token, env, locals *scalarSubqueryScope) {
+	recordCall := func(function scalarSubqueryBinding, bound [][]antlr.Token, valid bool, env, locals *scalarSubqueryScope) {
 		budget.reserveMetadata(1, 0)
-		calls = append(calls, scalarActualCall{function, args, env, locals})
+		calls = append(calls, scalarActualCall{function, bound, valid, env, locals})
 	}
 	var inspect func([]antlr.Token, *scalarSubqueryScope, *scalarSubqueryScope, string, bool) bool
 	inspect = func(expression []antlr.Token, env, locals *scalarSubqueryScope, scope string, checkScalar bool) bool {
@@ -779,6 +837,11 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 		for i, token := range expression {
 			budget.step()
 			if ignored[i] || (!isKQLNameToken(token) && token.GetTokenType() != KQLLexerCLIENT_PARAMETER) {
+				continue
+			}
+			// Named-argument labels belong to the call syntax. They are never
+			// lexical reads, even when a label shadows a visible function/table.
+			if i+1 < len(expression) && expression[i+1].GetTokenType() == KQLLexerASSIGN {
 				continue
 			}
 			name := scalarBodyName(token, budget)
@@ -808,8 +871,12 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 						delete(active, key)
 						continue
 					}
-					recordCall(local, args, env, locals)
-					invocationLocals := scalarInvocationLocals(local, args, env, locals, budget)
+					bound, valid := bindScalarActuals(local.formals, args, budget)
+					if !valid && hasTabularScalarFormal(local.formals) {
+						namedArgumentAmbiguous = true
+					}
+					recordCall(local, bound, valid, env, locals)
+					invocationLocals := scalarInvocationLocals(local, bound, valid, env, locals, budget)
 					if inspect(local.body, local.env, invocationLocals, key, true) {
 						if local.declarationToken >= 0 {
 							budget.reserveMetadata(1, 0)
@@ -847,8 +914,12 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 					delete(active, entry.id)
 					continue
 				}
-				recordCall(entry, args, env, locals)
-				invocationLocals := scalarInvocationLocals(entry, args, env, locals, budget)
+				bound, valid := bindScalarActuals(entry.formals, args, budget)
+				if !valid && hasTabularScalarFormal(entry.formals) {
+					namedArgumentAmbiguous = true
+				}
+				recordCall(entry, bound, valid, env, locals)
+				invocationLocals := scalarInvocationLocals(entry, bound, valid, env, locals, budget)
 				if inspect(entry.body, entry.env, invocationLocals, entry.id, true) {
 					if entry.declarationToken >= 0 {
 						budget.reserveMetadata(1, 0)
@@ -895,9 +966,18 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 			budget.reserveMetadata(1, 0)
 			selectedFunctions[call.function.declarationToken] = true
 		}
-		collectFormalActuals(call.function, call.args, call.env, call.locals)
+		collectFormalActuals(call.function, call.bound, call.valid, call.env, call.locals)
 	}
-	return found, possible || rootAmbiguous || ambiguousEncountered, selectedFunctions, formalSources, formalPatterns
+	return found, possible || rootAmbiguous || ambiguousEncountered, selectedFunctions, formalSources, formalPatterns, namedArgumentAmbiguous
+}
+
+func hasTabularScalarFormal(formals []scalarSubqueryFormal) bool {
+	for _, formal := range formals {
+		if formal.tabular {
+			return true
+		}
+	}
+	return false
 }
 
 func classifyReachableToScalar(tokens []antlr.Token, env, locals *scalarSubqueryScope, includePipes bool, budget *parseBudget) (bool, bool) {
@@ -1681,7 +1761,7 @@ func scalarFunctionDecls(usage *tabularUDFUsage) map[int]bool {
 }
 
 func tabularUDFDiagnostic(errors []string, usage *tabularUDFUsage, budget *parseBudget) []string {
-	if usage == nil || len(usage.functions) == 0 && !usage.scalarSubquery {
+	if usage == nil || len(usage.functions) == 0 && !usage.scalarSubquery && !usage.namedArgumentAmbiguous {
 		return errors
 	}
 	for _, message := range errors {
@@ -1694,6 +1774,12 @@ func tabularUDFDiagnostic(errors []string, usage *tabularUDFUsage, budget *parse
 		if usage.scalarSubqueryAmbiguous {
 			message = "incomplete scalar subquery dataflow: a scalar let reference may resolve to a toscalar tabular subquery or a row column; the binding is unresolved without schema"
 		}
+		budget.reserveMetadataStrings(1, message)
+		budget.reserveOutput(1)
+		errors = append(errors, message)
+	}
+	if usage.namedArgumentAmbiguous {
+		message := "incomplete named-argument dataflow: a function call with tabular formals has malformed, duplicate, or unknown named arguments"
 		budget.reserveMetadataStrings(1, message)
 		budget.reserveOutput(1)
 		errors = append(errors, message)
