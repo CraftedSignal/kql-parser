@@ -59,7 +59,7 @@ func usedTabularUDFs(declarations, usages antlr.Tree, tokens []antlr.Token, budg
 			name = tabularBindingName(name, budget)
 			budget.reserveMetadataStrings(1, name)
 			astKnown[name] = true
-			astTabular[name] = isTabularUDFLet(let) || let.ViewExpression() != nil
+			astTabular[name] = (isTabularUDFLet(let) && !returnsScalarFormal(let)) || let.ViewExpression() != nil
 		}
 	}
 
@@ -983,6 +983,38 @@ func isTabularUDFLet(let ILetStatementContext) bool {
 		return true
 	}
 	return isTabularFunctionBody(let.FunctionBody())
+}
+
+// A compact function body such as {q} is lexed as a client parameter;
+// spaced { q } can be parsed as a table reference. In either form an exact
+// reference to a scalar formal returns a scalar, not a tabular result.
+func returnsScalarFormal(let ILetStatementContext) bool {
+	parameters := let.FunctionParameters()
+	if parameters == nil {
+		return false
+	}
+	var name string
+	if body := let.FunctionBody(); body != nil {
+		if len(body.AllFunctionBodyLet()) != 0 {
+			return false
+		}
+		if body.CLIENT_PARAMETER() != nil {
+			name = strings.TrimSuffix(strings.TrimPrefix(body.CLIENT_PARAMETER().GetText(), "{"), "}")
+		} else if body.TabularExpression() != nil && body.UnionOperator() == nil && len(body.AllPIPE()) == 0 {
+			name = body.TabularExpression().GetText()
+		}
+	} else if let.TabularExpression() != nil && let.UnionOperator() == nil && len(let.AllPIPE()) == 0 {
+		name = let.TabularExpression().GetText()
+	}
+	if name == "" {
+		return false
+	}
+	for _, parameter := range parameters.AllFunctionParameter() {
+		if parameter.Identifier() != nil && parameter.Identifier().GetText() == name {
+			return parameter.TypeSpecifier() != nil && parameter.TabularParameterType() == nil
+		}
+	}
+	return false
 }
 
 func isTabularFunctionBody(body IFunctionBodyContext) bool {

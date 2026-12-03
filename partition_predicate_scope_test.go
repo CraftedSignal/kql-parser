@@ -356,12 +356,22 @@ func TestPartitionMembershipAllowsOnlyDocumentedScalarStringCalls(t *testing.T) 
 
 	shadowed := `let tolower = (s:string) { s }; T | partition by K (where X in (tolower("A")))`
 	parsed := ExtractConditions(shadowed)
-	if len(parsed.PartitionPredicateScopes) != 0 || !parsed.ExpressionIncomplete || parsed.Expression != nil {
+	if len(parsed.Errors) != 0 || !parsed.ExpressionIncomplete || parsed.Expression != nil {
 		t.Fatalf("same-name let binding must conservatively disable builtin recognition: %+v", parsed)
 	}
+	for _, scope := range parsed.PartitionPredicateScopes {
+		if !scope.LetContextIncomplete || len(scope.Conditions) != 0 || scope.Expression != nil {
+			t.Fatalf("shadowed builtin must not produce interpreted predicates: %+v", scope)
+		}
+	}
 	semantic := AnalyzeQuery(shadowed)
-	if len(semantic.PartitionPredicateScopes) != 0 || !semantic.ExpressionIncomplete || semantic.Expression != nil {
+	if len(semantic.Errors) != 0 || !semantic.ExpressionIncomplete || semantic.Expression != nil {
 		t.Fatalf("semantic same-name binding must remain incomplete: %+v", semantic)
+	}
+	for _, scope := range semantic.PartitionPredicateScopes {
+		if !scope.LetContextIncomplete || len(scope.Conditions) != 0 || scope.Expression != nil {
+			t.Fatalf("semantic shadowed builtin must not produce interpreted predicates: %+v", scope)
+		}
 	}
 }
 
