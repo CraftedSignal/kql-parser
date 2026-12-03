@@ -10430,6 +10430,9 @@ func splitStatements(query string) []string {
 func extractDataSourcesFromStatement(statement string, letNames map[string]bool, allowLeadingSource bool, budgets ...*parseBudget) []string {
 	budget := suppliedBudget(budgets)
 	statement = trimKQLDataSourceStatementEdges(statement, budget)
+	if isKQLSetStatement(statement, budget) {
+		return nil
+	}
 	if isEntityGroupLetStatement(statement, budget) {
 		return nil
 	}
