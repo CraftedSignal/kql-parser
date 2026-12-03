@@ -87,6 +87,13 @@ func TestValidateMatchesReferenceSyntax(t *testing.T) {
 				if !*tc.Valid && len(diagnostics) == 0 {
 					t.Fatal("reference-invalid batch accepted")
 				}
+				parsed := ParseBatch(tc.Query)
+				if *tc.Valid && len(parsed.Errors) != 0 {
+					t.Fatalf("reference-valid batch was rejected: %+v", parsed)
+				}
+				if !*tc.Valid && len(parsed.Errors) == 0 {
+					t.Fatalf("reference-invalid batch was accepted: %+v", parsed)
+				}
 				return
 			}
 			for _, diagnostics := range [][]string{Validate(tc.Query), ValidateContext(context.Background(), tc.Query)} {
