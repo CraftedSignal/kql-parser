@@ -8,6 +8,21 @@
       "want_hidden_dependency": true
     },
     {
+      "name": "nested tabular formal forwarded through local alias",
+      "query": "let U=datatable(v:long)[1]; let V=datatable(a:long)[1]; let F=(Tab:(v:long)){toscalar(Tab|count)}; let Outer=(A:(v:long)){let Alias=A; F(Alias)}; V | where a==Outer(U)",
+      "want_hidden_dependency": true
+    },
+    {
+      "name": "multi-hop forwarded alias uses captured formal",
+      "query": "let U=datatable(v:long)[1]; let V=datatable(a:long)[1]; let F=(Tab:(v:long)){toscalar(Tab|count)}; let Outer=(A:(v:long)){let Alias=A; let Alias2=Alias; F(Alias2)}; V | where a==Outer(U)",
+      "want_hidden_dependency": true
+    },
+    {
+      "name": "nested tabular alias uses declaration scope under shadow",
+      "query": "let U=datatable(v:long)[1]; let W=datatable(v:long)[1]; let V=datatable(a:long)[1]; let F=(Tab:(v:long)){toscalar(Tab|count)}; let Outer=(){let A=U; let Alias=A; let Inner=(){let A=W; F(Alias)}; Inner()}; V | where a==Outer()",
+      "want_hidden_dependency": true
+    },
+    {
       "name": "nested function captures outer local subquery",
       "query": "let U=datatable(v:long)[1]; let F=(n:long){let Q=toscalar(U|count); let G=(x:long){Q+x}; G(n)}; T | where a==F(1)",
       "want_hidden_dependency": true
