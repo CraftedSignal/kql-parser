@@ -56,6 +56,7 @@ func inlineLetConstantsWithSource(query string, lets []LetStatement, budget *par
 	if budget != nil {
 		lexer = &budgetLexer{Lexer: lexer, budget: budget}
 	}
+	lists := &letListProof{query: query, constants: candidates, budget: budget, protection: protection}
 	bytePosition, runePosition := 0, 0
 	var previous, beforePrevious antlr.Token
 	for token := lexer.NextToken(); token.GetTokenType() != antlr.TokenEOF; token = lexer.NextToken() {
@@ -81,7 +82,7 @@ func inlineLetConstantsWithSource(query string, lets []LetStatement, budget *par
 			}
 			start := bytePosition
 			end := start + len(token.GetText())
-			if _, safe := letConstantOperand(query, start, end, constant); !safe {
+			if _, safe := letConstantOperand(query, start, end, constant, lists); !safe {
 				return query
 			}
 		}
@@ -127,6 +128,7 @@ func inlineLetConstantOperands(query string, constants map[string]letConstant, b
 		return query
 	}
 
+	lists := &letListProof{query: query, constants: constants, budget: budget, protection: protection}
 	var b strings.Builder
 	write := func(value string) {
 		budget.step()
@@ -155,7 +157,7 @@ func inlineLetConstantOperands(query string, constants map[string]letConstant, b
 				end++
 			}
 			if constant, ok := constants[query[i:end]]; ok {
-				if literal, ok := letConstantOperand(query, i, end, constant); ok {
+				if literal, ok := letConstantOperand(query, i, end, constant, lists); ok {
 					if protection != nil {
 						if constant.list {
 							// Every item's origin shares the list source; charge it once.
@@ -209,7 +211,7 @@ var (
 // query[start:end]: the array's elements, or the scalar, when the name is the
 // whole list of a list operator; the scalar when the name follows a
 // comparison operator.
-func letConstantOperand(query string, start, end int, constant letConstant) (string, bool) {
+func letConstantOperand(query string, start, end int, constant letConstant, lists *letListProof) (string, bool) {
 	before := strings.TrimRight(query[:start], " \t\r\n")
 	after := strings.TrimLeft(query[end:], " \t\r\n")
 	if strings.HasSuffix(before, "(") && strings.HasPrefix(after, ")") {
@@ -222,6 +224,13 @@ func letConstantOperand(query string, start, end int, constant letConstant) (str
 		}
 		return strings.Join(constant.items, ", "), true
 	}
+	if (strings.HasSuffix(before, "(") || strings.HasSuffix(before, ",")) && lists.safeItem(start, end) {
+		if constant.normalized != "" {
+			return constant.normalized, true
+		}
+		return strings.Join(constant.items, ", "), true
+	}
+
 	if constant.list {
 		return "", false
 	}
@@ -422,4 +431,118 @@ func stringLiteralEnd(s string, start int) int {
 		}
 	}
 	return -1
+}
+
+// letListProof lazily validates each list once per normalization pass. Only
+// exact item spans from a completely proven list may be substituted.
+type letListProof struct {
+	query      string
+	constants  map[string]letConstant
+	budget     *parseBudget
+	protection *typedProtection
+	spans      map[int]int
+}
+
+func (p *letListProof) safeItem(start, end int) bool {
+	if p.spans == nil {
+		p.build()
+	}
+	return p.spans[start] == end
+}
+
+func (p *letListProof) build() {
+	p.spans = make(map[int]int)
+	q := p.query
+	for i := 0; i < len(q); i++ {
+		p.budget.step()
+		if isStringLiteralStart(q, i) {
+			stop := stringLiteralEnd(q, i)
+			if stop < 0 {
+				return
+			}
+			i = stop - 1
+			continue
+		}
+		if q[i] == '/' && i+1 < len(q) && q[i+1] == '/' {
+			for i < len(q) && q[i] != '\n' {
+				p.budget.step()
+				i++
+			}
+			continue
+		}
+		if q[i] != '(' {
+			continue
+		}
+		op, _ := trailingOperator(q[:i])
+		if !letListOperators[op] {
+			continue
+		}
+		close, spans, valid := p.list(i)
+		if close < 0 {
+			return
+		}
+		if valid {
+			for start, end := range spans {
+				p.budget.step()
+				p.budget.reserveWork(1)
+				p.spans[start] = end
+			}
+		}
+		i = close
+	}
+}
+
+func (p *letListProof) list(open int) (int, map[int]int, bool) {
+	q := p.query
+	spans := make(map[int]int)
+	itemStart, depth, valid := open+1, 0, true
+	validate := func(stop int) {
+		item := strings.TrimSpace(q[itemStart:stop])
+		left := itemStart + len(q[itemStart:stop]) - len(strings.TrimLeft(q[itemStart:stop], " \t\r\n"))
+		if _, ok := p.constants[item]; ok {
+			p.budget.reserveWork(1)
+			spans[left] = left + len(item)
+			return
+		}
+		if p.protection != nil {
+			if source, ok := p.protection.shields[item]; ok {
+				item = source
+			}
+		}
+		if _, ok := parseLetConstant(item, p.budget); !ok {
+			valid = false
+		}
+	}
+	for i := open + 1; i < len(q); i++ {
+		p.budget.step()
+		if isStringLiteralStart(q, i) {
+			stop := stringLiteralEnd(q, i)
+			if stop < 0 {
+				return -1, nil, false
+			}
+			i = stop - 1
+			continue
+		}
+		switch q[i] {
+		case '(', '[':
+			depth++
+		case ']':
+			depth--
+			if depth < 0 {
+				return -1, nil, false
+			}
+		case ')':
+			if depth == 0 {
+				validate(i)
+				return i, spans, valid
+			}
+			depth--
+		case ',':
+			if depth == 0 {
+				validate(i)
+				itemStart = i + 1
+			}
+		}
+	}
+	return -1, nil, false
 }
