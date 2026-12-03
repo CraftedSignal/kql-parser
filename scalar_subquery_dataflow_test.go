@@ -474,6 +474,7 @@ func TestScalarFunctionActualSourcesIndependentOfOperandOrder(t *testing.T) {
 		{"root siblings", `let F=(n:long){toscalar(T|count)}; let G=(Tab:(v:long),n:long){n}; V | where a==`, []string{`G(U,1)+F(1)`, `F(1)+G(U,1)`}, []string{"T", "V", "U"}},
 		{"nested siblings", `let F=(n:long){toscalar(T|count)}; let G=(Tab:(v:long),n:long){n}; let H=(Tab:(v:long)){`, []string{`G(Tab,1)+F(1)`, `F(1)+G(Tab,1)`}, []string{"T", "V", "U"}},
 		{"unreachable local", `let F=(n:long){toscalar(T|count)}; let G=(Tab:(v:long),n:long){let Hidden=toscalar(W|count); n}; V | where a==`, []string{`G(U,1)+F(1)`, `F(1)+G(U,1)`}, []string{"T", "V", "U"}},
+		{"unrelated local name", `let Hidden=(){let W=1; 0}; let F=(n:long){toscalar(T|count)}; let G=(Tab:(v:long),n:long){n}; V | where a==`, []string{`G(W,1)+F(1)`, `F(1)+G(W,1)`}, []string{"T", "V", "W"}},
 		{"called sibling body", `let F=(n:long){toscalar(T|count)}; let G=(n:long){toscalar(U|count)}; V | where a==`, []string{`G(1)+F(1)`, `F(1)+G(1)`}, []string{"T", "U", "V"}},
 	}
 	for _, tc := range cases {
