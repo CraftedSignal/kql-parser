@@ -1,6 +1,7 @@
 package kql
 
 import (
+	"context"
 	"sort"
 	"strings"
 	"unicode"
@@ -246,6 +247,9 @@ func (s *sourcePatternScan) statement(text string, offset int, leading bool, dep
 		return
 	}
 	if text == "" {
+		return
+	}
+	if isKQLSetStatement(text, s.budget) {
 		return
 	}
 	if _, rhs, ok := parseLetAssignment(text, s.budget); ok {
@@ -694,6 +698,36 @@ type sourceInventoryContext struct {
 	mapped    *kqlMappedSource
 	tokens    []antlr.Token
 	selectors *sourcePatternScan
+}
+
+// isKQLSetStatement recognizes the statement form in KQLParser.g4. Source
+// inventory also scans text without relying on the top-level parse tree, so
+// `set option=value` must be filtered before its SET token can look like a
+// table selector. A lone `set` is left to ordinary selector handling.
+func isKQLSetStatement(text string, budget *parseBudget) bool {
+	if budget == nil {
+		var cancel context.CancelFunc
+		budget, cancel = newParseBudget(context.Background(), defaultParseLimits())
+		defer cancel()
+	}
+	start := skipKQLSourceTrivia(text, 0, len(text), budget)
+	if len(text)-start < 3 || !strings.EqualFold(text[start:start+3], "set") {
+		return false
+	}
+	if end := start + 3; end < len(text) && isKQLIdentifierRune(rune(text[end])) {
+		return false
+	}
+	// Reuse the grammar's identifier rule so keyword and numeric option names
+	// stay in sync with KQLParser.g4. Normalize only the statement keyword;
+	// Kusto keywords are case-insensitive, while the lexer keeps authored case.
+	normalized := text[:start] + "set" + text[start+3:]
+	stream := preflight(normalized, budget, false, nil)
+	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: stream, budget: budget})
+	parser.RemoveErrorListeners()
+	errors := &errorListener{budget: budget}
+	parser.AddErrorListener(errors)
+	statement := parser.SetStatement()
+	return len(errors.errors) == 0 && statement != nil && parser.GetTokenStream().LA(1) == antlr.TokenEOF
 }
 
 // The span comes from authenticated normalized-to-authored occurrence mapping,
