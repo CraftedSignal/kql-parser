@@ -13,6 +13,8 @@ type letConstant struct {
 	items  []string
 	list   bool
 	source string
+	// normalized is the parser spelling of an authored compound string.
+	normalized string
 }
 
 // inlineLetConstants replaces references to lets that bind a constant with
@@ -215,6 +217,9 @@ func letConstantOperand(query string, start, end int, constant letConstant) (str
 		if !letListOperators[operator] {
 			return "", false
 		}
+		if constant.normalized != "" {
+			return constant.normalized, true
+		}
 		return strings.Join(constant.items, ", "), true
 	}
 	if constant.list {
@@ -228,6 +233,9 @@ func letConstantOperand(query string, start, end int, constant letConstant) (str
 		}
 	} else if !letComparisonOperators[operator] {
 		return "", false
+	}
+	if constant.normalized != "" {
+		return constant.normalized, true
 	}
 	return constant.items[0], true
 }
@@ -264,6 +272,18 @@ func parseLetConstant(expression string, budgets ...*parseBudget) (letConstant, 
 	if isScalarLiteral(expression) {
 		budget.reserveWork(1)
 		return letConstant{items: []string{expression}, source: expression}, true
+	}
+	// Use the same validated concatenation plan as inline string operands.
+	// Keep the authored run separate so the substitution marker owns both
+	// its exact spelling and binding; later normalization must not replace
+	// that marker with an unbound compound-string origin.
+	if first, stringStart := compoundStringAt(expression, 0, budget); stringStart && !first.boundary {
+		normalized := joinAdjacentStringLiterals(expression, budget)
+		if token, ok := compoundStringAt(normalized, 0, budget); ok && token.valid && !token.boundary && token.end == len(normalized) {
+			budget.reserveWork(1)
+			return letConstant{items: []string{expression}, source: expression, normalized: normalized}, true
+		}
+		return letConstant{}, false
 	}
 	body, ok := dynamicArrayBody(expression)
 	if !ok {
