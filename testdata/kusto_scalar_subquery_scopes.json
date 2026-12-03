@@ -141,6 +141,21 @@
       "name": "nested scalar table actual without subquery",
       "query": "let U=datatable(v:long)[1]; let V=datatable(a:long)[1]; let W=datatable(v:long)[1]; let G=(Tab:(v:long),n:long){n}; let Outer=(A:(v:long)){let Alias=A; G(Alias,1)}; V | where a==Outer(U) or a==Outer(W)",
       "want_hidden_dependency": false
+    },
+    {
+      "name": "unrelated local does not shadow table actual",
+      "query": "let W=datatable(v:long)[1]; let V=datatable(a:long)[1]; let F=(){let W=1; 0}; let G=(Tab:(v:long)){1}; V | where a==G(W)",
+      "want_hidden_dependency": false
+    },
+    {
+      "name": "unrelated local does not shadow subquery actual",
+      "query": "let W=datatable(v:long)[1]; let V=datatable(a:long)[1]; let F=(){let W=1; 0}; let G=(Tab:(v:long)){toscalar(T|count)}; V | where a==G(W)",
+      "want_hidden_dependency": true
+    },
+    {
+      "name": "alias captures table before local shadow",
+      "query": "let W=datatable(v:long)[1]; let V=datatable(a:long)[1]; let G=(Tab:(v:long)){1}; let Outer=(){let Alias=W; let W=datatable(v:long)[1]; G(Alias)}; V | where a==Outer()",
+      "want_hidden_dependency": false
     }
   ]
 }

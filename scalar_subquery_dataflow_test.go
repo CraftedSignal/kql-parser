@@ -474,6 +474,7 @@ func TestScalarFunctionActualSourcesIndependentOfOperandOrder(t *testing.T) {
 		{"root siblings", `let F=(n:long){toscalar(T|count)}; let G=(Tab:(v:long),n:long){n}; V | where a==`, []string{`G(U,1)+F(1)`, `F(1)+G(U,1)`}, []string{"T", "V", "U"}},
 		{"nested siblings", `let F=(n:long){toscalar(T|count)}; let G=(Tab:(v:long),n:long){n}; let H=(Tab:(v:long)){`, []string{`G(Tab,1)+F(1)`, `F(1)+G(Tab,1)`}, []string{"T", "V", "U"}},
 		{"unreachable local", `let F=(n:long){toscalar(T|count)}; let G=(Tab:(v:long),n:long){let Hidden=toscalar(W|count); n}; V | where a==`, []string{`G(U,1)+F(1)`, `F(1)+G(U,1)`}, []string{"T", "V", "U"}},
+		{"unrelated local name", `let Hidden=(){let W=1; 0}; let F=(n:long){toscalar(T|count)}; let G=(Tab:(v:long),n:long){n}; V | where a==`, []string{`G(W,1)+F(1)`, `F(1)+G(W,1)`}, []string{"T", "V", "W"}},
 		{"called sibling body", `let F=(n:long){toscalar(T|count)}; let G=(n:long){toscalar(U|count)}; V | where a==`, []string{`G(1)+F(1)`, `F(1)+G(1)`}, []string{"T", "U", "V"}},
 	}
 	for _, tc := range cases {
@@ -511,6 +512,25 @@ func TestScalarFunctionTabularActualWithoutScalarSubquery(t *testing.T) {
 		} {
 			if !reflect.DeepEqual(result.sources, tc.sources) || !reflect.DeepEqual(result.patterns, tc.patterns) {
 				t.Errorf("%s %s sources=%q patterns=%q, want %q %q", tc.name, name, result.sources, result.patterns, tc.sources, tc.patterns)
+			}
+		}
+	}
+}
+
+func TestScalarFunctionActualNotHiddenByUnrelatedLocalLet(t *testing.T) {
+	queries := []string{
+		`let F=(){let W=1; 0}; let G=(Tab:(v:long)){1}; V | where a==G(W)`,
+		`let F=(){let W=1; 0}; let G=(Tab:(v:long)){toscalar(T|count)}; V | where a==G(W)`,
+		`let G=(Tab:(v:long)){1}; let Outer=(){let Alias=W; let W=datatable(v:long)[1]; G(Alias)}; V | where a==Outer()`,
+	}
+	wants := [][]string{{"V", "W"}, {"T", "V", "W"}, {"V", "W"}}
+	for i, query := range queries {
+		for name, got := range map[string][]string{
+			"extract": ExtractConditions(query).DataSources,
+			"analyze": AnalyzeQuery(query).DataSources,
+		} {
+			if !reflect.DeepEqual(got, wants[i]) {
+				t.Errorf("%s query %d sources=%q, want %q", name, i, got, wants[i])
 			}
 		}
 	}
