@@ -7433,6 +7433,9 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	}
 	unionExpressionIncomplete := len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && hasUnionBranchFilters(tree, budget)
 	expressionIncomplete := extractor.scalarScopedFilter || findInputExpressionIncomplete || partitionExpressionIncomplete || parseWhereExpressionIncomplete || mvApplyExpressionIncomplete || forkFacetExpressionIncomplete || len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && (unionExpressionIncomplete || letExpressionIncomplete)
+	if !expressionIncomplete {
+		synchronizeFlatConditionConnectors(expression, conditions, budget)
+	}
 	var expressionFragments []*ConditionExpression
 	if expressionIncomplete {
 		expression = nil

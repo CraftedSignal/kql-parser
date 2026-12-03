@@ -228,6 +228,13 @@ Compatibility: an `OR` inside a non-filter scalar expression (for example,
 outer condition to `OR`. That condition now retains `AND`, matching its
 authoritative Boolean tree. The same scope guard applies to scan-local logic.
 
+For a complete condition-only filter tree, `LogicalOp` connectors are derived
+from the effective Boolean tree, including De Morgan normalization of `not`
+and `!between`. The flat condition list still cannot encode arbitrary
+parenthesized grouping; use `Expression` for exact composition. When an opaque
+scalar/search leaf or incomplete expression prevents that derivation,
+`LogicalOp` retains its best-effort flat extraction value.
+
 The pre-existing brace-assignment/comma-separated-step parser extension is
 retained for compatibility; it is not the documented Kusto service syntax.
 Existing generated getter signatures and listener/visitor callbacks remain.

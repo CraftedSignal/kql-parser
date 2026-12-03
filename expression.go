@@ -526,6 +526,84 @@ func demorganConditionExpression(expression *ConditionExpression, budgets ...*pa
 	}
 }
 
+// synchronizeFlatConditionConnectors derives legacy flat connectors from a
+// complete condition-only Boolean tree. LogicalOp can describe the connector
+// between adjacent conditions, but it cannot encode arbitrary grouping; the
+// expression tree remains authoritative for those cases. Opaque scalar/search
+// leaves therefore leave the legacy connectors untouched.
+func synchronizeFlatConditionConnectors(expression *ConditionExpression, conditions []Condition, budgets ...*parseBudget) {
+	budget := suppliedBudget(budgets)
+	budget.step()
+	if expression == nil {
+		return
+	}
+	seen := make([]bool, len(conditions))
+	budget.reserveWork(len(seen))
+	var validate func(*ConditionExpression) bool
+	validate = func(node *ConditionExpression) bool {
+		budget.step()
+		if node == nil {
+			return false
+		}
+		switch node.Operator {
+		case BooleanCondition:
+			index := node.ConditionIndex
+			if index < 0 || index >= len(conditions) || seen[index] {
+				return false
+			}
+			seen[index] = true
+			return true
+		case BooleanAnd, BooleanOr:
+			if len(node.Children) == 0 {
+				return false
+			}
+			for _, child := range node.Children {
+				if !validate(child) {
+					return false
+				}
+			}
+			return true
+		default:
+			return false
+		}
+	}
+	if !validate(expression) {
+		return
+	}
+	for _, present := range seen {
+		budget.step()
+		if !present {
+			return
+		}
+	}
+	seenLeaf := false
+	var apply func(*ConditionExpression, string)
+	apply = func(node *ConditionExpression, connector string) {
+		budget.step()
+		switch node.Operator {
+		case BooleanCondition:
+			if !seenLeaf {
+				connector = "AND"
+			}
+			conditions[node.ConditionIndex].LogicalOp = connector
+			seenLeaf = true
+		case BooleanAnd, BooleanOr:
+			operatorConnector := "AND"
+			if node.Operator == BooleanOr {
+				operatorConnector = "OR"
+			}
+			for index, child := range node.Children {
+				childConnector := operatorConnector
+				if index == 0 {
+					childConnector = connector
+				}
+				apply(child, childConnector)
+			}
+		}
+	}
+	apply(expression, "AND")
+}
+
 func countConditionLeaves(expression *ConditionExpression, budgets ...*parseBudget) int {
 	budget := suppliedBudget(budgets)
 	budget.step()
