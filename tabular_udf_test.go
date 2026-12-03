@@ -187,6 +187,35 @@ func TestScalarUDFCallsAreNotTabularSourceDiagnostics(t *testing.T) {
 	}
 }
 
+func TestCompactFunctionBodyUsesFormalParameterShape(t *testing.T) {
+	for _, query := range []string{
+		`let G=(q:long){q}; Events | extend X=G(1)`,
+		`let G=(q:long){q}; let U=G(1); Events | extend X=toscalar(U)`,
+		`let G=(q:long){ q }; let U=G(1); Events | extend X=toscalar(U)`,
+		`let G=(x:string,q:long){q}; let U=G('a',1); Events | extend X=toscalar(U)`,
+	} {
+		t.Run(query, func(t *testing.T) {
+			for api, errors := range map[string][]string{
+				"extract": ExtractConditions(query).Errors,
+				"analyze": AnalyzeQuery(query).Errors,
+			} {
+				if len(errors) != 0 {
+					t.Errorf("%s scalar parameter return was classified as tabular: %q", api, errors)
+				}
+			}
+		})
+	}
+	for _, query := range []string{
+		`let G=(q:(v:long)){q}; G(datatable(v:long)[1])`,
+		`let G=(q:long){Q}; G(1)`,
+		`let G=(q:long){ Q }; G(1)`,
+	} {
+		if got := ExtractConditions(query); len(got.Errors) == 0 {
+			t.Errorf("%q: possible tabular return lost unsupported-dataflow diagnostic: %+v", query, got)
+		}
+	}
+}
+
 func TestFunctionBodyMaskKeepsUnicodeAliasCoordinates(t *testing.T) {
 	for _, value := range []string{"abc", "é", "🙂"} {
 		for _, body := range []string{`Hidden`, `union Hidden,Other`} {
