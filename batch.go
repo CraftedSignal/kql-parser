@@ -40,7 +40,7 @@ func ParseBatchContext(ctx context.Context, query string) (result *ParseBatchRes
 	}()
 	budget, cancel := newParseBudget(ctx, defaultParseLimits())
 	defer cancel()
-	budget.input(query)
+	rejectInvalidUTF8(query, budget)
 	segments, scanErr := kqlBatchSegments(query, budget)
 	if scanErr != "" {
 		return &ParseBatchResult{Results: []BatchResult{}, Errors: []string{scanErr}}
@@ -136,7 +136,7 @@ func ValidateBatchContext(ctx context.Context, query string) (errs []string) {
 	}()
 	budget, cancel := newParseBudget(ctx, defaultParseLimits())
 	defer cancel()
-	budget.input(query)
+	rejectInvalidUTF8(query, budget)
 	segments, scanErr := kqlBatchSegments(query, budget)
 	if scanErr != "" {
 		return []string{scanErr}

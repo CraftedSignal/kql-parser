@@ -35,7 +35,7 @@ func validateContext(ctx context.Context, query string, limits parseLimits) (err
 }
 
 func validateWithBudget(query string, budget *parseBudget) []string {
-	budget.input(query)
+	rejectInvalidUTF8(query, budget)
 	selectorInventory := &kqlSelectorPreflight{}
 	rawStream := preflight(query, budget, false, nil, selectorInventory)
 	if !validEntityGroupDeclarations(rawStream.GetAllTokens(), budget) {

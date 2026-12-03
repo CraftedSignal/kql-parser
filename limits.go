@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"unicode/utf8"
 
 	"github.com/antlr4-go/antlr/v4"
 )
@@ -34,6 +35,8 @@ type parseBudget struct {
 }
 
 type budgetAbort struct{ err error }
+
+var errInvalidUTF8 = errors.New("query is not valid UTF-8")
 
 func newParseBudget(ctx context.Context, limits parseLimits) (*parseBudget, context.CancelFunc) {
 	ctx, cancel := context.WithTimeout(ctx, MaxParseTime)
@@ -87,6 +90,13 @@ func (b *parseBudget) input(query string) {
 	b.check()
 	if len(query) > b.limits.maxInputBytes {
 		b.reject("input bytes")
+	}
+}
+
+func rejectInvalidUTF8(query string, budget *parseBudget) {
+	budget.input(query)
+	if !utf8.ValidString(query) {
+		panic(budgetAbort{errInvalidUTF8})
 	}
 }
 
