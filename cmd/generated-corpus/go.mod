@@ -4,7 +4,7 @@ go 1.25.0
 
 require (
 	github.com/craftedsignal/kql-parser v0.0.0
-	github.com/craftedsignal/sigma-parser v0.4.24
+	github.com/craftedsignal/sigma-parser v0.8.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
