@@ -1,7 +1,7 @@
 github.com/antlr4-go/antlr/v4 v4.13.1 h1:SqQKkuVZ+zWkMMNkjy5FZe5mr5WURWnlpmOuzYWrPrQ=
 github.com/antlr4-go/antlr/v4 v4.13.1/go.mod h1:GKmUxMtwp6ZgGwZSva4eWPC5mS6vUAmOABFgjdkM7Nw=
-github.com/craftedsignal/sigma-parser v0.4.24 h1:X5D99gfbQpALgzHgGrTMnTz8R5h8PatCyZwE9N4JCwQ=
-github.com/craftedsignal/sigma-parser v0.4.24/go.mod h1:rUEle6AMnl4C7zeF7jlzwzL1sd+ZBMEby2mNSdo/3mU=
+github.com/craftedsignal/sigma-parser v0.8.0 h1:1PyYHeWG/sKJk+IQYZZofPp6NXaVyZ55U46KMCfv7nM=
+github.com/craftedsignal/sigma-parser v0.8.0/go.mod h1:rUEle6AMnl4C7zeF7jlzwzL1sd+ZBMEby2mNSdo/3mU=
 golang.org/x/exp v0.0.0-20260709172345-9ea1abe57597 h1:qLvzZeaANDgyVOA8pyHCOStGlXn0rseXma+GQjeuv2g=
 golang.org/x/exp v0.0.0-20260709172345-9ea1abe57597/go.mod h1:EdfpwwqSu+0Li0mzskwHU6FWDV3t9Q+RZDo3QMUtL3Q=
 gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405 h1:yhCVgyC4o1eVCa2tZl7eS0r+SDo693bJlVdllGtEeKM=
