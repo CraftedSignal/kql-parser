@@ -39,15 +39,15 @@ jobs:
           } >> "$GITHUB_ENV"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: false
       - name: Restore mutation corpus
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ env.CORPUS_DIR }}
-          key: fuzz-v1-${{ github.repository }}-${{ runner.os }}-go1.26.11-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: fuzz-v1-${{ github.repository }}-${{ runner.os }}-go1.26.12-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            fuzz-v1-${{ github.repository }}-${{ runner.os }}-go1.26.11-${{ matrix.target }}-
+            fuzz-v1-${{ github.repository }}-${{ runner.os }}-go1.26.12-${{ matrix.target }}-
       - name: Verify target exists
         run: |
           go test . -run='^$' -list='^Fuzz' -timeout=3m > "$RUNNER_TEMP/fuzz-targets.txt"
@@ -83,7 +83,7 @@ jobs:
               if source.exists():
                   shutil.copytree(source, destination, dirs_exist_ok=True)
           (artifact / "README.txt").write_text(
-              f"Target: {target}\nGo: 1.26.11\n"
+              f"Target: {target}\nGo: 1.26.12\n"
               f"Mutation cache: {count} files, {size} bytes (max 4096 / 32 MiB).\n"
               "Copy testdata/fuzz and cache entries to testdata/fuzz/<target>/ to replay.\n"
               "See docs/FUZZING.md.\n")
@@ -92,7 +92,7 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ env.CORPUS_DIR }}
-          key: fuzz-v1-${{ github.repository }}-${{ runner.os }}-go1.26.11-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: fuzz-v1-${{ github.repository }}-${{ runner.os }}-go1.26.12-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Retain reproducer and corpus
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

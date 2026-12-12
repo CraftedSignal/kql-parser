@@ -8,10 +8,14 @@ release checks are unchanged.
 
 Targets: `FuzzKQLParser`, `FuzzKQLScalarScopeConformance`.
 
-Use the workflow's Go 1.26.11 toolchain. List targets and reproduce a run locally:
+Go 1.26.12 includes the fix for the fuzz coordinator race that could report a
+false `context deadline exceeded` when `-fuzztime` expires
+([Go issue #75804](https://github.com/golang/go/issues/75804)).
+
+Use the workflow's Go 1.26.12 toolchain. List targets and reproduce a run locally:
 
 ```sh
-export GOWORK=off GOFLAGS=-mod=readonly
+export GOTOOLCHAIN=go1.26.12 GOWORK=off GOFLAGS=-mod=readonly
 # Keep local build/module caches writable and isolated.
 export GOCACHE="$(mktemp -d)" GOMODCACHE="$(mktemp -d)"
 go test . -run='^$' -list='^Fuzz' -timeout=3m
