@@ -128,3 +128,18 @@ two public API parses. Inputs are 2–64 bytes, prefixes contain at most three
 comments, and queries are capped at 4096 UTF-8 bytes. `GOWORK=off` permits these
 commands from isolated worktrees under an enclosing Go workspace. These are
 bounded supported-query contracts, not query execution or arbitrary KQL parity.
+
+`check-constructor-contract.cjs` runs 16 independently authored controls from
+`testdata/kusto_constructor_contract.json` against Microsoft 12.4.1 and is part
+of the mandatory `npm run check` chain. It checks exact syntax and semantic
+diagnostic codes separately, and ordered `name:type` output schemas only for
+diagnostic-free queries. Controls cover datatable declaration order, multiple
+and empty rows, trailing commas, quoted Unicode names, explicit print names,
+numeric/datetime range columns, projection and let/invoke composition. Duplicate
+datatable declarations (KS171), incomplete rows (KS173), and accepted unnamed
+print (`print_0:long`) mark evidence boundaries; they do not expand Go's supported
+constructor shapes. These are static Microsoft syntax/binding and schema-shape
+checks, not execution, cardinality, coercion or row-value equality evidence.
+Go constructor tests author their own lineage/ownership expectations rather than
+deriving them from these SDK schemas. Run this bounded checker alone during
+constructor development with `node tools/kusto-reference-oracle/check-constructor-contract.cjs`.

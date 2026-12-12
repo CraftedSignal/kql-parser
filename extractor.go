@@ -204,6 +204,9 @@ type conditionExtractor struct {
 	aggregationContexts []*AggregationItemContext // Positional owners parallel to aggregations
 
 	sourceOwners         *kqlSourceOwners
+	authoredStream       *antlr.CommonTokenStream
+	authoredRuneBytes    []int
+	constructors         map[ITabularSourceContext]kqlConstructorSource
 	sourceSelectors      *sourcePatternScan
 	sourceAliasPipelines map[int]bool
 	*BaseKQLParserListener
@@ -7215,6 +7218,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		budget:              budget,
 		emptyColumnStages:   emptyColumns,
 		sourceOwners:        owners,
+		authoredStream:      rawStream,
 		sourceSelectors:     selectors,
 		conditions:          make([]Condition, 0),
 		computedFields:      make(map[string]string), // computed field -> source field
@@ -11397,9 +11401,7 @@ func hasGeneratedRootSource(query IQueryContext, extractor *conditionExtractor, 
 	if query == nil || query.TabularExpression() == nil || query.TabularExpression().TabularSource() == nil {
 		return false
 	}
-	return (&kqlDataflowBuilder{extractor: extractor, budget: budget}).generatedSource(
-		query.TabularExpression().TabularSource(), extractor.queryPipeline,
-	)
+	return extractor.constructorSource(query.TabularExpression().TabularSource()).command != ""
 }
 
 // A complete root expression containing only a table reference is the shape

@@ -31,11 +31,11 @@ func TestGeneratedSourceDoesNotProveInputEventType(t *testing.T) {
 				if got := GetEventTypeFromConditions(r); got != "" {
 					t.Errorf("%s pass%d: %s", q, n, got)
 				}
-				if r.Dataflow == nil || r.Dataflow.Complete {
-					t.Errorf("generated source claims complete native provenance: %s", q)
+				if r.Dataflow == nil || !r.Dataflow.Complete || len(r.Dataflow.Bindings) != 1 || r.Dataflow.Bindings[0].Kind != "generated" {
+					t.Errorf("generated source lost its column owner: %s %+v", q, r.Dataflow)
 				}
-				if ref := r.Conditions[0].FieldBinding; ref == nil || ref.Kind != "unknown" {
-					t.Errorf("generated column certified input: %+v", ref)
+				if ref := r.Conditions[0].FieldBinding; ref == nil || ref.Kind != "binding" || ref.BindingID != r.Dataflow.Bindings[0].ID || !r.Conditions[0].IsComputed || r.Conditions[0].SourceField != "" {
+					t.Errorf("generated column lost nonphysical binding: %+v", r.Conditions[0])
 				}
 				raw, _ := json.Marshal(r)
 				r = &ParseResult{}
@@ -45,7 +45,7 @@ func TestGeneratedSourceDoesNotProveInputEventType(t *testing.T) {
 			}
 		}
 		for _, s := range []*SemanticQuery{AnalyzeQuery(q), AnalyzeQueryContext(context.Background(), q)} {
-			if len(s.Errors) > 0 || s.Dataflow == nil || s.Dataflow.Complete {
+			if len(s.Errors) > 0 || s.Dataflow == nil || !s.Dataflow.Complete {
 				t.Errorf("semantic generated source: %s %+v", q, s)
 			}
 		}
@@ -58,15 +58,18 @@ func TestGeneratedSourceScopeAndNamedControls(t *testing.T) {
 		`range EventID from 4688 to 4688 step 1`,
 		`(print EventID=4688) | where EventID==4688`,
 		`(datatable(EventID:long)[4688]) | where EventID==4688`,
-		`union (print EventID=4688), (SecurityEvent | where EventID==4688)`,
 	} {
 		r := ExtractConditions(q)
-		if len(r.Errors) > 0 || r.Dataflow == nil || r.Dataflow.Complete || len(r.Dataflow.Diagnostics) == 0 {
-			t.Errorf("generated source unmarked %s: %+v", q, r)
+		if len(r.Errors) > 0 || r.Dataflow == nil || !r.Dataflow.Complete || len(r.Dataflow.Diagnostics) != 0 {
+			t.Errorf("generated source lost represented scope %s: %+v", q, r)
 		}
 		if got := GetEventTypeFromConditions(r); got != "" {
 			t.Errorf("%s: %s", q, got)
 		}
+	}
+	union := ExtractConditions(`union (print EventID=4688), (SecurityEvent | where EventID==4688)`)
+	if len(union.Errors) > 0 || union.Dataflow == nil || union.Dataflow.Complete || len(union.Dataflow.Diagnostics) == 0 || GetEventTypeFromConditions(union) != "" {
+		t.Fatalf("union output must remain unsupported: %+v", union)
 	}
 	for _, q := range []string{
 		`SecurityEvent | where EventID==4688`,
@@ -90,7 +93,7 @@ func TestGeneratedSourceScopeAndNamedControls(t *testing.T) {
 		t.Fatalf("child missing: %+v", r)
 	}
 	child := r.Joins[0].Subsearch
-	if child.Dataflow == nil || child.Dataflow.Complete || GetEventTypeFromConditions(child) != "" || len(child.Conditions) != 1 || child.Conditions[0].FieldBinding.Kind != "unknown" {
+	if child.Dataflow == nil || !child.Dataflow.Complete || GetEventTypeFromConditions(child) != "" || len(child.Conditions) != 1 || child.Conditions[0].FieldBinding.Kind != "binding" || len(child.Dataflow.Bindings) != 1 || child.Dataflow.Bindings[0].Kind != "generated" {
 		t.Fatalf("child generated provenance: %+v", child)
 	}
 }

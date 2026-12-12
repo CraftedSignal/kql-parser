@@ -1162,18 +1162,36 @@ for multiple outputs. STAR, deprecated spellings and unknown cardinalities
 remain unsupported. Each member retains the exact whole-call source and common
 input ownership; this adds provenance, not row-selection execution guarantees.
 
-`print`, `range`, and inline `datatable` sources create columns in the query;
-they do not establish native input-event fields. Until their generated-column
-lineage is represented, their initial scope is opaque and the graph reports
-`unsupported_source_dataflow`. Predicates and authored pipeline text remain
-available, but a generated `EventID` cannot prove a Windows event type. This
-also applies in nested/union/join-child pipelines. Named tables, including a
-physical table named `DatatableResult` or quoted keyword names, retain their
-existing input semantics. This follows Microsoft's
+`print`, `range`, and inline `datatable` sources create columns in the query.
+Supported constructors have a source stage with `Effect: "generate"`, no
+rowset inputs, `PipeStage: -1`, and a closed output scope. Ordered bindings have
+`Kind: "generated"` and an empty `InputScopeID`. Datatable bindings retain
+their authored `declared_type`; explicitly named print bindings retain their
+scalar RHS in `expression`. The stage's `source` retains the full authored
+constructor. Datatable and range bindings do not invent a scalar expression
+for a column containing multiple generated rows.
+
+Static datatable schemas, a named range column, and print with explicit unique
+output names participate in projection and invocation lineage. Unnamed print
+outputs, duplicate names and unrepresented constructor shapes remain opaque
+with `unsupported_source_dataflow`. The graph describes column ownership,
+not type validation, coercion or row evaluation. Generated fields have no
+physical `SourceField`, and a generated `EventID` cannot prove a Windows event
+type. Datatable rows remain authored text; schema completeness does not certify
+row-value syntax or constant expressions. Nested and join-child constructors
+retain their own source owners;
+union output lineage remains incomplete. Named tables, including a physical
+table named `DatatableResult` or quoted keyword names, retain their existing
+input semantics. This follows Microsoft's
 [`print`](https://learn.microsoft.com/en-us/kusto/query/print-operator),
 [`range`](https://learn.microsoft.com/en-us/kusto/query/range-operator), and
 [`datatable`](https://learn.microsoft.com/en-us/kusto/query/datatable-operator)
-definitions; it does not add full generated-source schema support.
+definitions. The pinned SDK checks static schemas and diagnostic boundaries;
+Go tests separately check binding ownership and nonphysical provenance.
+
+The generated `DatatableColumn` context adds a `QUOTED_IDENTIFIER` accessor for
+bracket-quoted schema names. Existing getters remain; custom implementations
+of that generated context interface must provide the additional accessor.
 
 ### Release batching
 

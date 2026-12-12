@@ -1,0 +1,186 @@
+{
+  "reference_package": "@kusto/language-service-next",
+  "reference_version": "12.4.1",
+  "contract": "Independently authored static diagnostic and ordered output-schema expectations. These assert Microsoft syntax/binding and schema shape, not row evaluation, Go lineage ownership, or backend result equivalence. Evidence-boundary controls do not request Go support. Rejected queries have no schema expectation.",
+  "sources": [
+    "https://learn.microsoft.com/en-us/kusto/query/datatable-operator",
+    "https://learn.microsoft.com/en-us/kusto/query/print-operator",
+    "https://learn.microsoft.com/en-us/kusto/query/range-operator"
+  ],
+  "cases": [
+    {
+      "name": "datatable preserves declaration order",
+      "query": "datatable(z:string, a:long)[\"one\",1]",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "intent": "datatable preserves declaration order",
+      "columns": [
+        "z:string",
+        "a:long"
+      ]
+    },
+    {
+      "name": "datatable multiple rows share declared schema",
+      "query": "datatable(EventID:long, label:string)[1,\"one\",2,\"two\"]",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "intent": "datatable multiple rows share declared schema",
+      "columns": [
+        "EventID:long",
+        "label:string"
+      ]
+    },
+    {
+      "name": "empty datatable retains schema",
+      "query": "datatable(x:long, y:string)[]",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "intent": "empty datatable retains schema",
+      "columns": [
+        "x:long",
+        "y:string"
+      ]
+    },
+    {
+      "name": "datatable trailing value comma",
+      "query": "datatable(x:long, y:string)[1,\"one\",]",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "intent": "datatable trailing value comma",
+      "columns": [
+        "x:long",
+        "y:string"
+      ]
+    },
+    {
+      "name": "datatable quoted Unicode identities",
+      "query": "datatable(['é space']:string, ['点.名']:long)['a',1]",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "intent": "datatable quoted Unicode identities",
+      "columns": [
+        "é space:string",
+        "点.名:long"
+      ]
+    },
+    {
+      "name": "datatable declared scalar types",
+      "query": "datatable(ok:bool, at:datetime, payload:dynamic)[true,datetime(2026-01-01),dynamic({\"a\":1})]",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "intent": "datatable declared scalar types",
+      "columns": [
+        "ok:bool",
+        "at:datetime",
+        "payload:dynamic"
+      ]
+    },
+    {
+      "name": "named print preserves explicit order",
+      "query": "print z=\"one\", a=1, flag=true",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "intent": "named print preserves explicit order",
+      "columns": [
+        "z:string",
+        "a:long",
+        "flag:bool"
+      ]
+    },
+    {
+      "name": "named print quoted Unicode identities",
+      "query": "print ['é space']='a', ['点.名']=2",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "intent": "named print quoted Unicode identities",
+      "columns": [
+        "é space:string",
+        "点.名:long"
+      ]
+    },
+    {
+      "name": "range names generated numeric column",
+      "query": "range ordinal from 1 to 5 step 2",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "intent": "range names generated numeric column",
+      "columns": [
+        "ordinal:long"
+      ]
+    },
+    {
+      "name": "range datetime column",
+      "query": "range instant from datetime(2026-01-01) to datetime(2026-01-03) step 1d",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "intent": "range datetime column",
+      "columns": [
+        "instant:datetime"
+      ]
+    },
+    {
+      "name": "projection reorders constructor outputs",
+      "query": "datatable(alpha:long, beta:string)[1,\"x\"] | project renamed=beta, alpha",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "intent": "projection reorders constructor outputs",
+      "columns": [
+        "renamed:string",
+        "alpha:long"
+      ]
+    },
+    {
+      "name": "let retains constructor schema",
+      "query": "let D=datatable(id:long, label:string)[1,\"x\"]; D | project label, id",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "intent": "let retains constructor schema",
+      "columns": [
+        "label:string",
+        "id:long"
+      ]
+    },
+    {
+      "name": "invoke composes constructor and named projection",
+      "query": "let F=(X:(id:long,label:string)){X|project renamed=label,id}; datatable(id:long,label:string)[1,\"x\"]|invoke F()",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "intent": "invoke composes constructor and named projection",
+      "columns": [
+        "renamed:string",
+        "id:long"
+      ]
+    },
+    {
+      "name": "duplicate datatable outputs rejected",
+      "query": "datatable(x:long,x:string)[1,\"x\"]",
+      "syntax_diagnostics": [],
+      "diagnostics": [
+        "KS171"
+      ],
+      "intent": "duplicate datatable outputs rejected",
+      "evidence_boundary": true
+    },
+    {
+      "name": "incomplete datatable row rejected",
+      "query": "datatable(x:long,y:string)[1]",
+      "syntax_diagnostics": [],
+      "diagnostics": [
+        "KS173"
+      ],
+      "intent": "incomplete datatable row rejected",
+      "evidence_boundary": true
+    },
+    {
+      "name": "unnamed print has reference generated name outside Go support",
+      "query": "print 1",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "intent": "unnamed print has reference generated name outside Go support",
+      "columns": [
+        "print_0:long"
+      ],
+      "evidence_boundary": true
+    }
+  ]
+}
