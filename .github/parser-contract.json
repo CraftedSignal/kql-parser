@@ -13,13 +13,13 @@
     "limits_test.go": "409a11d36e625893c90996f46569e8fd41bac1b3c6363217f9c3c44cd3743dfa",
     "PARSING_LIMITS.md": "11f36641aa2b3f31f4288af426df1a376438f44d6b59e725368b3da3b6180215",
     "tools/kusto-reference-oracle/README.md": "20128b2aa21acf105b47731683f690cb32cda6a24461c1789061567afa977893",
-    "docs/FUZZING.md": "6b5cb7f41ab0551237ae374929c0a1d0c0608f65c3b3dd418cf6ea2681b48f8e",
+    "docs/FUZZING.md": "582a3cf178d8a55e2b8232612a83a6beb781f9a49afd061fceb3e025d8816b55",
     ".github/workflows/fuzz.yml": "ba3d0610ceccfd9c695f7bb18ed8fca040656196479a75df7f289a0d81a6a99a",
     "syntax_recovery_expression_test.go": "06f73965a0ef22835440de0423a98d2cf9e7a8f093f9608ab92ac718de225d5c",
     "union_expression_completeness_test.go": "6780b3cc7c47a201b49013ebacdd5822af44e948c9237edd13fcf4d415d72212",
     "parse_where_expression_completeness_test.go": "809ffb17b7c0ac696b790b3a719b1957b0217ced566935e7a9fb542429b0b101",
-    "fuzz_failure_test.go": "68bbbbd4e47a0870845e97f21d960dc1f6cbd6344659ff96702be5dd49c4e05a",
-    "fuzz_test.go": "195d12bc4d95ec5c325dfca410def7d6eb3683f594191199bd544bbae38ffbcb",
+    "fuzz_failure_test.go": "5e5571cea7728bed2259bdf1e58c181e73df3a7f4503c43cd49963608b4115c6",
+    "fuzz_test.go": "00de4d576a8dd512979c9ee8e6e57cce75921ed4240d84f700e8ab5b314fa4c5",
     "let_opaque_dependency_test.go": "2d29ac0add8af0da5b8c10dd376eb23862163495e896b72bf9691558c4f25b9b",
     "docs/superpowers/specs/2026-12-12-invocation-dataflow.md": "cf9fcc5396bd5cece1f9a30b049a5e8a3ffcf50496398261f8abd72c8f6fdbc5",
     "invocation_api_contract_test.go": "59015f1ff9853f0c5251c634d765ad5e3af529ac9516518a6174271e196571a9",
@@ -221,7 +221,7 @@
     },
     {
       "id": "kql.automation",
-      "contract": "Pinned Kusto syntax/binding checks supplement independent expected-source fixtures and bounded mutation. Existing parser mutation rejects unexpected recovered panic diagnostics while allowing ordinary input rejection.",
+      "contract": "Pinned Kusto syntax/binding checks supplement independent expected-source fixtures and bounded mutation. Arbitrary-input extraction and declaration-enabled semantic mutation reject top-level unexpected recovered panic diagnostics while allowing ordinary input rejection.",
       "declared_status": "partial",
       "doc_ref": "docs/FUZZING.md; tools/kusto-reference-oracle/README.md",
       "evidence": [
@@ -233,17 +233,17 @@
         {
           "path": "fuzz_failure_test.go",
           "symbol": "TestFuzzRecoveredParserPanicDetection",
-          "what_it_asserts": "The diagnostic predicate used by the existing parser fuzz callback rejects actual injected public panic recovery, including a panic diagnostic after another error."
+          "what_it_asserts": "The shared diagnostic predicate rejects actual injected public panic recovery in extraction and both semantic context variants, including a panic diagnostic after another error; injection occurs during context setup."
         },
         {
           "path": "fuzz_failure_test.go",
           "symbol": "TestFuzzAllowsExpectedDiagnostics",
-          "what_it_asserts": "Malformed input, canceled requests and input limits remain ordinary fuzz outcomes; diagnostic text that merely echoes the panic prefix is allowed."
+          "what_it_asserts": "Malformed input, canceled requests and input limits remain ordinary extraction and declaration-enabled semantic fuzz outcomes; ordinary semantic results and diagnostic text that merely echoes the panic prefix are allowed."
         },
         {
           "path": "fuzz_test.go",
           "symbol": "FuzzKQLParser",
-          "what_it_asserts": "Arbitrary-input mutation fails on unexpected public panic-recovery diagnostics instead of accepting any non-nil result."
+          "what_it_asserts": "Each arbitrary input reaches ExtractConditions and AnalyzeQueryWithDeclarations, including independent declaration-local and join-child semantic conversion seeds; nil or top-level reserved panic-recovery diagnostics fail."
         },
         {
           "path": "tools/kusto-reference-oracle/check-invocation-contract.cjs",
@@ -256,7 +256,7 @@
         "syntax",
         "robustness"
       ],
-      "remaining_gap": "Reference acceptance does not prove execution equivalence; generated scope shapes remain finite."
+      "remaining_gap": "Reference acceptance does not prove execution equivalence; generated scope shapes remain finite. Arbitrary-input robustness checks top-level reserved diagnostics, not all nested diagnostics or panics swallowed by internal best-effort helpers; injected panic controls exercise context setup, not semantic conversion internals."
     }
   ],
   "fuzz_targets": [

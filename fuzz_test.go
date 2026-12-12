@@ -6,12 +6,14 @@ import (
 )
 
 // FuzzKQLParser is a crash/panic fuzz test for the KQL parser.
-// It verifies that ExtractConditions never panics on arbitrary input.
+// It checks extraction and declaration-enabled semantic conversion on arbitrary input.
 func FuzzKQLParser(f *testing.F) {
 	// Constructor columns are source-owned, with no physical input lineage.
 	f.Add(`datatable(['é space']:string, ['点.名']:long)['a',1] | where ['点.名']==1`)
 	f.Add(`print EventID=4688 | where EventID==4688`)
 	f.Add(`let F=(X:(v:long)){X}; F(datatable(v:long,extra:string)[1,"a"]) | where extra=="a"`)
+	// Independent declaration results also convert their nested join children.
+	f.Add(`let A = T | join (U | where x == 1) on K; A`)
 	// Invocation frames retain actual rowsets and scoped scalar formals.
 	f.Add(`let F=(X:(v:long),count:long=1){X|where v==count}; F(T)`)
 	f.Add(`let F=(X:(*)){X}; F(F(T | extend extra=1)) | where extra==1`)
@@ -167,13 +169,20 @@ by UserPrincipalName, RiskLevelDuringSignIn, DeviceOS`)
 	f.Add("SecurityEvent | summarize TotalEvents = count() by Computer | where TotalEvents >= 100")
 
 	f.Fuzz(func(t *testing.T, query string) {
-		// The parser must never panic, regardless of input
+		// Both public boundaries must reject unexpected internal panic recovery.
 		result := ExtractConditions(query)
 		if result == nil {
 			t.Fatal("ExtractConditions returned nil")
 		}
 		if hasRecoveredParserPanic(result.Errors) {
 			t.Fatalf("unexpected recovered parser panic: %v", result.Errors)
+		}
+		semantic := AnalyzeQueryWithDeclarations(query)
+		if semantic == nil {
+			t.Fatal("AnalyzeQueryWithDeclarations returned nil")
+		}
+		if hasRecoveredParserPanic(semantic.Errors) {
+			t.Fatalf("unexpected recovered semantic parser panic: %v", semantic.Errors)
 		}
 	})
 }
