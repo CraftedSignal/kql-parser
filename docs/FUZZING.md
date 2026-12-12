@@ -8,6 +8,22 @@ release checks are unchanged.
 
 Targets: `FuzzKQLParser`, `FuzzKQLScalarScopeConformance`.
 
+`FuzzKQLParser` runs both `ExtractConditions` and
+`AnalyzeQueryWithDeclarations` on every arbitrary input. The latter also reaches
+semantic conversion of independent declaration-local results and recursive join
+children. Nil results and reserved `parser panic: ` diagnostics at either public
+boundary fail; malformed syntax, cancellation and resource-limit diagnostics are
+ordinary outcomes. Public context panic-injection controls exercise the shared
+diagnostic detector for extraction and both semantic context variants. The
+injection occurs during context setup, not inside semantic conversion.
+
+Declaration-local unexpected panics propagate to the outer semantic boundary;
+child diagnostics are otherwise retained in their owned semantic results. This
+harness checks top-level reserved diagnostics, not every nested diagnostic or
+panic swallowed by an internal best-effort helper. These are robustness checks,
+not execution-equivalence or semantic-value oracles. The separate
+`FuzzKQLScalarScopeConformance` target keeps its bounded authored expectations.
+
 Go 1.26.12 includes the fix for the fuzz coordinator race that could report a
 false `context deadline exceeded` when `-fuzztime` expires
 ([Go issue #75804](https://github.com/golang/go/issues/75804)).
