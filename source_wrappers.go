@@ -121,39 +121,6 @@ func sourceWrappers(query string, tokens []antlr.Token, budget *parseBudget) []s
 	return wrappers
 }
 
-func simpleFunctionBodySource(tokens []antlr.Token, close, bodyClose int) bool {
-	start := close + 2
-	if bodyClose == close+1 && start < len(tokens) && tokens[start].GetTokenType() == KQLLexerCLIENT_PARAMETER {
-		return false
-	}
-	return start >= 0 && bodyClose == start+1 && start < len(tokens) && isKQLNameToken(tokens[start])
-}
-
-func functionHasFormal(tokens []antlr.Token, open, close int, name string, budget *parseBudget) bool {
-	depth, parameterExpected := 0, true
-	for i := open + 1; i < close; i++ {
-		budget.step()
-		typeOf := tokens[i].GetTokenType()
-		if typeOf == KQLLexerLPAREN || typeOf == KQLLexerLBRACKET || typeOf == KQLLexerLBRACE {
-			depth++
-		}
-		if typeOf == KQLLexerRPAREN || typeOf == KQLLexerRBRACKET || typeOf == KQLLexerRBRACE {
-			depth--
-		}
-		if depth == 0 && typeOf == KQLLexerCOMMA {
-			parameterExpected = true
-			continue
-		}
-		if parameterExpected && depth == 0 && isKQLNameToken(tokens[i]) {
-			if tabularBindingName(tokens[i].GetText(), budget) == name {
-				return true
-			}
-			parameterExpected = false
-		}
-	}
-	return false
-}
-
 // appendSelectedFunctionWrappers adds toscalar and membership wrappers from
 // reachable scalar-function bodies. The ordinary scan intentionally ignores
 // function bodies; reachability supplies the declaration identities that may
@@ -315,11 +282,9 @@ func appendSelectedFunctionWrappers(scan *sourcePatternScan, query string, token
 				scan.patterns = append(scan.patterns, pattern)
 			}
 		}
-		if function && selection.tabularResult && !selection.boundBareResult && (simpleFunctionBodySource(tokens[i+3:end], close, bodyClose) || bracedCompact) {
-			name := strings.TrimSpace(bodyText)
-			if !functionHasFormal(tokens[i+3:end], open, close, tabularBindingName(name, budget), budget) {
-				scan.exact = append(scan.exact, sourceOccurrence{name: tabularBindingName(name, budget), at: mappedBase})
-			}
+		if selection.barePhysicalSource != "" {
+			budget.reserveMetadata(1, 0)
+			scan.exact = append(scan.exact, sourceOccurrence{name: selection.barePhysicalSource, at: mappedBase})
 		}
 		for _, span := range bodyScan.spans {
 			budget.step()
