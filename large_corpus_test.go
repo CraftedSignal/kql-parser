@@ -105,6 +105,9 @@ func TestLargeCorpusFuzz(t *testing.T) {
 					start := time.Now()
 					result := ExtractConditions(q.Query)
 					elapsed := time.Since(start)
+					if err := robustnessRecoveryError(q.Query, result.Errors); err != nil {
+						t.Error(err)
+					}
 
 					atomic.AddInt64(&totalQueries, 1)
 					atomic.AddInt64(&totalParseTime, int64(elapsed))
@@ -213,6 +216,9 @@ func TestLargeCorpusSample(t *testing.T) {
 			}()
 
 			result := ExtractConditions(q.Query)
+			if err := robustnessRecoveryError(q.Query, result.Errors); err != nil {
+				t.Error(err)
+			}
 
 			if len(result.Conditions) > 0 && len(result.Errors) == 0 {
 				success++
@@ -347,6 +353,9 @@ func TestFindFailingQueries(t *testing.T) {
 
 	for _, q := range selected {
 		result := ExtractConditions(q.Query)
+		if err := robustnessRecoveryError(q.Query, result.Errors); err != nil {
+			t.Error(err)
+		}
 		if len(result.Conditions) == 0 && len(result.Errors) > 0 {
 			failedQueries = append(failedQueries, q)
 			for _, err := range result.Errors {
