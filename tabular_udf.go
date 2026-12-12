@@ -298,15 +298,15 @@ func functionBodyReturnsTabular(rhs []antlr.Token, open, close, bodyClose int, c
 	return expressionIsTabular(body[resultStart:], captured, locals, budget)
 }
 
-// scalarSubquerySelection retains the binding classification made in its declaration scope.
-// Source wrappers must not reinterpret a captured scalar name as a table.
+// A selected declaration is scanned for wrappers even when barePhysicalSource is
+// empty. Only binding analysis may supply its decoded physical return name.
 type scalarSubquerySelection struct {
-	tabularResult   bool
-	boundBareResult bool
+	barePhysicalSource string
 }
 
 type scalarSubqueryBinding struct {
 	boundBareResult    bool
+	barePhysicalSource string
 	rhs                []antlr.Token
 	env                *scalarSubqueryScope
 	localEnv           *scalarSubqueryScope
@@ -322,6 +322,10 @@ type scalarSubqueryBinding struct {
 	actualEnv          *scalarSubqueryScope
 	actualLocals       *scalarSubqueryScope
 	captureEnv         *scalarSubqueryScope
+}
+
+func (binding scalarSubqueryBinding) selection() scalarSubquerySelection {
+	return scalarSubquerySelection{barePhysicalSource: binding.barePhysicalSource}
 }
 
 type scalarSubqueryFormal struct {
@@ -687,6 +691,10 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 						binding, found = scalarSubqueryLookup(env, bodyName, budget)
 					}
 					entry.boundBareResult = found
+					if !found && entry.tabular {
+						budget.reserveMetadataStrings(0, bodyName)
+						entry.barePhysicalSource = bodyName
+					}
 					if found && !binding.tabular {
 						entry.tabular = false
 						entry.scalarFormalResult = binding.formal || binding.scalarFormalResult
@@ -892,14 +900,14 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 					if inspect(local.body, local.env, invocationLocals, key, true) {
 						if local.declarationToken >= 0 {
 							budget.reserveMetadata(1, 0)
-							selectedFunctions[local.declarationToken] = scalarSubquerySelection{tabularResult: local.tabular, boundBareResult: local.boundBareResult}
+							selectedFunctions[local.declarationToken] = local.selection()
 						}
 						subqueryFound = true
 					}
 				} else if inspect(local.rhs, local.env, local.localEnv, key, true) {
 					if local.declarationToken >= 0 {
 						budget.reserveMetadata(1, 0)
-						selectedFunctions[local.declarationToken] = scalarSubquerySelection{tabularResult: local.tabular, boundBareResult: local.boundBareResult}
+						selectedFunctions[local.declarationToken] = local.selection()
 					}
 					subqueryFound = true
 				}
@@ -935,13 +943,13 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 				if inspect(entry.body, entry.env, invocationLocals, entry.id, true) {
 					if entry.declarationToken >= 0 {
 						budget.reserveMetadata(1, 0)
-						selectedFunctions[entry.declarationToken] = scalarSubquerySelection{tabularResult: entry.tabular, boundBareResult: entry.boundBareResult}
+						selectedFunctions[entry.declarationToken] = entry.selection()
 					}
 					subqueryFound = true
 				}
 			} else if inspect(entry.rhs, entry.env, entry.localEnv, entry.id, true) {
 				if entry.declarationToken >= 0 {
-					selectedFunctions[entry.declarationToken] = scalarSubquerySelection{tabularResult: entry.tabular, boundBareResult: entry.boundBareResult}
+					selectedFunctions[entry.declarationToken] = entry.selection()
 				}
 				subqueryFound = true
 			}
@@ -976,7 +984,7 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 		budget.step()
 		if found && call.function.declarationToken >= 0 {
 			budget.reserveMetadata(1, 0)
-			selectedFunctions[call.function.declarationToken] = scalarSubquerySelection{tabularResult: call.function.tabular, boundBareResult: call.function.boundBareResult}
+			selectedFunctions[call.function.declarationToken] = call.function.selection()
 		}
 		collectFormalActuals(call.function, call.bound, call.valid, call.env, call.locals)
 		if found && call.function.tabular && call.function.boundBareResult {
