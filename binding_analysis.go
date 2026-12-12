@@ -13,6 +13,7 @@ import (
 // Declaration token indexes identify bindings independently of shadowed names.
 type kqlDeclarationAnalysis struct {
 	tokens     []antlr.Token
+	runeBytes  []int
 	usageStart int
 	scope      *scalarSubqueryScope
 	// Declarations appear in authored token order, including nested local lets.
@@ -21,14 +22,106 @@ type kqlDeclarationAnalysis struct {
 	ambiguousDeclarations map[int]bool
 }
 
+// analyzeKQLAuthoredDeclarations avoids adaptive prediction over a declaration
+// whose indexed output is already unsupported. All retained contexts are parsed
+// directly from exact original statement ranges; no replacement tokens or source
+// are introduced. The same canonical analyzer still records every declaration.
+func analyzeKQLAuthoredDeclarations(query string, stream *antlr.CommonTokenStream, tokens []antlr.Token, budget *parseBudget) *kqlDeclarationAnalysis {
+	type statementRange struct {
+		start, end, next int
+		opaque           bool
+	}
+	var ranges []statementRange
+	var offsets []int
+	hasOpaque := false
+	for at := 0; at < len(tokens); {
+		budget.step()
+		kind := tokens[at].GetTokenType()
+		rhs := at + 1
+		if kind == KQLLexerLET {
+			if at+3 >= len(tokens) || tokens[at+2].GetTokenType() != KQLLexerASSIGN {
+				break
+			}
+			rhs = at + 3
+		} else if kind != KQLLexerDECLARE && kind != KQLLexerSET {
+			break
+		}
+		end := findLetRHSBoundary(tokens, rhs, budget)
+		if end <= rhs {
+			break
+		}
+		next := end
+		if next < len(tokens) && tokens[next].GetTokenType() == KQLLexerSEMICOLON {
+			next++
+		}
+		span := statementRange{start: at, end: end, next: next}
+		if kind == KQLLexerLET {
+			if offsets == nil {
+				offsets = newKQLRuneByteIndex(query, budget)
+			}
+			lo, hi := tokens[rhs].GetStart(), tokens[end-1].GetStop()+1
+			if lo >= 0 && hi >= lo && hi < len(offsets) {
+				_, span.opaque = indexedSource(query[offsets[lo]:offsets[hi]], budget)
+				hasOpaque = hasOpaque || span.opaque
+			}
+		}
+		budget.reserveWork(1)
+		ranges = append(ranges, span)
+		at = next
+	}
+	saved := stream.Index()
+	defer stream.Seek(saved)
+	bounded := &budgetTokenStream{CommonTokenStream: stream, budget: budget}
+	parser := NewKQLParser(bounded)
+	parser.RemoveErrorListeners()
+	if !hasOpaque {
+		analysis := analyzeKQLDeclarations(parser.Query(), tokens, budget)
+		analysis.runeBytes = offsets
+		return analysis
+	}
+	var statements []IStatementContext
+	for _, span := range ranges {
+		budget.step()
+		if span.opaque {
+			continue
+		}
+		stream.Seek(tokens[span.start].GetTokenIndex())
+		statementParser := NewKQLParser(bounded)
+		statementParser.RemoveErrorListeners()
+		errors := &errorListener{budget: budget}
+		statementParser.AddErrorListener(errors)
+		statement := statementParser.Statement()
+		if len(errors.errors) != 0 || statement.GetStart() == nil || statement.GetStop() == nil || statement.GetStart().GetTokenIndex() != tokens[span.start].GetTokenIndex() || statement.GetStop().GetTokenIndex() != tokens[span.next-1].GetTokenIndex() {
+			continue
+		}
+		if let := statement.LetStatement(); let != nil && (let.GetStop() == nil || let.GetStop().GetTokenIndex() != tokens[span.end-1].GetTokenIndex()) {
+			continue
+		}
+		budget.reserveWork(1)
+		statements = append(statements, statement)
+	}
+	analysis := analyzeKQLDeclarationInventory(nil, statements, parser, tokens, budget)
+	analysis.runeBytes = offsets
+	return analysis
+}
+
 func analyzeKQLDeclarations(tree antlr.Tree, tokens []antlr.Token, budget *parseBudget) *kqlDeclarationAnalysis {
+	var statements []IStatementContext
+	var parser antlr.Parser
+	if query, ok := tree.(*QueryContext); ok {
+		statements, parser = query.AllStatement(), query.GetParser()
+	}
+	return analyzeKQLDeclarationInventory(tree, statements, parser, tokens, budget)
+}
+
+func analyzeKQLDeclarationInventory(tree antlr.Tree, statements []IStatementContext, parser antlr.Parser, tokens []antlr.Token, budget *parseBudget) *kqlDeclarationAnalysis {
 	analysis := &kqlDeclarationAnalysis{tokens: tokens, contexts: make(map[int]antlr.Tree), ambiguousDeclarations: make(map[int]bool)}
 	viewDefinitions := make(map[int]bool)
 	astScalarFormal := make(map[int]bool)
 	var parameterScope *scalarSubqueryScope
-	if query, ok := tree.(*QueryContext); ok {
-		budget.reserveWork(len(query.AllStatement()))
-		for _, statement := range query.AllStatement() {
+	if len(statements) > 0 {
+		budget.reserveWork(len(statements))
+		for _, statement := range statements {
 			budget.step()
 			if declaration := statement.DeclareStatement(); declaration != nil {
 				for _, parameter := range declaration.AllQueryParameterDeclaration() {
@@ -92,6 +185,10 @@ func analyzeKQLDeclarations(tree antlr.Tree, tokens []antlr.Token, budget *parse
 	}
 	if tree != nil {
 		collectLocalContexts(tree)
+	} else {
+		for _, statement := range statements {
+			collectLocalContexts(statement)
+		}
 	}
 	var parseBinding func([]antlr.Token, *scalarSubqueryScope, string, *scalarSubqueryScope, int) scalarSubqueryBinding
 	parseBinding = func(rhs []antlr.Token, env *scalarSubqueryScope, id string, captured *scalarSubqueryScope, declarationToken int) scalarSubqueryBinding {
@@ -105,8 +202,8 @@ func analyzeKQLDeclarations(tree antlr.Tree, tokens []antlr.Token, budget *parse
 				FunctionParameters() IFunctionParametersContext
 			})
 			if !hasContext || close > open+1 && declaration.FunctionParameters() == nil {
-				if query, ok := tree.(*QueryContext); ok && query.GetParser() != nil {
-					original := query.GetParser().GetTokenStream()
+				if parser != nil {
+					original := parser.GetTokenStream()
 					saved := original.Index()
 					for i, token := range tokens {
 						if token.GetTokenIndex() != declarationToken || i == 0 || tokens[i-1].GetTokenType() != KQLLexerLET {

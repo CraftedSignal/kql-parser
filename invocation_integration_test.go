@@ -272,3 +272,38 @@ func TestInvocationSessionPreservesOrdinaryJoinFilterScope(t *testing.T) {
 		}
 	}
 }
+
+func TestInvocationOpaqueDeclarationRetainsAuthoredFunctionContexts(t *testing.T) {
+	opaque := strings.Repeat("(", 12) + "U" + strings.Repeat("|extend K=1", 50) + strings.Repeat(")", 12) + "[abc]"
+	prefix := "declare query_parameters(p:long); let Rows=" + opaque + "; "
+	q := prefix + "let F=(X:(v:long), count:long=1){let A=X; A|where count < v}; F(T)"
+	result := ExtractConditions(q)
+	if len(result.Errors) != 0 || result.BindingGraph == nil || len(result.BindingGraph.Invocations) != 2 || !result.ExpressionIncomplete || result.Expression != nil || len(result.Conditions) != 0 {
+		t.Fatalf("mixed authentic declaration ownership: %+v", result)
+	}
+	var frame *BindingInvocation
+	var declaration *BindingDeclaration
+	for i := range result.BindingGraph.Declarations {
+		d := &result.BindingGraph.Declarations[i]
+		if d.Name == "F" {
+			declaration = d
+		}
+	}
+	for i := range result.BindingGraph.Invocations {
+		inv := &result.BindingGraph.Invocations[i]
+		if declaration != nil && inv.DeclarationID == declaration.ID {
+			frame = inv
+		}
+	}
+	if declaration == nil || len(declaration.Formals) != 2 || declaration.Formals[0].Name != "X" || declaration.Formals[1].Name != "count" || declaration.Formals[1].Default != "1" || frame == nil || !frame.Complete || frame.Body == nil || len(frame.Arguments) != 2 || frame.Arguments[1].Origin != "default" || frame.Arguments[1].Value == nil || frame.Arguments[1].Value.Value != "1" {
+		t.Fatalf("authentic formal/default contexts lost: declaration=%+v frame=%+v", declaration, frame)
+	}
+	leaves := scalarLeaves(frame.Body.Expression)
+	if len(leaves) != 1 || leaves[0].Text != "count < v" || leaves[0].EnvironmentID == "" {
+		t.Fatalf("nested authored body/formal environment lost: %+v", leaves)
+	}
+	withheld := ExtractConditions(strings.Replace(q, "F(T)", "F(T)|where v>p", 1))
+	if !containsString(withheld.Errors, "query parameter references are unresolved without input schema; affected semantic structures were withheld") || withheld.Dataflow != nil || withheld.BindingGraph != nil || !withheld.ExpressionIncomplete {
+		t.Fatalf("authentic parameter declaration was dropped: %+v", withheld)
+	}
+}

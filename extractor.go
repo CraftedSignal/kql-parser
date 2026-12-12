@@ -7139,9 +7139,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		significant := significantKQLTokens(rawStream.GetAllTokens(), budget)
 		if bindingSessionSourceCandidate(significant, budget) {
 			rawStream.Seek(0)
-			declarations := NewKQLParser(&budgetTokenStream{CommonTokenStream: rawStream, budget: budget})
-			declarations.RemoveErrorListeners()
-			source.Binding = newKQLBindingSession(query, analyzeKQLDeclarations(declarations.Query(), significant, budget), budget)
+			source.Binding = newKQLBindingSession(query, analyzeKQLAuthoredDeclarations(query, rawStream, significant, budget), budget)
 		}
 	}
 	if source.Binding != nil {
@@ -7259,18 +7257,14 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		// also recognizes quoted declaration names and ignores comments.
 		if source.Binding == nil {
 			rawStream.Seek(0)
-			definitionParser := NewKQLParser(&budgetTokenStream{CommonTokenStream: rawStream, budget: budget})
-			definitionParser.RemoveErrorListeners()
-			source.Binding = newKQLBindingSession(query, analyzeKQLDeclarations(definitionParser.Query(), rawTokens, budget), budget)
+			source.Binding = newKQLBindingSession(query, analyzeKQLAuthoredDeclarations(query, rawStream, rawTokens, budget), budget)
 		}
 		usedTabularFunctions = usedTabularUDFsAnalysis(source.Binding.session.analysis, tree, rawTokens, budget)
 	}
 	if source.Binding == nil && len(letStatements) > 0 && bindingSessionSourceCandidate(significantKQLTokens(allDefinitionTokens, budget), budget) {
 		rawTokens = significantKQLTokens(allDefinitionTokens, budget)
 		rawStream.Seek(0)
-		declarationParser := NewKQLParser(&budgetTokenStream{CommonTokenStream: rawStream, budget: budget})
-		declarationParser.RemoveErrorListeners()
-		source.Binding = newKQLBindingSession(query, analyzeKQLDeclarations(declarationParser.Query(), rawTokens, budget), budget)
+		source.Binding = newKQLBindingSession(query, analyzeKQLAuthoredDeclarations(query, rawStream, rawTokens, budget), budget)
 	}
 	extractor.bindingContext = source.Binding
 	if source.Binding != nil {

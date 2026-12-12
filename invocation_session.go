@@ -57,7 +57,11 @@ type kqlBindingSession struct {
 }
 
 func newKQLBindingSession(query string, analysis *kqlDeclarationAnalysis, budget *parseBudget) *kqlBindingContext {
-	s := &kqlBindingSession{analysis: analysis, authored: query, runeBytes: newKQLRuneByteIndex(query, budget), budget: budget, graph: &QueryBindingGraph{Complete: true}, envIDs: map[*scalarSubqueryScope]string{}, formalOwners: map[*scalarSubqueryScope]invocationFormalOwner{}, actuals: map[*scalarSubqueryScope]invocationActual{}, declarations: map[string]int{}, flows: map[string]*QueryDataflow{}, active: map[string]bool{}, handled: map[invocationOccurrence]bool{}, evaluations: map[string]invocationEvaluation{}}
+	runeBytes := analysis.runeBytes
+	if runeBytes == nil {
+		runeBytes = newKQLRuneByteIndex(query, budget)
+	}
+	s := &kqlBindingSession{analysis: analysis, authored: query, runeBytes: runeBytes, budget: budget, graph: &QueryBindingGraph{Complete: true}, envIDs: map[*scalarSubqueryScope]string{}, formalOwners: map[*scalarSubqueryScope]invocationFormalOwner{}, actuals: map[*scalarSubqueryScope]invocationActual{}, declarations: map[string]int{}, flows: map[string]*QueryDataflow{}, active: map[string]bool{}, handled: map[invocationOccurrence]bool{}, evaluations: map[string]invocationEvaluation{}}
 	budget.reserveWork(3)
 	s.resultParents = make(map[string]string)
 	s.declarationOrdinals = make(map[string]int)
