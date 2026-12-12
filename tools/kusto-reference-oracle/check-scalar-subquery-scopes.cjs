@@ -23,10 +23,10 @@ let count = 0;
 for (const fixture of fixtures) {
   const prefix = fixture.reference_prefix || 'let T=datatable(a:long)[1]; ';
   if (!Array.isArray(fixture.cases) || fixture.cases.length === 0) throw new Error('no scalar-subquery scope cases');
-  for (const test of [...fixture.cases, ...(fixture.regressions || [])]) {
+  for (const test of [...fixture.cases, ...(fixture.regressions || []), ...(fixture.quoted_function_calls || [])]) {
     count++;
     if (!test.name || !test.query) throw new Error('invalid scalar-subquery scope fixture');
-    const code = Kusto.Language.KustoCode.ParseAndAnalyze(prefix + test.query);
+    const code = Kusto.Language.KustoCode.ParseAndAnalyze((test.reference_prefix || prefix) + test.query);
     const syntax = Bridge.toArray(code.GetSyntaxDiagnostics());
     const diagnostics = Bridge.toArray(code.GetDiagnostics()).map(d => d.Code);
     if (syntax.length !== 0 || diagnostics.length !== 0) {

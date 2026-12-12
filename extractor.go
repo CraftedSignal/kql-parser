@@ -8628,10 +8628,19 @@ func aggregationFunctionText(ctx IAggregationFunctionContext) string {
 // newAggregation describes one summarize aggregation and the column it outputs.
 func newAggregation(ctx IAggregationFunctionContext, alias string, stage int, budget *parseBudget, owner *conditionExtractor) Aggregation {
 	aggregation := Aggregation{Column: alias, PipeStage: stage}
-	if ctx == nil || ctx.FunctionCall() == nil || ctx.FunctionCall().Identifier() == nil {
+	if ctx == nil || ctx.FunctionCall() == nil {
 		return aggregation
 	}
 	call := ctx.FunctionCall()
+	if call.QUOTED_IDENTIFIER() != nil {
+		// Preserve the local call and explicit alias without builtin naming
+		// or schema inference for an opaque quoted function.
+		aggregation.Function = functionCallBindingName(call, budget)
+		return aggregation
+	}
+	if call.Identifier() == nil {
+		return aggregation
+	}
 	aggregation.Function = call.Identifier().GetText()
 	// normalizeQuery rewrites make_set and make_list to their legacy spellings.
 	switch aggregation.Function {
@@ -12255,8 +12264,7 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, use
 		if call == nil {
 			return
 		}
-		if call.Identifier() != nil && usedTabularFunctions != nil {
-			name := tabularBindingName(call.Identifier().GetText(), budget)
+		if name := functionCallBindingName(call, budget); name != "" && usedTabularFunctions != nil {
 			if usedTabularFunctions.functions[name] {
 				match(name)
 				if functionCallArgumentsMayHideBinding(call) {

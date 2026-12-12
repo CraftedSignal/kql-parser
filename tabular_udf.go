@@ -191,8 +191,8 @@ func usedTabularUDFs(declarations, usages antlr.Tree, tokens []antlr.Token, budg
 		case *TabularSourceContext:
 			if ctx.TableName() != nil {
 				name, bare = tableNameIdentifier(ctx.TableName(), budget)
-			} else if ctx.FunctionCall() != nil && ctx.FunctionCall().Identifier() != nil {
-				name = ctx.FunctionCall().Identifier().GetText()
+			} else if ctx.FunctionCall() != nil {
+				name = functionCallBindingName(ctx.FunctionCall(), budget)
 			}
 		case *UnionTableContext:
 			if ctx.TableName() != nil {
@@ -207,8 +207,8 @@ func usedTabularUDFs(declarations, usages antlr.Tree, tokens []antlr.Token, budg
 				name, bare = tableNameIdentifier(ctx.TableName(), budget)
 			}
 		case *InvokeOperatorContext:
-			if ctx.FunctionCall() != nil && ctx.FunctionCall().Identifier() != nil {
-				name = ctx.FunctionCall().Identifier().GetText()
+			if ctx.FunctionCall() != nil {
+				name = functionCallBindingName(ctx.FunctionCall(), budget)
 			}
 		}
 		if name != "" {
@@ -1131,21 +1131,17 @@ func scalarExpressionReferenceTokens(tree antlr.Tree, budget *parseBudget) map[s
 		if _, ok := node.(*LetStatementContext); ok {
 			return
 		}
-		if call, ok := node.(*FunctionCallContext); ok && call.Identifier() != nil && call.Identifier().GetStart() != nil {
-			name := tabularBindingName(call.Identifier().GetText(), budget)
-			if _, ok := references[name]; !ok {
-				budget.reserveMetadataStrings(1, name)
-			}
-			references[name] |= 1
-		}
-		if primary, ok := node.(*PrimaryExpressionContext); ok {
-			if call := primary.FunctionCall(); call != nil && call.Identifier() != nil && call.Identifier().GetStart() != nil {
-				name := tabularBindingName(call.Identifier().GetText(), budget)
+		if call, ok := node.(*FunctionCallContext); ok {
+			name := functionCallBindingName(call, budget)
+			if name != "" {
 				if _, ok := references[name]; !ok {
 					budget.reserveMetadataStrings(1, name)
 				}
 				references[name] |= 1
-			} else if identifier := primary.Identifier(); identifier != nil && identifier.GetStart() != nil {
+			}
+		}
+		if primary, ok := node.(*PrimaryExpressionContext); ok {
+			if identifier := primary.Identifier(); identifier != nil && identifier.GetStart() != nil {
 				name := tabularBindingName(identifier.GetText(), budget)
 				if _, ok := references[name]; !ok {
 					budget.reserveMetadataStrings(1, name)
@@ -1585,6 +1581,23 @@ func parameterHasDefault(tokens []antlr.Token, budget *parseBudget) bool {
 		}
 	}
 	return false
+}
+
+// functionCallBindingName resolves only named calls, preserving exact local
+// identity and the shared decoding budget. Builtin recognizers use Identifier
+// directly so a quoted local lookalike is never interpreted as a builtin.
+func functionCallBindingName(call IFunctionCallContext, budget *parseBudget) string {
+	if call == nil {
+		return ""
+	}
+	budget.step()
+	if identifier := call.Identifier(); identifier != nil {
+		return tabularBindingName(identifier.GetText(), budget)
+	}
+	if quoted := call.QUOTED_IDENTIFIER(); quoted != nil {
+		return tabularBindingName(quoted.GetText(), budget)
+	}
+	return ""
 }
 
 // Equivalent bracket quoting denotes the same case-sensitive binding identity.

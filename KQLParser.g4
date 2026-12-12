@@ -1312,7 +1312,7 @@ primaryExpression
 
 functionCall
 @after {p.validateDynamicCall($ctx)}
-    : identifier LPAREN argumentList? RPAREN
+    : (identifier | QUOTED_IDENTIFIER) LPAREN argumentList? RPAREN
     | TYPE_DYNAMIC LPAREN dynamicCallContent RPAREN
     | builtinFunction
     ;

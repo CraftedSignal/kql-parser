@@ -88,6 +88,14 @@ small test-only generator; they are never recorded from Go output. The checker
 rejects stale/empty matrices and mismatched reference versions. Sixteen shared
 bare-return regressions also cover global/local aliases, own/captured formals,
 valid nested shadowing, unknown physical inputs and repeated distinct actuals.
+Ten further shared function-call cases cover the minimal bracketed call and
+nested captures under ASCII, builtin-lookalike, keyword, space, dot, Unicode,
+and escaped declaration/reference spellings. The pinned SDK checks their syntax
+and binding acceptance. Independently authored Go expectations require exactly
+physical source `T` across all eight APIs, excluding unused/shadowed `U`, with
+no predicate incompleteness or syntax/recovery errors. The exact existing
+unsupported tabular-UDF dataflow diagnostic remains: acceptance and source
+inventory do not claim represented UDF dataflow or execution semantics.
 A separate Go-only control preserves a physical name before a later declaration;
 reference binding for that unknown source would need a server catalog.
 

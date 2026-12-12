@@ -13,6 +13,7 @@ import (
 
 type scalarScopeCase struct {
 	Name          string   `json:"name"`
+	Errors        []string `json:"expected_errors"`
 	Family        string   `json:"family"`
 	Depth         int      `json:"depth"`
 	Lexical       string   `json:"lexical"`
@@ -216,5 +217,74 @@ func TestScalarScopeBareBodyInventory(t *testing.T) {
 		}
 		seen[tc.Name] = true
 		t.Run(tc.Name, func(t *testing.T) { checkScalarScopeAPIs(t, tc) })
+	}
+}
+
+// These SDK-accepted calls preserve exact local binding identity under quoting.
+func TestScalarScopeQuotedFunctionCalls(t *testing.T) {
+	contents, err := os.ReadFile("testdata/kusto_scalar_scope_matrix.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		Cases []scalarScopeCase `json:"quoted_function_calls"`
+	}
+	if err := json.Unmarshal(contents, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	if len(fixture.Cases) != 10 {
+		t.Fatalf("quoted function cases=%d, want 10", len(fixture.Cases))
+	}
+	seen := make(map[string]bool)
+	for _, tc := range fixture.Cases {
+		if tc.Name == "" || seen[tc.Name] || len(tc.Query) == 0 || len(tc.Query) > 4096 || !reflect.DeepEqual(tc.Sources, []string{"T"}) || len(tc.Errors) != 1 {
+			t.Fatalf("invalid quoted function regression: %q", tc.Name)
+		}
+		seen[tc.Name] = true
+		t.Run(tc.Name, func(t *testing.T) {
+			if errors := Validate(tc.Query); len(errors) != 0 {
+				t.Errorf("supported query rejected: %v", errors)
+			}
+			check := func(api string, errors, sources, patterns []string, conditions []Condition, incomplete bool) {
+				if !reflect.DeepEqual(errors, tc.Errors) || incomplete || len(conditions) != 0 || len(patterns) != 0 || !reflect.DeepEqual(sources, tc.Sources) {
+					t.Errorf("%s errors=%q incomplete=%t sources=%q patterns=%q conditions=%+v, want errors=%q sources=%q", api, errors, incomplete, sources, patterns, conditions, tc.Errors, tc.Sources)
+				}
+			}
+			for api, result := range map[string]*ParseResult{
+				"extract":                      ExtractConditions(tc.Query),
+				"extract context":              ExtractConditionsContext(context.Background(), tc.Query),
+				"extract declarations":         ExtractConditionsWithDeclarations(tc.Query),
+				"extract declarations context": ExtractConditionsWithDeclarationsContext(context.Background(), tc.Query),
+			} {
+				check(api, result.Errors, result.DataSources, result.DataSourcePatterns, result.Conditions, result.ExpressionIncomplete)
+			}
+			for api, result := range map[string]*SemanticQuery{
+				"analyze":                      AnalyzeQuery(tc.Query),
+				"analyze context":              AnalyzeQueryContext(context.Background(), tc.Query),
+				"analyze declarations":         AnalyzeQueryWithDeclarations(tc.Query),
+				"analyze declarations context": AnalyzeQueryWithDeclarationsContext(context.Background(), tc.Query),
+			} {
+				check(api, result.Errors, result.DataSources, result.DataSourcePatterns, result.Conditions, result.ExpressionIncomplete)
+			}
+		})
+	}
+}
+
+func TestQuotedAggregateCallPreservesOpaqueIdentity(t *testing.T) {
+	query := `T | summarize Result=['count'](v)`
+	if errors := Validate(query); len(errors) != 0 {
+		t.Fatal(errors)
+	}
+	result := ExtractConditions(query)
+	if len(result.Aggregations) != 1 {
+		t.Fatalf("aggregations=%+v", result.Aggregations)
+	}
+	aggregate := result.Aggregations[0]
+	if aggregate.Function != "count" || aggregate.Column != "Result" {
+		t.Fatalf("quoted aggregate identity lost: %+v", aggregate)
+	}
+	unaliased := ExtractConditions(`T | summarize ['count'](v)`)
+	if len(unaliased.Aggregations) != 1 || unaliased.Aggregations[0].Function != "count" || unaliased.Aggregations[0].Column != "" {
+		t.Fatalf("quoted aggregate inferred output: %+v", unaliased.Aggregations)
 	}
 }
