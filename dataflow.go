@@ -55,6 +55,7 @@ type DataflowStage struct {
 }
 
 type FieldBinding struct {
+	DeclaredType string `json:"declared_type,omitempty"`
 	ID           string `json:"id"`
 	StageID      string `json:"stage_id"`
 	Ordinal      int    `json:"ordinal"`
@@ -144,7 +145,10 @@ func buildKQLDataflow(tree antlr.Tree, owners *kqlSourceOwners, extractor *condi
 				if query.TabularSource() != nil {
 					b.bindingInput(query.TabularSource(), pipeline)
 				}
-				if b.generatedSource(query.TabularSource(), pipeline) {
+				constructor := extractor.constructorSource(query.TabularSource())
+				if constructor.supported {
+					b.generateSource(constructor, pipeline)
+				} else if constructor.command != "" {
 					budget.reserveMetadata(1, 0)
 					b.opaqueInputs[pipeline] = true
 				}
@@ -318,39 +322,6 @@ func (b *kqlDataflowBuilder) attachLocalUnionInputs() {
 			stage.Inputs = append(stage.Inputs, ScopeReference{ScopeID: scope})
 		}
 	}
-}
-
-// Generated columns have no represented input-field lineage. Datatable may
-// already be lowered to a named parser placeholder, so inspect its authenticated
-// authored source spelling instead of guessing from that placeholder's name.
-func (b *kqlDataflowBuilder) generatedSource(source ITabularSourceContext, pipeline int) bool {
-	if source == nil {
-		return false
-	}
-	if source.PRINT() != nil || source.RANGE() != nil || source.Datatable() != nil {
-		return true
-	}
-	if source.TableName() == nil || pipeline < 0 || pipeline >= len(b.extractor.pipelines) {
-		return false
-	}
-	authored := b.extractor.pipelines[pipeline].Source
-	if len(authored) < len("datatable") || !strings.EqualFold(authored[:len("datatable")], "datatable") {
-		return false
-	}
-	tokens := searchTokens(authored, b.budget)
-	first := -1
-	for _, token := range tokens {
-		b.budget.step()
-		if token.GetChannel() != antlr.TokenDefaultChannel {
-			continue
-		}
-		if first < 0 {
-			first = token.GetTokenType()
-			continue
-		}
-		return first == KQLLexerDATATABLE && token.GetTokenType() == KQLLexerLPAREN
-	}
-	return false
 }
 
 func (b *kqlDataflowBuilder) inputScope(pipeline int) string {
@@ -1137,7 +1108,9 @@ func (b *kqlDataflowBuilder) annotate(conditions []Condition) {
 			}
 			binding := bindingFlow.Bindings[index]
 			condition.IsComputed = binding.Kind != "passthrough" || b.lookupBindingInput(binding, bindingFlow, condition.FieldBinding.BindingQueryPath).Kind == "binding"
-			if condition.IsComputed {
+			if binding.Kind == "generated" {
+				condition.SourceField = ""
+			} else if condition.IsComputed {
 				if sourceField, found := b.bindingSources[binding.ID]; found && bindingFlow == b.flow {
 					condition.SourceField = sourceField
 				} else {
@@ -1329,7 +1302,7 @@ func cloneQueryDataflow(flow *QueryDataflow, budget *parseBudget) *QueryDataflow
 		for _, binding := range flow.Bindings {
 			budget.step()
 			budget.input(binding.Expression)
-			budget.reserveMetadataStrings(0, binding.ID, binding.StageID, binding.Field, binding.Kind, binding.Expression, binding.InputScopeID)
+			budget.reserveMetadataStrings(0, binding.ID, binding.StageID, binding.Field, binding.Kind, binding.Expression, binding.InputScopeID, binding.DeclaredType)
 		}
 		copy.Bindings = append([]FieldBinding(nil), flow.Bindings...)
 	}
@@ -1390,6 +1363,9 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 		stages := make(map[string]DataflowStage, len(flow.Stages))
 		aggregateStages := make(map[dataflowOperatorInfo]string)
 		bindings := make(map[string]FieldBinding, len(flow.Bindings))
+		budget.reserveWork(len(flow.Stages) + len(flow.Bindings))
+		outputOwnerCounts := make(map[string]int, len(flow.Stages))
+		ownedBindingCounts := make(map[string]int, len(flow.Stages))
 		for _, scope := range flow.Scopes {
 			budget.step()
 			if scope.ID == "" || scopes[scope.ID].ID != "" || scope.Mode != "input" && scope.Mode != "inherit" && scope.Mode != "closed" && scope.Mode != "opaque" && scope.Mode != "reference" && scope.Mode != "parameter" {
@@ -1409,6 +1385,7 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 				sourceAbort("stage output scope is missing")
 			}
 			stages[stage.ID] = stage
+			outputOwnerCounts[stage.OutputScopeID]++
 			if stage.Effect == "aggregate" {
 				aggregateStages[dataflowOperatorInfo{PipeStage: stage.PipeStage, Pipeline: stage.Pipeline}] = stage.ID
 			}
@@ -1422,13 +1399,26 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 			if !ok {
 				sourceAbort("binding stage is missing")
 			}
-			if _, ok := scopes[binding.InputScopeID]; !ok {
-				sourceAbort("binding input scope is missing")
-			}
-			if len(stage.Inputs) == 0 || stage.Inputs[0].QueryPath != "" || binding.InputScopeID != stage.Inputs[0].ScopeID || binding.InputScopeID == stage.OutputScopeID {
-				sourceAbort("binding read scope is not its stage input")
+			if binding.Kind == "generated" {
+				if stage.Effect != "generate" || binding.InputScopeID != "" {
+					sourceAbort("generated binding has invalid source stage")
+				}
+				if binding.Ordinal < 0 || binding.Ordinal >= len(stage.BindingIDs) || stage.BindingIDs[binding.Ordinal] != binding.ID {
+					sourceAbort("orphan generated binding")
+				}
+			} else {
+				if stage.Effect == "generate" || binding.DeclaredType != "" {
+					sourceAbort("ordinary binding has generated metadata")
+				}
+				if _, ok := scopes[binding.InputScopeID]; !ok {
+					sourceAbort("binding input scope is missing")
+				}
+				if len(stage.Inputs) == 0 || stage.Inputs[0].QueryPath != "" || binding.InputScopeID != stage.Inputs[0].ScopeID || binding.InputScopeID == stage.OutputScopeID {
+					sourceAbort("binding read scope is not its stage input")
+				}
 			}
 			bindings[binding.ID] = binding
+			ownedBindingCounts[binding.StageID]++
 		}
 		checkReference := func(ref *FieldBindingRef) {
 			budget.step()
@@ -1597,6 +1587,28 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 		}
 		for _, stage := range flow.Stages {
 			budget.step()
+			if stage.Effect == "generate" {
+				scope := scopes[stage.OutputScopeID]
+				if stage.PipeStage != -1 || len(stage.Inputs) != 0 || !hasKQLSourceOperatorPrefix(stage.Source, stage.Command, budget) || stage.Command != "datatable" && stage.Command != "print" && stage.Command != "range" || scope.Mode != "closed" || scope.ParentID != "" || scope.Pipeline != stage.Pipeline || len(scope.BindingIDs) != len(stage.BindingIDs) || len(stage.BindingIDs) == 0 || scope.Target != nil || scope.Source != "" || len(scope.RemovedFields) != 0 {
+					sourceAbort("invalid generated source stage")
+				}
+				seenFields := make(map[string]bool)
+				budget.reserveWork(len(stage.BindingIDs))
+				for ordinal, id := range stage.BindingIDs {
+					budget.step()
+					binding, ok := bindings[id]
+					if !ok || binding.StageID != stage.ID || binding.Kind != "generated" || binding.Ordinal != ordinal || binding.Field == "" || seenFields[binding.Field] || scope.BindingIDs[ordinal] != id || binding.InputScopeID != "" || stage.Command == "datatable" && (!constructorScalarType(binding.DeclaredType) || binding.Expression != "") || stage.Command != "datatable" && binding.DeclaredType != "" || stage.Command == "range" && (len(stage.BindingIDs) != 1 || binding.Expression != "") || stage.Command == "print" && binding.Expression == "" {
+						sourceAbort("invalid generated source binding")
+					}
+					seenFields[binding.Field] = true
+				}
+				if outputOwnerCounts[stage.OutputScopeID] != 1 {
+					sourceAbort("generated source output has foreign owner")
+				}
+				if ownedBindingCounts[stage.ID] != len(stage.BindingIDs) {
+					sourceAbort("orphan generated binding")
+				}
+			}
 			for _, id := range stage.BindingIDs {
 				budget.step()
 				if binding, ok := bindings[id]; !ok || binding.StageID != stage.ID {
@@ -1636,7 +1648,9 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 		for _, binding := range flow.Bindings {
 			budget.step()
 			stage := stages[binding.StageID]
-			edges[stage.OutputScopeID] = append(edges[stage.OutputScopeID], binding.InputScopeID)
+			if binding.InputScopeID != "" {
+				edges[stage.OutputScopeID] = append(edges[stage.OutputScopeID], binding.InputScopeID)
+			}
 		}
 		color := make(map[string]uint8, len(scopes))
 		var visit func(string)

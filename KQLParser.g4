@@ -1144,7 +1144,7 @@ datatableSchema
     ;
 
 datatableColumn
-    : identifier COLON typeSpecifier
+    : (identifier | QUOTED_IDENTIFIER) COLON typeSpecifier
     ;
 
 datatableRows

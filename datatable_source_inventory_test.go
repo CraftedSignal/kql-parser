@@ -219,8 +219,9 @@ func TestBareDatatableDoesNotBecomeKeywordSearch(t *testing.T) {
 			if got.Dataflow == nil {
 				t.Fatalf("valid constructor has no dataflow: %+v", got)
 			}
-			if got.Dataflow.Complete {
-				t.Fatalf("constructor placeholder was incorrectly treated as a physical table with known columns: %+v", got.Dataflow)
+			flow := got.Dataflow
+			if !flow.Complete || len(flow.Scopes) != 1 || flow.Scopes[0].Mode != "closed" || len(flow.Stages) != 1 || flow.Stages[0].Command != "datatable" || flow.Stages[0].Source != query || flow.Stages[0].Effect != "generate" || len(flow.Stages[0].Inputs) != 0 || len(flow.Bindings) != 1 || flow.Bindings[0].Field != "X" || flow.Bindings[0].Kind != "generated" || flow.Bindings[0].DeclaredType != "long" || flow.Bindings[0].InputScopeID != "" || flow.Bindings[0].Expression != "" {
+				t.Fatalf("bare constructor lost its authored nonphysical schema: %+v", flow)
 			}
 		})
 	}

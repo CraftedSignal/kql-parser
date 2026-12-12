@@ -14,7 +14,7 @@ func TestLocalFunctionReturnShapeAffectsOuterFunction(t *testing.T) {
 		{
 			name:         "nested tabular function result",
 			query:        `let F=(){let G=(){datatable(v:long)[1]}; G()}; F()`,
-			wantComplete: false,
+			wantComplete: true,
 			wantBinding:  true,
 		},
 		{
@@ -89,6 +89,9 @@ func TestLocalFunctionReturnShapeAffectsOuterFunction(t *testing.T) {
 						nested := legacyOwnedBody(t, value, "G")
 						if body.Dataflow == nil || len(body.Dataflow.Scopes) != 1 || body.Dataflow.Scopes[0].Mode != "reference" || body.Dataflow.Scopes[0].Target == nil || body.Dataflow.Scopes[0].Target.QueryPath != "/binding_graph/invocations/1/body" || nested.Dataflow == nil || body.Dataflow.Scopes[0].Target.ScopeID != nested.Dataflow.OutputScopeID || len(nested.Pipelines) != 1 || nested.Pipelines[0].Source != "datatable(v:long)[1]" {
 							t.Fatalf("nested authored return ownership lost: F=%+v G=%+v", body, nested)
+						}
+						if !root.BindingGraph.Complete || !nested.Dataflow.Complete || len(nested.Dataflow.Bindings) != 1 || nested.Dataflow.Bindings[0].Field != "v" || nested.Dataflow.Bindings[0].Kind != "generated" || nested.Dataflow.Bindings[0].DeclaredType != "long" {
+							t.Fatalf("nested constructor owner lost: %+v", nested)
 						}
 					} else {
 						field := "X"

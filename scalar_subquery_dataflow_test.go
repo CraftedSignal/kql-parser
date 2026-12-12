@@ -374,8 +374,8 @@ func TestKustoOracleNestedScalarScopes(t *testing.T) {
 					value := map[string]any{"extract": extract, "extract context": extractContext, "analyze": analyze, "analyze context": analyzeContext}[api]
 					root := legacyParseResult(t, value)
 					body := legacyOwnedBody(t, value, "V")
-					if len(result.errors) != 0 || root.BindingGraph.Complete || len(root.BindingGraph.Invocations) != 1 || result.flow == nil || result.flow.Complete {
-						t.Fatalf("%s constructor incompleteness was not propagated: %+v", api, root)
+					if len(result.errors) != 0 || !root.BindingGraph.Complete || len(root.BindingGraph.Invocations) != 1 || result.flow == nil || !result.flow.Complete {
+						t.Fatalf("%s constructor lineage was not propagated: %+v", api, root)
 					}
 					call := root.BindingGraph.Invocations[0]
 					var declaration *BindingDeclaration
@@ -385,11 +385,11 @@ func TestKustoOracleNestedScalarScopes(t *testing.T) {
 							declaration = d
 						}
 					}
-					if declaration == nil || declaration.Name != "V" || declaration.Expression != "datatable(a:long)[1]" || call.Kind != "let" || call.Complete {
+					if declaration == nil || declaration.Name != "V" || declaration.Expression != "datatable(a:long)[1]" || call.Kind != "let" || !call.Complete {
 						t.Fatalf("%s expected only V constructor invocation: %+v", api, root.BindingGraph)
 					}
-					if body.Dataflow == nil || body.Dataflow.Complete || len(body.Dataflow.Scopes) != 1 || body.Dataflow.Scopes[0].Mode != "opaque" || body.Dataflow.Scopes[0].Source != "datatable(a:long)[1]" || len(body.Dataflow.Diagnostics) != 1 || body.Dataflow.Diagnostics[0].Code != "unsupported_source_dataflow" || body.Dataflow.Diagnostics[0].Message != "source columns or lineage are unrepresented" {
-						t.Fatalf("%s constructor reason changed: %+v", api, body)
+					if body.Dataflow == nil || !body.Dataflow.Complete || len(body.Dataflow.Scopes) != 1 || body.Dataflow.Scopes[0].Mode != "closed" || len(body.Dataflow.Stages) != 1 || body.Dataflow.Stages[0].Command != "datatable" || body.Dataflow.Stages[0].Source != "datatable(a:long)[1]" || len(body.Dataflow.Stages[0].Inputs) != 0 || len(body.Dataflow.Diagnostics) != 0 || len(body.Dataflow.Bindings) != 1 || body.Dataflow.Bindings[0].Field != "a" || body.Dataflow.Bindings[0].DeclaredType != "long" || body.Dataflow.Bindings[0].Kind != "generated" || body.Dataflow.Bindings[0].InputScopeID != "" {
+						t.Fatalf("%s constructor owner changed: %+v", api, body)
 					}
 					if len(root.Dataflow.Scopes) != 2 || root.Dataflow.Scopes[0].Mode != "reference" || root.Dataflow.Scopes[0].InvocationID != call.ID || root.Dataflow.Scopes[0].Target == nil || root.Dataflow.Scopes[0].Target.QueryPath != "/binding_graph/invocations/0/body" || root.Dataflow.Scopes[0].Target.ScopeID != body.Dataflow.OutputScopeID {
 						t.Fatalf("%s lost V output import: %+v", api, root.Dataflow)

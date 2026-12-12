@@ -6,20 +6,20 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "57c3836a3bf6fda44c7c2b2eebc942aa2e685506f666d0a6155b11ba23068c92",
+    "README.md": "d79b4f04a1d6b69348a6c24d30f65e5aeae000c7c28736929c9e94f4f394bac8",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
     "limits_test.go": "409a11d36e625893c90996f46569e8fd41bac1b3c6363217f9c3c44cd3743dfa",
     "PARSING_LIMITS.md": "11f36641aa2b3f31f4288af426df1a376438f44d6b59e725368b3da3b6180215",
-    "tools/kusto-reference-oracle/README.md": "9da03035f416fcafc6c396116c38636f638ae2914d114e9d0271bc40e8b1e1a5",
+    "tools/kusto-reference-oracle/README.md": "20128b2aa21acf105b47731683f690cb32cda6a24461c1789061567afa977893",
     "docs/FUZZING.md": "6b5cb7f41ab0551237ae374929c0a1d0c0608f65c3b3dd418cf6ea2681b48f8e",
     ".github/workflows/fuzz.yml": "ba3d0610ceccfd9c695f7bb18ed8fca040656196479a75df7f289a0d81a6a99a",
     "syntax_recovery_expression_test.go": "06f73965a0ef22835440de0423a98d2cf9e7a8f093f9608ab92ac718de225d5c",
     "union_expression_completeness_test.go": "6780b3cc7c47a201b49013ebacdd5822af44e948c9237edd13fcf4d415d72212",
     "parse_where_expression_completeness_test.go": "809ffb17b7c0ac696b790b3a719b1957b0217ced566935e7a9fb542429b0b101",
     "fuzz_failure_test.go": "68bbbbd4e47a0870845e97f21d960dc1f6cbd6344659ff96702be5dd49c4e05a",
-    "fuzz_test.go": "19d21264ba1cf759461233b59249b93a886dc5cd9482a142ee191768cbab47ea",
+    "fuzz_test.go": "195d12bc4d95ec5c325dfca410def7d6eb3683f594191199bd544bbae38ffbcb",
     "let_opaque_dependency_test.go": "2d29ac0add8af0da5b8c10dd376eb23862163495e896b72bf9691558c4f25b9b",
     "docs/superpowers/specs/2026-12-12-invocation-dataflow.md": "cf9fcc5396bd5cece1f9a30b049a5e8a3ffcf50496398261f8abd72c8f6fdbc5",
     "invocation_api_contract_test.go": "59015f1ff9853f0c5251c634d765ad5e3af529ac9516518a6174271e196571a9",
@@ -28,7 +28,12 @@
     "tools/kusto-reference-oracle/check-invocation-contract.cjs": "5fed69a72d3c5aeda25a8d2ad317d81c7ebae2ea1007589c44a50d2699f73e6c",
     "testdata/kusto_invocation_contract.json": "748cbc915f5ce5323238e374cba27852ca755f37aaed6120ce0dba6200ef218a",
     "query_parameter_invocation_test.go": "327cdb81130294590d4b613b88cba09f7fb0a291d7b72a7638af1fd6e218e68d",
-    "reachable_let_token_budget_regression_test.go": "b47c82bc4d58d19294bac633718ae19be18c7ba67bbd7674f577a75482be6402"
+    "reachable_let_token_budget_regression_test.go": "b47c82bc4d58d19294bac633718ae19be18c7ba67bbd7674f577a75482be6402",
+    "docs/superpowers/specs/2026-12-12-constructor-lineage.md": "bfe48dee706df708e9af243671719e0cb302f791a81684e3e44dccfdf947ea1b",
+    "constructor_api_contract_test.go": "d29903b0a0dd086cf0b7e1920d74a5681125011fa2762aa2ae2ac5008bd1a562",
+    "constructor_lineage_test.go": "c85263853171abc80e7e6afbea1d0e574d2cfbe2ccdd384b58bed350ca9a0921",
+    "tools/kusto-reference-oracle/check-constructor-contract.cjs": "3e5d5621033cf550739f1b0e9cf5e474eac367fa6b7d75da17dec6d9358c84dd",
+    "testdata/kusto_constructor_contract.json": "1787705febb4745180974eef242268c8ce18f35997efd474809e725b6197aa56"
   },
   "capabilities": [
     {
@@ -74,6 +79,11 @@
           "path": "invocation_api_contract_test.go",
           "symbol": "TestInvocationAPIContract",
           "what_it_asserts": "Eight APIs and typed JSON forms preserve authored spans, default scalar arguments, explicit tabular child ownership, scalar formal environment and qualified foreign field lineage."
+        },
+        {
+          "path": "constructor_api_contract_test.go",
+          "symbol": "TestConstructorActualPreservesCarriedColumns",
+          "what_it_asserts": "Eight APIs preserve constructor-owned actual columns through identity and prove absence after closed projection; foreign binding paths name the actual owner."
         }
       ],
       "evidence_strength": [
@@ -86,7 +96,7 @@
       "id": "kql.stage-lineage",
       "contract": "Dataflow completeness describes represented stage and field lineage, separately from predicate completeness and query execution.",
       "declared_status": "partial",
-      "doc_ref": "README.md; docs/superpowers/specs/2026-12-12-invocation-dataflow.md",
+      "doc_ref": "README.md; docs/superpowers/specs/2026-12-12-invocation-dataflow.md; docs/superpowers/specs/2026-12-12-constructor-lineage.md",
       "evidence": [
         {
           "path": "scalar_scope_conformance_test.go",
@@ -102,13 +112,28 @@
           "path": "invocation_validation_test.go",
           "symbol": "TestInvocationConstructedStructuralCorruption",
           "what_it_asserts": "Constructed malformed ownership, paths, cycles, formal identity and reused body pointers deliberately fail structural validation."
+        },
+        {
+          "path": "constructor_api_contract_test.go",
+          "symbol": "TestConstructorClosedSchemaAcrossAPIs",
+          "what_it_asserts": "Seven independently authored source schemas across eight APIs and typed JSON require exact zero-input source owner, ordered generated bindings, declared types, and no physical event provenance."
+        },
+        {
+          "path": "constructor_lineage_test.go",
+          "symbol": "TestConstructorOwnedSourceRegression",
+          "what_it_asserts": "Quoted source schema retains exact declared order/type and multirow constructor ownership without inventing a per-column constant."
+        },
+        {
+          "path": "tools/kusto-reference-oracle/check-constructor-contract.cjs",
+          "symbol": "fixture.cases",
+          "what_it_asserts": "Pinned Microsoft SDK checks sixteen independently authored static schema/diagnostic controls; rejected or unnamed-output boundaries do not grant Go lineage support."
         }
       ],
       "evidence_strength": [
         "semantic",
         "shape"
       ],
-      "remaining_gap": "These bounded ownership/lineage controls do not establish all aggregation, join, multiplicity, ordering or backend semantics."
+      "remaining_gap": "Constructor completeness describes declared column ownership, not general row-value syntax, constant/type validation, coercion or row evaluation. Unnamed print outputs and unrepresented constructor shapes remain opaque. General aggregation, join, multiplicity, ordering and backend semantics remain partial."
     },
     {
       "id": "kql.incomplete",

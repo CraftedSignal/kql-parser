@@ -16,8 +16,12 @@ func TestQuotedPrintAndSeriesDeclarations(t *testing.T) {
 			t.Fatalf("validate %q: %v", q, errors)
 		}
 		parsed, analyzed := ExtractConditions(q), AnalyzeQuery(q)
-		if len(parsed.Errors) != 0 || len(analyzed.Errors) != 0 || parsed.Dataflow == nil || analyzed.Dataflow == nil || parsed.Dataflow.Complete || analyzed.Dataflow.Complete || len(parsed.Conditions) != 1 || len(analyzed.Conditions) != 1 {
+		wantComplete := strings.HasPrefix(q, "print")
+		if len(parsed.Errors) != 0 || len(analyzed.Errors) != 0 || parsed.Dataflow == nil || analyzed.Dataflow == nil || parsed.Dataflow.Complete != wantComplete || analyzed.Dataflow.Complete != wantComplete || len(parsed.Conditions) != 1 || len(analyzed.Conditions) != 1 {
 			t.Fatalf("query %q: extract=%+v analyze=%+v", q, parsed, analyzed)
+		}
+		if wantComplete && (parsed.Conditions[0].Field != "project" || parsed.Conditions[0].FieldBinding == nil || parsed.Conditions[0].FieldBinding.Kind != "binding" || len(parsed.Dataflow.Bindings) != 1 || parsed.Dataflow.Bindings[0].Field != "project" || parsed.Dataflow.Bindings[0].Kind != "generated" || parsed.Dataflow.Bindings[0].Expression != "1") {
+			t.Fatalf("quoted print output lost its generated owner: %+v", parsed)
 		}
 	}
 	for _, q := range []string{`print ['bad\q']=1`, `T | make-series ['bad\q']=count() on X step 1`} {
