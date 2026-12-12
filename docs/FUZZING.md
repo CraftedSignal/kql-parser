@@ -52,3 +52,32 @@ coverage between runs. Before saving, recent cache entries are capped at 4,096
 files / 32 MiB per target; failing/checked-in inputs are never pruned. GitHub
 expires caches after seven days without access and applies repository storage
 limits. Artifacts retain the bounded cache independently, including on failure.
+
+## Contract evidence and failure triage
+
+The protected Go check first validates `.github/parser-contract.json` against
+its source hashes and named tests using the immutable-pinned
+[parser-testkit](https://github.com/CraftedSignal/parser-testkit). The manifest
+separates semantic, structural, syntax and robustness evidence and records each
+bounded claim's remaining limits. This anchor check does not execute queries;
+the existing Go and reference suites remain responsible for their assertions.
+
+Each fuzz artifact also contains the raw `fuzz.log` and `report.json`: target,
+actual Go version, source revision, workflow URL, exit status, corpus counts and
+verified native Go reproducer paths with replay commands. Counterexample
+fingerprints depend on target and input bytes, so the same input groups across
+runs. A failure without a verified reproducer stays an explicit unclassified
+failure; a timeout alone is not evidence of a parser bug. Every failing mutation
+still fails its job.
+
+Download and extract reports before model-led investigation. From a checkout of
+the pinned testkit, group multiple reports without running their content:
+
+```sh
+python3 scripts/fuzz_report.py summarize /path/to/first/report.json /path/to/second/report.json
+```
+
+Start one scoped fix from a unique reproducer or a documented contract gap.
+Reuse existing evidence before adding a new corpus or oracle. Exhaust a finite
+query domain deterministically when practical; reserve mutation for broader
+input domains. Preserve original failures and exact toolchain details.

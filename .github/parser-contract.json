@@ -1,0 +1,137 @@
+{
+  "schema_version": 1,
+  "language": "kql",
+  "evidence_files": {
+    "README.md": "2e67aef4f24040c37eb19bebd44edea839ba420eea54a1d12805b6e237e7458e",
+    "scalar_scope_conformance_test.go": "3a115878cf9c4714c103063d047032732eaac7b1457c77a67c455694ad5ff306",
+    "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
+    "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
+    "limits_test.go": "409a11d36e625893c90996f46569e8fd41bac1b3c6363217f9c3c44cd3743dfa",
+    "PARSING_LIMITS.md": "11f36641aa2b3f31f4288af426df1a376438f44d6b59e725368b3da3b6180215",
+    "tools/kusto-reference-oracle/README.md": "3787ee50abfed5ed5e0e4197d84e59151b072e867468045d2835d5264372020b",
+    "docs/FUZZING.md": "6b5cb7f41ab0551237ae374929c0a1d0c0608f65c3b3dd418cf6ea2681b48f8e",
+    ".github/workflows/fuzz.yml": "cee76933729b214a68e42d5af8a1db621793e6129c995b073775d78831d1fda7"
+  },
+  "capabilities": [
+    {
+      "id": "kql.predicates-literals",
+      "contract": "Complete filter expressions preserve authored scalar leaves, typed literals and Boolean composition within the represented scope.",
+      "declared_status": "partial",
+      "doc_ref": "README.md:62-93; README.md:196-213",
+      "evidence": [
+        {
+          "path": "scalar_scope_conformance_test.go",
+          "symbol": "checkScalarScopeAPIs",
+          "what_it_asserts": "Checks exact Unicode operand value/source and scalar/literal AND structure across eight APIs; dropped predicates fail."
+        }
+      ],
+      "evidence_strength": [
+        "semantic",
+        "shape"
+      ],
+      "remaining_gap": "This sampled scope oracle is not a general Kusto event evaluator and does not establish missing/null/coercion semantics."
+    },
+    {
+      "id": "kql.binding-sources",
+      "contract": "Reachable bare-return sources retain declaration-scope classification and physical names, including local lets and captured/formal bindings.",
+      "declared_status": "partial",
+      "doc_ref": "README.md:62-93; docs/superpowers/specs/2026-12-12-binding-source-contract.md",
+      "evidence": [
+        {
+          "path": "binding_source_contract_test.go",
+          "symbol": "TestBindingSourceContract",
+          "what_it_asserts": "Eight authored cases check exact physical sources and hidden-dependency outcomes across eight APIs."
+        },
+        {
+          "path": "scalar_scope_conformance_test.go",
+          "symbol": "TestScalarScopeBareBodyInventory",
+          "what_it_asserts": "Sixteen shared bare-return regressions plus physical-before-later-scalar control retain lexical identity."
+        }
+      ],
+      "evidence_strength": [
+        "semantic",
+        "shape"
+      ],
+      "remaining_gap": "Independent declaration/dataflow graphs and backend catalog binding remain unsupported; unknown physical controls do not assert reference catalog acceptance."
+    },
+    {
+      "id": "kql.stage-lineage",
+      "contract": "Dataflow completeness describes represented stage and field lineage, separately from predicate completeness and query execution.",
+      "declared_status": "partial",
+      "doc_ref": "README.md:196-205",
+      "evidence": [
+        {
+          "path": "scalar_scope_conformance_test.go",
+          "symbol": "checkScalarScopeAPIs",
+          "what_it_asserts": "Hidden-dependency cases require incomplete/withheld flow and explicit diagnostics rather than complete unsupported lineage."
+        }
+      ],
+      "evidence_strength": [
+        "shape"
+      ],
+      "remaining_gap": "This source sample does not evaluate aggregation, joins, multiplicity, ordering or all stage-binding transformations."
+    },
+    {
+      "id": "kql.incomplete",
+      "contract": "Hidden or unrepresented filter ownership withholds the authoritative root expression while retaining scoped details and diagnostics.",
+      "declared_status": "partial",
+      "doc_ref": "README.md:81-93; README.md:102-194",
+      "evidence": [
+        {
+          "path": "scalar_scope_conformance_test.go",
+          "symbol": "TestKQLGeneratedScalarScopeConformance",
+          "what_it_asserts": "A finite 72-case matrix checks both hidden-dependency and complete-control outcomes across eight APIs."
+        }
+      ],
+      "evidence_strength": [
+        "shape"
+      ],
+      "remaining_gap": "Other ownership families are documented but outside this three-file sample; parser acceptance alone does not establish completeness."
+    },
+    {
+      "id": "kql.resource",
+      "contract": "Shared per-call budgets and cancellation reject resource failures without partial authoritative output.",
+      "declared_status": "supported",
+      "doc_ref": "PARSING_LIMITS.md",
+      "evidence": [
+        {
+          "path": "limits_test.go",
+          "symbol": "TestExtractionRejectsTinyBudgetsWithoutPartialConditions",
+          "what_it_asserts": "Input/nesting/token/work/output exhaustion returns diagnostics without conditions."
+        },
+        {
+          "path": "limits_test.go",
+          "symbol": "TestExtractContextRejectsCanceledRequest",
+          "what_it_asserts": "Canceled context returns errors without conditions."
+        }
+      ],
+      "evidence_strength": [
+        "robustness"
+      ],
+      "remaining_gap": "Cooperative bounds are not hard process isolation or backend execution guarantees."
+    },
+    {
+      "id": "kql.automation",
+      "contract": "Pinned Kusto syntax/binding checks supplement independent expected-source fixtures and bounded mutation.",
+      "declared_status": "partial",
+      "doc_ref": "docs/FUZZING.md; tools/kusto-reference-oracle/README.md",
+      "evidence": [
+        {
+          "path": "scalar_scope_conformance_test.go",
+          "symbol": "FuzzKQLScalarScopeConformance",
+          "what_it_asserts": "Selects authored scope expectations while varying bounded literal/comment bytes; output is not its own oracle."
+        }
+      ],
+      "evidence_strength": [
+        "semantic",
+        "syntax",
+        "robustness"
+      ],
+      "remaining_gap": "Reference acceptance does not prove execution equivalence; generated scope shapes remain finite."
+    }
+  ],
+  "fuzz_targets": [
+    "FuzzKQLParser",
+    "FuzzKQLScalarScopeConformance"
+  ]
+}
