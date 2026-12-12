@@ -162,7 +162,10 @@ by UserPrincipalName, RiskLevelDuringSignIn, DeviceOS`)
 		// The parser must never panic, regardless of input
 		result := ExtractConditions(query)
 		if result == nil {
-			t.Error("ExtractConditions returned nil")
+			t.Fatal("ExtractConditions returned nil")
+		}
+		if hasRecoveredParserPanic(result.Errors) {
+			t.Fatalf("unexpected recovered parser panic: %v", result.Errors)
 		}
 	})
 }
