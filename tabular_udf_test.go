@@ -234,3 +234,37 @@ func TestFunctionBodyMaskKeepsUnicodeAliasCoordinates(t *testing.T) {
 		}
 	}
 }
+
+// The pinned SDK reports KS201 for duplicate F declarations in both queries
+// (with a declared Hidden table). These exercise conservative parser diagnostics
+// and lexical ownership, not accepted Kusto queries.
+func TestTabularUDFAliasKeepsDeclarationScope(t *testing.T) {
+	for name, query := range map[string]string{
+		"later scalar shadow":                    `let F=(){Hidden|where X==1}; let A=F; let F=(n:long){n+1}; A`,
+		"reused name is not a declaration cycle": `let F=(){Hidden|where X==1}; let A=F; let F=A; F`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			parsed, semantic := ExtractConditions(query), AnalyzeQuery(query)
+			for api, result := range map[string]struct {
+				errors []string
+				flow   *QueryDataflow
+			}{
+				"extract": {parsed.Errors, parsed.Dataflow},
+				"analyze": {semantic.Errors, semantic.Dataflow},
+			} {
+				found := false
+				for _, diagnostic := range result.errors {
+					if strings.HasPrefix(diagnostic, "unsupported tabular user-defined function dataflow for F:") {
+						found = true
+					}
+				}
+				if !found {
+					t.Errorf("%s diagnostics = %q, want captured F dataflow diagnostic", api, result.errors)
+				}
+				if result.flow != nil {
+					t.Errorf("%s returned dataflow for unsupported captured F: %+v", api, result.flow)
+				}
+			}
+		})
+	}
+}
