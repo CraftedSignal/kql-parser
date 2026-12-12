@@ -27,7 +27,7 @@ jobs:
         id: vars
         run: |
           goVersion=$(grep '^FROM go' .github/go/Dockerfile | cut -d ' ' -f 2 | cut -d ':' -f 2)
-          echo "go_version=${goVersion}" >> $GITHUB_OUTPUT
+          echo "go_version=${goVersion}" >> "$GITHUB_OUTPUT"
 
       - name: Run govulncheck
         uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f

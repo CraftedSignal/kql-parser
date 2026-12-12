@@ -1,6 +1,10 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "language": "kql",
+  "go_modules": [
+    "go.mod",
+    "cmd/generated-corpus/go.mod"
+  ],
   "evidence_files": {
     "README.md": "2e67aef4f24040c37eb19bebd44edea839ba420eea54a1d12805b6e237e7458e",
     "scalar_scope_conformance_test.go": "3a115878cf9c4714c103063d047032732eaac7b1457c77a67c455694ad5ff306",
@@ -10,7 +14,7 @@
     "PARSING_LIMITS.md": "11f36641aa2b3f31f4288af426df1a376438f44d6b59e725368b3da3b6180215",
     "tools/kusto-reference-oracle/README.md": "3787ee50abfed5ed5e0e4197d84e59151b072e867468045d2835d5264372020b",
     "docs/FUZZING.md": "6b5cb7f41ab0551237ae374929c0a1d0c0608f65c3b3dd418cf6ea2681b48f8e",
-    ".github/workflows/fuzz.yml": "cee76933729b214a68e42d5af8a1db621793e6129c995b073775d78831d1fda7",
+    ".github/workflows/fuzz.yml": "ba3d0610ceccfd9c695f7bb18ed8fca040656196479a75df7f289a0d81a6a99a",
     "syntax_recovery_expression_test.go": "06f73965a0ef22835440de0423a98d2cf9e7a8f093f9608ab92ac718de225d5c",
     "union_expression_completeness_test.go": "6780b3cc7c47a201b49013ebacdd5822af44e948c9237edd13fcf4d415d72212",
     "parse_where_expression_completeness_test.go": "809ffb17b7c0ac696b790b3a719b1957b0217ced566935e7a9fb542429b0b101",
