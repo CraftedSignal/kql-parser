@@ -17,7 +17,7 @@ type tabularUDFBinding struct {
 type tabularUDFUsage struct {
 	functions               map[string]bool
 	symbols                 map[string]bool
-	scalarFunctionDecls     map[int]bool
+	scalarFunctionDecls     map[int]scalarSubquerySelection
 	scalarSubquery          bool
 	scalarSubqueryAmbiguous bool
 	namedArgumentAmbiguous  bool
@@ -298,10 +298,15 @@ func functionBodyReturnsTabular(rhs []antlr.Token, open, close, bodyClose int, c
 	return expressionIsTabular(body[resultStart:], captured, locals, budget)
 }
 
-// reachableScalarSubquery follows local scalar bindings and function calls from
-// the selected query. A reachable toscalar expression depends on a tabular
-// result that the rowset dataflow model does not represent.
+// scalarSubquerySelection retains the binding classification made in its declaration scope.
+// Source wrappers must not reinterpret a captured scalar name as a table.
+type scalarSubquerySelection struct {
+	tabularResult   bool
+	boundBareResult bool
+}
+
 type scalarSubqueryBinding struct {
+	boundBareResult    bool
 	rhs                []antlr.Token
 	env                *scalarSubqueryScope
 	localEnv           *scalarSubqueryScope
@@ -520,7 +525,7 @@ func resolveScalarActualScoped(actual []antlr.Token, env, locals *scalarSubquery
 func scalarInvocationLocals(function scalarSubqueryBinding, bound [][]antlr.Token, valid bool, env, locals *scalarSubqueryScope, budget *parseBudget) *scalarSubqueryScope {
 	parent := function.env
 	if function.captureEnv != nil && locals != nil {
-		parent = locals
+		parent = capturedScalarSubqueryScope(function.captureEnv, locals, budget)
 	}
 	invocation := cloneScalarSubqueryPrefix(function.localEnv, function.captureEnv, parent, budget)
 	if !valid {
@@ -544,7 +549,10 @@ func scalarInvocationLocals(function scalarSubqueryBinding, bound [][]antlr.Toke
 	return invocation
 }
 
-func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.Token, budget *parseBudget) (bool, bool, map[int]bool, []string, []string, bool) {
+// reachableScalarSubquery follows local scalar bindings and function calls from
+// the selected query. A reachable tabular toscalar dependency is not represented
+// by the public rowset dataflow model.
+func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.Token, budget *parseBudget) (bool, bool, map[int]scalarSubquerySelection, []string, []string, bool) {
 	astTabular := make(map[int]bool)
 	astScalarFormal := make(map[int]bool)
 	var parameterScope *scalarSubqueryScope
@@ -678,6 +686,7 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 					if !found {
 						binding, found = scalarSubqueryLookup(env, bodyName, budget)
 					}
+					entry.boundBareResult = found
 					if found && !binding.tabular {
 						entry.tabular = false
 						entry.scalarFormalResult = binding.formal || binding.scalarFormalResult
@@ -751,12 +760,54 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 	budget.reserveMetadata(1, 0)
 	budget.reserveMetadata(2, 0)
 	active := make(map[string]bool)
-	selectedFunctions := make(map[int]bool)
+	selectedFunctions := make(map[int]scalarSubquerySelection)
 	ambiguousEncountered := false
 	namedArgumentAmbiguous := false
 
 	var formalSources, formalPatterns []string
 	formalSourceSet, formalPatternSet := make(map[string]bool), make(map[string]bool)
+	collectActualSources := func(actual []antlr.Token, actualEnv, actualLocals *scalarSubqueryScope) {
+		if len(actual) == 0 || actual[0].GetInputStream() == nil {
+			return
+		}
+		start := actual[0].GetStart()
+		stop := actual[len(actual)-1].GetStop()
+		if start < 0 || stop < start {
+			return
+		}
+		budget.reserveWork(stop - start + 1)
+		text := actual[0].GetInputStream().GetText(start, stop)
+		// Only declarations visible where the resolved tokens were authored may
+		// hide a physical source. Unrelated or later local lets cannot do so.
+		budget.reserveMetadata(1, 0)
+		letNames := make(map[string]bool)
+		for _, scope := range []*scalarSubqueryScope{actualLocals, actualEnv} {
+			for current := scope; current != nil; current = current.parent {
+				budget.step()
+				if !letNames[current.name] {
+					budget.reserveMetadataStrings(1, current.name)
+					letNames[current.name] = true
+				}
+			}
+		}
+		actualSources, actualPatterns, _ := extractPortableSourceInventory(text, text, letNames, budget)
+		for _, source := range actualSources {
+			if !formalSourceSet[source] {
+				budget.reserveMetadataStrings(1, source)
+				budget.reserveOutput(1)
+				formalSourceSet[source] = true
+				formalSources = append(formalSources, source)
+			}
+		}
+		for _, pattern := range actualPatterns {
+			if !formalPatternSet[pattern] {
+				budget.reserveMetadataStrings(1, pattern)
+				budget.reserveOutput(1)
+				formalPatternSet[pattern] = true
+				formalPatterns = append(formalPatterns, pattern)
+			}
+		}
+	}
 	collectFormalActuals := func(function scalarSubqueryBinding, bound [][]antlr.Token, valid bool, env, locals *scalarSubqueryScope) {
 		if !valid {
 			return
@@ -767,46 +818,7 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 				continue
 			}
 			actual, actualEnv, actualLocals := resolveScalarActualScoped(bound[index], env, locals, budget)
-			if len(actual) == 0 || actual[0].GetInputStream() == nil {
-				continue
-			}
-			start := actual[0].GetStart()
-			stop := actual[len(actual)-1].GetStop()
-			if start < 0 || stop < start {
-				continue
-			}
-			budget.reserveWork(stop - start + 1)
-			text := actual[0].GetInputStream().GetText(start, stop)
-			// Only declarations visible where the resolved tokens were authored may
-			// hide a physical source. Unrelated or later local lets cannot do so.
-			budget.reserveMetadata(1, 0)
-			letNames := make(map[string]bool)
-			for _, scope := range []*scalarSubqueryScope{actualLocals, actualEnv} {
-				for current := scope; current != nil; current = current.parent {
-					budget.step()
-					if !letNames[current.name] {
-						budget.reserveMetadataStrings(1, current.name)
-						letNames[current.name] = true
-					}
-				}
-			}
-			actualSources, actualPatterns, _ := extractPortableSourceInventory(text, text, letNames, budget)
-			for _, source := range actualSources {
-				if !formalSourceSet[source] {
-					budget.reserveMetadataStrings(1, source)
-					budget.reserveOutput(1)
-					formalSourceSet[source] = true
-					formalSources = append(formalSources, source)
-				}
-			}
-			for _, pattern := range actualPatterns {
-				if !formalPatternSet[pattern] {
-					budget.reserveMetadataStrings(1, pattern)
-					budget.reserveOutput(1)
-					formalPatternSet[pattern] = true
-					formalPatterns = append(formalPatterns, pattern)
-				}
-			}
+			collectActualSources(actual, actualEnv, actualLocals)
 		}
 	}
 	// Record call-site bindings independently of discovery order. A later sibling
@@ -880,14 +892,14 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 					if inspect(local.body, local.env, invocationLocals, key, true) {
 						if local.declarationToken >= 0 {
 							budget.reserveMetadata(1, 0)
-							selectedFunctions[local.declarationToken] = true
+							selectedFunctions[local.declarationToken] = scalarSubquerySelection{tabularResult: local.tabular, boundBareResult: local.boundBareResult}
 						}
 						subqueryFound = true
 					}
 				} else if inspect(local.rhs, local.env, local.localEnv, key, true) {
 					if local.declarationToken >= 0 {
 						budget.reserveMetadata(1, 0)
-						selectedFunctions[local.declarationToken] = true
+						selectedFunctions[local.declarationToken] = scalarSubquerySelection{tabularResult: local.tabular, boundBareResult: local.boundBareResult}
 					}
 					subqueryFound = true
 				}
@@ -923,13 +935,13 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 				if inspect(entry.body, entry.env, invocationLocals, entry.id, true) {
 					if entry.declarationToken >= 0 {
 						budget.reserveMetadata(1, 0)
-						selectedFunctions[entry.declarationToken] = true
+						selectedFunctions[entry.declarationToken] = scalarSubquerySelection{tabularResult: entry.tabular, boundBareResult: entry.boundBareResult}
 					}
 					subqueryFound = true
 				}
 			} else if inspect(entry.rhs, entry.env, entry.localEnv, entry.id, true) {
 				if entry.declarationToken >= 0 {
-					selectedFunctions[entry.declarationToken] = true
+					selectedFunctions[entry.declarationToken] = scalarSubquerySelection{tabularResult: entry.tabular, boundBareResult: entry.boundBareResult}
 				}
 				subqueryFound = true
 			}
@@ -964,9 +976,16 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 		budget.step()
 		if found && call.function.declarationToken >= 0 {
 			budget.reserveMetadata(1, 0)
-			selectedFunctions[call.function.declarationToken] = true
+			selectedFunctions[call.function.declarationToken] = scalarSubquerySelection{tabularResult: call.function.tabular, boundBareResult: call.function.boundBareResult}
 		}
 		collectFormalActuals(call.function, call.bound, call.valid, call.env, call.locals)
+		if found && call.function.tabular && call.function.boundBareResult {
+			// Resolve the simple return in the actual invocation's captured scope.
+			// Its declaration identity must never become a physical source name.
+			invocation := scalarInvocationLocals(call.function, call.bound, call.valid, call.env, call.locals, budget)
+			actual, actualEnv, actualLocals := resolveScalarActualScoped(call.function.body, call.function.env, invocation, budget)
+			collectActualSources(actual, actualEnv, actualLocals)
+		}
 	}
 	return found, possible || rootAmbiguous || ambiguousEncountered, selectedFunctions, formalSources, formalPatterns, namedArgumentAmbiguous
 }
@@ -1753,7 +1772,7 @@ func removeUsedUDFSourceNames(sources []string, usage *tabularUDFUsage, budget *
 	return out
 }
 
-func scalarFunctionDecls(usage *tabularUDFUsage) map[int]bool {
+func scalarFunctionDecls(usage *tabularUDFUsage) map[int]scalarSubquerySelection {
 	if usage == nil || !usage.scalarSubquery {
 		return nil
 	}

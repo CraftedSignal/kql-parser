@@ -702,7 +702,7 @@ type sourceInventoryContext struct {
 	tokens              []antlr.Token
 	selectedTokens      []antlr.Token
 	selectors           *sourcePatternScan
-	scalarFunctionDecls map[int]bool
+	scalarFunctionDecls map[int]scalarSubquerySelection
 }
 
 // isKQLSetStatement recognizes the statement form in KQLParser.g4. Source

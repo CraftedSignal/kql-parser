@@ -209,7 +209,7 @@ func functionFormalNames(tokens []antlr.Token, open, close int, budget *parseBud
 	return names
 }
 
-func appendSelectedFunctionWrappers(scan *sourcePatternScan, query string, tokens []antlr.Token, selected map[int]bool, positionMap authoredPositionMap, letNames map[string]bool, budget *parseBudget) {
+func appendSelectedFunctionWrappers(scan *sourcePatternScan, query string, tokens []antlr.Token, selected map[int]scalarSubquerySelection, positionMap authoredPositionMap, letNames map[string]bool, budget *parseBudget) {
 	if scan == nil || len(selected) == 0 {
 		return
 	}
@@ -219,7 +219,8 @@ func appendSelectedFunctionWrappers(scan *sourcePatternScan, query string, token
 	byteIndex := newKQLRuneByteIndex(query, budget)
 	for i := 0; i+3 < len(tokens); i++ {
 		budget.step()
-		if tokens[i].GetTokenType() != KQLLexerLET || tokens[i+2].GetTokenType() != KQLLexerASSIGN || !selected[tokens[i+1].GetTokenIndex()] {
+		selection, isSelected := selected[tokens[i+1].GetTokenIndex()]
+		if tokens[i].GetTokenType() != KQLLexerLET || tokens[i+2].GetTokenType() != KQLLexerASSIGN || !isSelected {
 			continue
 		}
 		end := findLetRHSBoundary(tokens, i+3, budget)
@@ -314,7 +315,7 @@ func appendSelectedFunctionWrappers(scan *sourcePatternScan, query string, token
 				scan.patterns = append(scan.patterns, pattern)
 			}
 		}
-		if function && (simpleFunctionBodySource(tokens[i+3:end], close, bodyClose) || bracedCompact) {
+		if function && selection.tabularResult && !selection.boundBareResult && (simpleFunctionBodySource(tokens[i+3:end], close, bodyClose) || bracedCompact) {
 			name := strings.TrimSpace(bodyText)
 			if !functionHasFormal(tokens[i+3:end], open, close, tabularBindingName(name, budget), budget) {
 				scan.exact = append(scan.exact, sourceOccurrence{name: tabularBindingName(name, budget), at: mappedBase})
