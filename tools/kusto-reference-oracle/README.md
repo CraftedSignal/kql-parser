@@ -75,3 +75,35 @@ Lexer-authenticated declaration boundaries cover form feeds, interleaved prefix
 statements, multiline strings and function-local lets; literals/comments cannot
 become name references.
 These checks do not claim schema-aware let resolution or evaluate functions.
+
+`check-scalar-subquery-scopes.cjs` is part of the mandatory `npm run check`
+chain. It checks the 31 curated nested-scope cases and the 72 generated cases in
+`testdata/kusto_scalar_scope_matrix.json` against Microsoft 12.4.1. The generated
+matrix crosses eight lexical scope families with nesting depths 1–3 and three
+spellings (compact, line comments with Unicode/fake dependencies, and quoted
+names with verbatim strings). It has 36 hidden-dependency cases and 36 complete
+controls, including scalar/formal shadowing, captured scalar/tabular aliases,
+forwarded formals and unused functions. Expectations are reasoned in the
+small test-only generator; they are never recorded from Go output. The checker
+rejects stale/empty matrices and mismatched reference versions. Sixteen shared
+bare-return regressions also cover global/local aliases, own/captured formals,
+valid nested shadowing, unknown physical inputs and repeated distinct actuals.
+A separate Go-only control preserves a physical name before a later declaration;
+reference binding for that unknown source would need a server catalog.
+
+```sh
+npm run generate:scalar-scopes --prefix tools/kusto-reference-oracle
+node tools/kusto-reference-oracle/generate-scalar-scope-matrix.cjs --check
+GOWORK=off go test . -run '^(TestKQLGeneratedScalarScopeConformance|FuzzKQLScalarScopeConformance)$' -count=1
+GOWORK=off go test . -run '^$' -fuzz '^FuzzKQLScalarScopeConformance$' -fuzztime=5s -parallel=2
+```
+
+The Go deterministic test checks all eight extraction/analysis API variants,
+exact physical-source inventories, hidden-dependency diagnostics/completeness,
+and the preserved scalar/literal AND predicate (including decoded Unicode
+field/value and exact `Operand.Source`). The semantic fuzz target selects one
+case among the 88 shared generated/regression queries per input and varies literal bytes and comment prefixes; each mutation does
+two public API parses. Inputs are 2–64 bytes, prefixes contain at most three
+comments, and queries are capped at 4096 UTF-8 bytes. `GOWORK=off` permits these
+commands from isolated worktrees under an enclosing Go workspace. These are
+bounded supported-query contracts, not query execution or arbitrary KQL parity.

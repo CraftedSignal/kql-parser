@@ -1,0 +1,1408 @@
+{
+  "reference_package": "@kusto/language-service-next",
+  "reference_version": "12.4.1",
+  "reference_prefix": "let T=datatable(a:long,['méssage']:string)[1,'']; let U=datatable(v:long)[1]; let W=datatable(v:long)[2]; ",
+  "matrix": {
+    "depths": [
+      1,
+      2,
+      3
+    ],
+    "lexical_styles": [
+      "compact",
+      "comments",
+      "quoted"
+    ],
+    "max_query_bytes": 4096,
+    "families": [
+      {
+        "name": "global-capture",
+        "reason": "Nested functions read the global scalar subquery; its ordinary let RHS inventories U."
+      },
+      {
+        "name": "formal-shadow",
+        "reason": "The Outer scalar formal hides global Q; the authored global RHS still inventories U."
+      },
+      {
+        "name": "local-shadow",
+        "reason": "The innermost scalar local hides global Q; the authored global RHS still inventories U."
+      },
+      {
+        "name": "captured-scalar-alias",
+        "reason": "Alias captures global Q before a nested Q shadows it."
+      },
+      {
+        "name": "unused-function",
+        "reason": "The uncalled function does not contribute W or a hidden dependency."
+      },
+      {
+        "name": "forwarded-table-alias",
+        "reason": "Formal A and Alias forward actual U into a reachable tabular toscalar."
+      },
+      {
+        "name": "unused-table-formal",
+        "reason": "A reachable tabular actual inventories U even when Consume returns only a scalar."
+      },
+      {
+        "name": "captured-table-alias",
+        "reason": "Alias captures A=U in declaration scope; the later A=W is not the actual."
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "global-capture/depth-1/compact",
+      "family": "global-capture",
+      "depth": 1,
+      "lexical": "compact",
+      "query": "let Q=toscalar(U|count); let Outer=(){let Inner1=(){Q}; Inner1()}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "global-capture/depth-1/comments",
+      "family": "global-capture",
+      "depth": 1,
+      "lexical": "comments",
+      "query": "let Q=toscalar(U |\n count); // café toscalar(W|count) { } fake == 'x'\n let Outer=(){let Inner1=(){Q}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer() | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "global-capture/depth-1/quoted",
+      "family": "global-capture",
+      "depth": 1,
+      "lexical": "quoted",
+      "query": "let ['Qé']=toscalar(U|count);\n  let Outer=(){let Inner1=(){['Qé']};\n  Inner1()};\n  T|where a==Outer() | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "global-capture/depth-2/compact",
+      "family": "global-capture",
+      "depth": 2,
+      "lexical": "compact",
+      "query": "let Q=toscalar(U|count); let Outer=(){let Inner1=(){let Inner2=(){Q}; Inner2()}; Inner1()}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "global-capture/depth-2/comments",
+      "family": "global-capture",
+      "depth": 2,
+      "lexical": "comments",
+      "query": "let Q=toscalar(U |\n count); // café toscalar(W|count) { } fake == 'x'\n let Outer=(){let Inner1=(){let Inner2=(){Q}; // café toscalar(W|count) { } fake == 'x'\n Inner2()}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer() | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "global-capture/depth-2/quoted",
+      "family": "global-capture",
+      "depth": 2,
+      "lexical": "quoted",
+      "query": "let ['Qé']=toscalar(U|count);\n  let Outer=(){let Inner1=(){let Inner2=(){['Qé']};\n  Inner2()};\n  Inner1()};\n  T|where a==Outer() | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "global-capture/depth-3/compact",
+      "family": "global-capture",
+      "depth": 3,
+      "lexical": "compact",
+      "query": "let Q=toscalar(U|count); let Outer=(){let Inner1=(){let Inner2=(){let Inner3=(){Q}; Inner3()}; Inner2()}; Inner1()}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "global-capture/depth-3/comments",
+      "family": "global-capture",
+      "depth": 3,
+      "lexical": "comments",
+      "query": "let Q=toscalar(U |\n count); // café toscalar(W|count) { } fake == 'x'\n let Outer=(){let Inner1=(){let Inner2=(){let Inner3=(){Q}; // café toscalar(W|count) { } fake == 'x'\n Inner3()}; // café toscalar(W|count) { } fake == 'x'\n Inner2()}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer() | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "global-capture/depth-3/quoted",
+      "family": "global-capture",
+      "depth": 3,
+      "lexical": "quoted",
+      "query": "let ['Qé']=toscalar(U|count);\n  let Outer=(){let Inner1=(){let Inner2=(){let Inner3=(){['Qé']};\n  Inner3()};\n  Inner2()};\n  Inner1()};\n  T|where a==Outer() | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "formal-shadow/depth-1/compact",
+      "family": "formal-shadow",
+      "depth": 1,
+      "lexical": "compact",
+      "query": "let Q=toscalar(U|count); let Outer=(Q:long){let Inner1=(){toscalar(Q)}; Inner1()}; T|where a==Outer(1) | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer(1)",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "formal-shadow/depth-1/comments",
+      "family": "formal-shadow",
+      "depth": 1,
+      "lexical": "comments",
+      "query": "let Q=toscalar(U |\n count); // café toscalar(W|count) { } fake == 'x'\n let Outer=(Q:long){let Inner1=(){toscalar(Q)}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer(1) | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer(1)",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "formal-shadow/depth-1/quoted",
+      "family": "formal-shadow",
+      "depth": 1,
+      "lexical": "quoted",
+      "query": "let ['Qé']=toscalar(U|count);\n  let Outer=(['Qé']:long){let Inner1=(){toscalar(['Qé'])};\n  Inner1()};\n  T|where a==Outer(1) | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer(1)",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "formal-shadow/depth-2/compact",
+      "family": "formal-shadow",
+      "depth": 2,
+      "lexical": "compact",
+      "query": "let Q=toscalar(U|count); let Outer=(Q:long){let Inner1=(){let Inner2=(){toscalar(Q)}; Inner2()}; Inner1()}; T|where a==Outer(1) | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer(1)",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "formal-shadow/depth-2/comments",
+      "family": "formal-shadow",
+      "depth": 2,
+      "lexical": "comments",
+      "query": "let Q=toscalar(U |\n count); // café toscalar(W|count) { } fake == 'x'\n let Outer=(Q:long){let Inner1=(){let Inner2=(){toscalar(Q)}; // café toscalar(W|count) { } fake == 'x'\n Inner2()}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer(1) | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer(1)",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "formal-shadow/depth-2/quoted",
+      "family": "formal-shadow",
+      "depth": 2,
+      "lexical": "quoted",
+      "query": "let ['Qé']=toscalar(U|count);\n  let Outer=(['Qé']:long){let Inner1=(){let Inner2=(){toscalar(['Qé'])};\n  Inner2()};\n  Inner1()};\n  T|where a==Outer(1) | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer(1)",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "formal-shadow/depth-3/compact",
+      "family": "formal-shadow",
+      "depth": 3,
+      "lexical": "compact",
+      "query": "let Q=toscalar(U|count); let Outer=(Q:long){let Inner1=(){let Inner2=(){let Inner3=(){toscalar(Q)}; Inner3()}; Inner2()}; Inner1()}; T|where a==Outer(1) | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer(1)",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "formal-shadow/depth-3/comments",
+      "family": "formal-shadow",
+      "depth": 3,
+      "lexical": "comments",
+      "query": "let Q=toscalar(U |\n count); // café toscalar(W|count) { } fake == 'x'\n let Outer=(Q:long){let Inner1=(){let Inner2=(){let Inner3=(){toscalar(Q)}; // café toscalar(W|count) { } fake == 'x'\n Inner3()}; // café toscalar(W|count) { } fake == 'x'\n Inner2()}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer(1) | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer(1)",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "formal-shadow/depth-3/quoted",
+      "family": "formal-shadow",
+      "depth": 3,
+      "lexical": "quoted",
+      "query": "let ['Qé']=toscalar(U|count);\n  let Outer=(['Qé']:long){let Inner1=(){let Inner2=(){let Inner3=(){toscalar(['Qé'])};\n  Inner3()};\n  Inner2()};\n  Inner1()};\n  T|where a==Outer(1) | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer(1)",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "local-shadow/depth-1/compact",
+      "family": "local-shadow",
+      "depth": 1,
+      "lexical": "compact",
+      "query": "let Q=toscalar(U|count); let Outer=(){let Inner1=(){let Q=1; Q}; Inner1()}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "local-shadow/depth-1/comments",
+      "family": "local-shadow",
+      "depth": 1,
+      "lexical": "comments",
+      "query": "let Q=toscalar(U |\n count); // café toscalar(W|count) { } fake == 'x'\n let Outer=(){let Inner1=(){let Q=1; // café toscalar(W|count) { } fake == 'x'\n Q}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer() | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "local-shadow/depth-1/quoted",
+      "family": "local-shadow",
+      "depth": 1,
+      "lexical": "quoted",
+      "query": "let ['Qé']=toscalar(U|count);\n  let Outer=(){let Inner1=(){let ['Qé']=1;\n  ['Qé']};\n  Inner1()};\n  T|where a==Outer() | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "local-shadow/depth-2/compact",
+      "family": "local-shadow",
+      "depth": 2,
+      "lexical": "compact",
+      "query": "let Q=toscalar(U|count); let Outer=(){let Inner1=(){let Inner2=(){let Q=1; Q}; Inner2()}; Inner1()}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "local-shadow/depth-2/comments",
+      "family": "local-shadow",
+      "depth": 2,
+      "lexical": "comments",
+      "query": "let Q=toscalar(U |\n count); // café toscalar(W|count) { } fake == 'x'\n let Outer=(){let Inner1=(){let Inner2=(){let Q=1; // café toscalar(W|count) { } fake == 'x'\n Q}; // café toscalar(W|count) { } fake == 'x'\n Inner2()}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer() | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "local-shadow/depth-2/quoted",
+      "family": "local-shadow",
+      "depth": 2,
+      "lexical": "quoted",
+      "query": "let ['Qé']=toscalar(U|count);\n  let Outer=(){let Inner1=(){let Inner2=(){let ['Qé']=1;\n  ['Qé']};\n  Inner2()};\n  Inner1()};\n  T|where a==Outer() | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "local-shadow/depth-3/compact",
+      "family": "local-shadow",
+      "depth": 3,
+      "lexical": "compact",
+      "query": "let Q=toscalar(U|count); let Outer=(){let Inner1=(){let Inner2=(){let Inner3=(){let Q=1; Q}; Inner3()}; Inner2()}; Inner1()}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "local-shadow/depth-3/comments",
+      "family": "local-shadow",
+      "depth": 3,
+      "lexical": "comments",
+      "query": "let Q=toscalar(U |\n count); // café toscalar(W|count) { } fake == 'x'\n let Outer=(){let Inner1=(){let Inner2=(){let Inner3=(){let Q=1; // café toscalar(W|count) { } fake == 'x'\n Q}; // café toscalar(W|count) { } fake == 'x'\n Inner3()}; // café toscalar(W|count) { } fake == 'x'\n Inner2()}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer() | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "local-shadow/depth-3/quoted",
+      "family": "local-shadow",
+      "depth": 3,
+      "lexical": "quoted",
+      "query": "let ['Qé']=toscalar(U|count);\n  let Outer=(){let Inner1=(){let Inner2=(){let Inner3=(){let ['Qé']=1;\n  ['Qé']};\n  Inner3()};\n  Inner2()};\n  Inner1()};\n  T|where a==Outer() | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "captured-scalar-alias/depth-1/compact",
+      "family": "captured-scalar-alias",
+      "depth": 1,
+      "lexical": "compact",
+      "query": "let Q=toscalar(U|count); let Outer=(){let Alias=Q; let Inner1=(){let Q=1; Alias}; Inner1()}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "captured-scalar-alias/depth-1/comments",
+      "family": "captured-scalar-alias",
+      "depth": 1,
+      "lexical": "comments",
+      "query": "let Q=toscalar(U |\n count); // café toscalar(W|count) { } fake == 'x'\n let Outer=(){let Alias=Q; // café toscalar(W|count) { } fake == 'x'\n let Inner1=(){let Q=1; // café toscalar(W|count) { } fake == 'x'\n Alias}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer() | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "captured-scalar-alias/depth-1/quoted",
+      "family": "captured-scalar-alias",
+      "depth": 1,
+      "lexical": "quoted",
+      "query": "let ['Qé']=toscalar(U|count);\n  let Outer=(){let ['Aliasé']=['Qé'];\n  let Inner1=(){let ['Qé']=1;\n  ['Aliasé']};\n  Inner1()};\n  T|where a==Outer() | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "captured-scalar-alias/depth-2/compact",
+      "family": "captured-scalar-alias",
+      "depth": 2,
+      "lexical": "compact",
+      "query": "let Q=toscalar(U|count); let Outer=(){let Alias=Q; let Inner1=(){let Inner2=(){let Q=1; Alias}; Inner2()}; Inner1()}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "captured-scalar-alias/depth-2/comments",
+      "family": "captured-scalar-alias",
+      "depth": 2,
+      "lexical": "comments",
+      "query": "let Q=toscalar(U |\n count); // café toscalar(W|count) { } fake == 'x'\n let Outer=(){let Alias=Q; // café toscalar(W|count) { } fake == 'x'\n let Inner1=(){let Inner2=(){let Q=1; // café toscalar(W|count) { } fake == 'x'\n Alias}; // café toscalar(W|count) { } fake == 'x'\n Inner2()}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer() | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "captured-scalar-alias/depth-2/quoted",
+      "family": "captured-scalar-alias",
+      "depth": 2,
+      "lexical": "quoted",
+      "query": "let ['Qé']=toscalar(U|count);\n  let Outer=(){let ['Aliasé']=['Qé'];\n  let Inner1=(){let Inner2=(){let ['Qé']=1;\n  ['Aliasé']};\n  Inner2()};\n  Inner1()};\n  T|where a==Outer() | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "captured-scalar-alias/depth-3/compact",
+      "family": "captured-scalar-alias",
+      "depth": 3,
+      "lexical": "compact",
+      "query": "let Q=toscalar(U|count); let Outer=(){let Alias=Q; let Inner1=(){let Inner2=(){let Inner3=(){let Q=1; Alias}; Inner3()}; Inner2()}; Inner1()}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "captured-scalar-alias/depth-3/comments",
+      "family": "captured-scalar-alias",
+      "depth": 3,
+      "lexical": "comments",
+      "query": "let Q=toscalar(U |\n count); // café toscalar(W|count) { } fake == 'x'\n let Outer=(){let Alias=Q; // café toscalar(W|count) { } fake == 'x'\n let Inner1=(){let Inner2=(){let Inner3=(){let Q=1; // café toscalar(W|count) { } fake == 'x'\n Alias}; // café toscalar(W|count) { } fake == 'x'\n Inner3()}; // café toscalar(W|count) { } fake == 'x'\n Inner2()}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer() | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "captured-scalar-alias/depth-3/quoted",
+      "family": "captured-scalar-alias",
+      "depth": 3,
+      "lexical": "quoted",
+      "query": "let ['Qé']=toscalar(U|count);\n  let Outer=(){let ['Aliasé']=['Qé'];\n  let Inner1=(){let Inner2=(){let Inner3=(){let ['Qé']=1;\n  ['Aliasé']};\n  Inner3()};\n  Inner2()};\n  Inner1()};\n  T|where a==Outer() | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "unused-function/depth-1/compact",
+      "family": "unused-function",
+      "depth": 1,
+      "lexical": "compact",
+      "query": "let Unused=(){toscalar(W|count)}; let Outer=(){let Inner1=(){1}; Inner1()}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "unused-function/depth-1/comments",
+      "family": "unused-function",
+      "depth": 1,
+      "lexical": "comments",
+      "query": "let Unused=(){toscalar(W |\n count)}; // café toscalar(W|count) { } fake == 'x'\n let Outer=(){let Inner1=(){1}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer() | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "unused-function/depth-1/quoted",
+      "family": "unused-function",
+      "depth": 1,
+      "lexical": "quoted",
+      "query": "let Unused=(){toscalar(W|count)};\n  let Outer=(){let Inner1=(){1};\n  Inner1()};\n  T|where a==Outer() | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "unused-function/depth-2/compact",
+      "family": "unused-function",
+      "depth": 2,
+      "lexical": "compact",
+      "query": "let Unused=(){toscalar(W|count)}; let Outer=(){let Inner1=(){let Inner2=(){1}; Inner2()}; Inner1()}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "unused-function/depth-2/comments",
+      "family": "unused-function",
+      "depth": 2,
+      "lexical": "comments",
+      "query": "let Unused=(){toscalar(W |\n count)}; // café toscalar(W|count) { } fake == 'x'\n let Outer=(){let Inner1=(){let Inner2=(){1}; // café toscalar(W|count) { } fake == 'x'\n Inner2()}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer() | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "unused-function/depth-2/quoted",
+      "family": "unused-function",
+      "depth": 2,
+      "lexical": "quoted",
+      "query": "let Unused=(){toscalar(W|count)};\n  let Outer=(){let Inner1=(){let Inner2=(){1};\n  Inner2()};\n  Inner1()};\n  T|where a==Outer() | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "unused-function/depth-3/compact",
+      "family": "unused-function",
+      "depth": 3,
+      "lexical": "compact",
+      "query": "let Unused=(){toscalar(W|count)}; let Outer=(){let Inner1=(){let Inner2=(){let Inner3=(){1}; Inner3()}; Inner2()}; Inner1()}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "unused-function/depth-3/comments",
+      "family": "unused-function",
+      "depth": 3,
+      "lexical": "comments",
+      "query": "let Unused=(){toscalar(W |\n count)}; // café toscalar(W|count) { } fake == 'x'\n let Outer=(){let Inner1=(){let Inner2=(){let Inner3=(){1}; // café toscalar(W|count) { } fake == 'x'\n Inner3()}; // café toscalar(W|count) { } fake == 'x'\n Inner2()}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer() | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "unused-function/depth-3/quoted",
+      "family": "unused-function",
+      "depth": 3,
+      "lexical": "quoted",
+      "query": "let Unused=(){toscalar(W|count)};\n  let Outer=(){let Inner1=(){let Inner2=(){let Inner3=(){1};\n  Inner3()};\n  Inner2()};\n  Inner1()};\n  T|where a==Outer() | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "forwarded-table-alias/depth-1/compact",
+      "family": "forwarded-table-alias",
+      "depth": 1,
+      "lexical": "compact",
+      "query": "let Consume=(Tab:(v:long)){toscalar(Tab|count)}; let Outer=(A:(v:long)){let Alias=A; let Inner1=(){Consume(Alias)}; Inner1()}; T|where a==Outer(U) | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer(U)",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "forwarded-table-alias/depth-1/comments",
+      "family": "forwarded-table-alias",
+      "depth": 1,
+      "lexical": "comments",
+      "query": "let Consume=(Tab:(v:long)){toscalar(Tab |\n count)}; // café toscalar(W|count) { } fake == 'x'\n let Outer=(A:(v:long)){let Alias=A; // café toscalar(W|count) { } fake == 'x'\n let Inner1=(){Consume(Alias)}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer(U) | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer(U)",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "forwarded-table-alias/depth-1/quoted",
+      "family": "forwarded-table-alias",
+      "depth": 1,
+      "lexical": "quoted",
+      "query": "let Consume=(Tab:(v:long)){toscalar(Tab|count)};\n  let Outer=(A:(v:long)){let ['Aliasé']=A;\n  let Inner1=(){Consume(['Aliasé'])};\n  Inner1()};\n  T|where a==Outer(U) | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer(U)",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "forwarded-table-alias/depth-2/compact",
+      "family": "forwarded-table-alias",
+      "depth": 2,
+      "lexical": "compact",
+      "query": "let Consume=(Tab:(v:long)){toscalar(Tab|count)}; let Outer=(A:(v:long)){let Alias=A; let Inner1=(){let Inner2=(){Consume(Alias)}; Inner2()}; Inner1()}; T|where a==Outer(U) | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer(U)",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "forwarded-table-alias/depth-2/comments",
+      "family": "forwarded-table-alias",
+      "depth": 2,
+      "lexical": "comments",
+      "query": "let Consume=(Tab:(v:long)){toscalar(Tab |\n count)}; // café toscalar(W|count) { } fake == 'x'\n let Outer=(A:(v:long)){let Alias=A; // café toscalar(W|count) { } fake == 'x'\n let Inner1=(){let Inner2=(){Consume(Alias)}; // café toscalar(W|count) { } fake == 'x'\n Inner2()}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer(U) | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer(U)",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "forwarded-table-alias/depth-2/quoted",
+      "family": "forwarded-table-alias",
+      "depth": 2,
+      "lexical": "quoted",
+      "query": "let Consume=(Tab:(v:long)){toscalar(Tab|count)};\n  let Outer=(A:(v:long)){let ['Aliasé']=A;\n  let Inner1=(){let Inner2=(){Consume(['Aliasé'])};\n  Inner2()};\n  Inner1()};\n  T|where a==Outer(U) | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer(U)",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "forwarded-table-alias/depth-3/compact",
+      "family": "forwarded-table-alias",
+      "depth": 3,
+      "lexical": "compact",
+      "query": "let Consume=(Tab:(v:long)){toscalar(Tab|count)}; let Outer=(A:(v:long)){let Alias=A; let Inner1=(){let Inner2=(){let Inner3=(){Consume(Alias)}; Inner3()}; Inner2()}; Inner1()}; T|where a==Outer(U) | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer(U)",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "forwarded-table-alias/depth-3/comments",
+      "family": "forwarded-table-alias",
+      "depth": 3,
+      "lexical": "comments",
+      "query": "let Consume=(Tab:(v:long)){toscalar(Tab |\n count)}; // café toscalar(W|count) { } fake == 'x'\n let Outer=(A:(v:long)){let Alias=A; // café toscalar(W|count) { } fake == 'x'\n let Inner1=(){let Inner2=(){let Inner3=(){Consume(Alias)}; // café toscalar(W|count) { } fake == 'x'\n Inner3()}; // café toscalar(W|count) { } fake == 'x'\n Inner2()}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer(U) | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer(U)",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "forwarded-table-alias/depth-3/quoted",
+      "family": "forwarded-table-alias",
+      "depth": 3,
+      "lexical": "quoted",
+      "query": "let Consume=(Tab:(v:long)){toscalar(Tab|count)};\n  let Outer=(A:(v:long)){let ['Aliasé']=A;\n  let Inner1=(){let Inner2=(){let Inner3=(){Consume(['Aliasé'])};\n  Inner3()};\n  Inner2()};\n  Inner1()};\n  T|where a==Outer(U) | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer(U)",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "unused-table-formal/depth-1/compact",
+      "family": "unused-table-formal",
+      "depth": 1,
+      "lexical": "compact",
+      "query": "let Consume=(Tab:(v:long)){1}; let Outer=(A:(v:long)){let Alias=A; let Inner1=(){Consume(Alias)}; Inner1()}; T|where a==Outer(U) | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer(U)",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "unused-table-formal/depth-1/comments",
+      "family": "unused-table-formal",
+      "depth": 1,
+      "lexical": "comments",
+      "query": "let Consume=(Tab:(v:long)){1}; // café toscalar(W|count) { } fake == 'x'\n let Outer=(A:(v:long)){let Alias=A; // café toscalar(W|count) { } fake == 'x'\n let Inner1=(){Consume(Alias)}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer(U) | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer(U)",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "unused-table-formal/depth-1/quoted",
+      "family": "unused-table-formal",
+      "depth": 1,
+      "lexical": "quoted",
+      "query": "let Consume=(Tab:(v:long)){1};\n  let Outer=(A:(v:long)){let ['Aliasé']=A;\n  let Inner1=(){Consume(['Aliasé'])};\n  Inner1()};\n  T|where a==Outer(U) | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer(U)",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "unused-table-formal/depth-2/compact",
+      "family": "unused-table-formal",
+      "depth": 2,
+      "lexical": "compact",
+      "query": "let Consume=(Tab:(v:long)){1}; let Outer=(A:(v:long)){let Alias=A; let Inner1=(){let Inner2=(){Consume(Alias)}; Inner2()}; Inner1()}; T|where a==Outer(U) | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer(U)",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "unused-table-formal/depth-2/comments",
+      "family": "unused-table-formal",
+      "depth": 2,
+      "lexical": "comments",
+      "query": "let Consume=(Tab:(v:long)){1}; // café toscalar(W|count) { } fake == 'x'\n let Outer=(A:(v:long)){let Alias=A; // café toscalar(W|count) { } fake == 'x'\n let Inner1=(){let Inner2=(){Consume(Alias)}; // café toscalar(W|count) { } fake == 'x'\n Inner2()}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer(U) | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer(U)",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "unused-table-formal/depth-2/quoted",
+      "family": "unused-table-formal",
+      "depth": 2,
+      "lexical": "quoted",
+      "query": "let Consume=(Tab:(v:long)){1};\n  let Outer=(A:(v:long)){let ['Aliasé']=A;\n  let Inner1=(){let Inner2=(){Consume(['Aliasé'])};\n  Inner2()};\n  Inner1()};\n  T|where a==Outer(U) | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer(U)",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "unused-table-formal/depth-3/compact",
+      "family": "unused-table-formal",
+      "depth": 3,
+      "lexical": "compact",
+      "query": "let Consume=(Tab:(v:long)){1}; let Outer=(A:(v:long)){let Alias=A; let Inner1=(){let Inner2=(){let Inner3=(){Consume(Alias)}; Inner3()}; Inner2()}; Inner1()}; T|where a==Outer(U) | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer(U)",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "unused-table-formal/depth-3/comments",
+      "family": "unused-table-formal",
+      "depth": 3,
+      "lexical": "comments",
+      "query": "let Consume=(Tab:(v:long)){1}; // café toscalar(W|count) { } fake == 'x'\n let Outer=(A:(v:long)){let Alias=A; // café toscalar(W|count) { } fake == 'x'\n let Inner1=(){let Inner2=(){let Inner3=(){Consume(Alias)}; // café toscalar(W|count) { } fake == 'x'\n Inner3()}; // café toscalar(W|count) { } fake == 'x'\n Inner2()}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer(U) | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer(U)",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "unused-table-formal/depth-3/quoted",
+      "family": "unused-table-formal",
+      "depth": 3,
+      "lexical": "quoted",
+      "query": "let Consume=(Tab:(v:long)){1};\n  let Outer=(A:(v:long)){let ['Aliasé']=A;\n  let Inner1=(){let Inner2=(){let Inner3=(){Consume(['Aliasé'])};\n  Inner3()};\n  Inner2()};\n  Inner1()};\n  T|where a==Outer(U) | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer(U)",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "captured-table-alias/depth-1/compact",
+      "family": "captured-table-alias",
+      "depth": 1,
+      "lexical": "compact",
+      "query": "let Consume=(Tab:(v:long)){toscalar(Tab|count)}; let Outer=(){let A=U; let Alias=A; let Inner1=(){let A=W; Consume(Alias)}; Inner1()}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "captured-table-alias/depth-1/comments",
+      "family": "captured-table-alias",
+      "depth": 1,
+      "lexical": "comments",
+      "query": "let Consume=(Tab:(v:long)){toscalar(Tab |\n count)}; // café toscalar(W|count) { } fake == 'x'\n let Outer=(){let A=U; // café toscalar(W|count) { } fake == 'x'\n let Alias=A; // café toscalar(W|count) { } fake == 'x'\n let Inner1=(){let A=W; // café toscalar(W|count) { } fake == 'x'\n Consume(Alias)}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer() | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "captured-table-alias/depth-1/quoted",
+      "family": "captured-table-alias",
+      "depth": 1,
+      "lexical": "quoted",
+      "query": "let Consume=(Tab:(v:long)){toscalar(Tab|count)};\n  let Outer=(){let A=U;\n  let ['Aliasé']=A;\n  let Inner1=(){let A=W;\n  Consume(['Aliasé'])};\n  Inner1()};\n  T|where a==Outer() | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "captured-table-alias/depth-2/compact",
+      "family": "captured-table-alias",
+      "depth": 2,
+      "lexical": "compact",
+      "query": "let Consume=(Tab:(v:long)){toscalar(Tab|count)}; let Outer=(){let A=U; let Alias=A; let Inner1=(){let Inner2=(){let A=W; Consume(Alias)}; Inner2()}; Inner1()}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "captured-table-alias/depth-2/comments",
+      "family": "captured-table-alias",
+      "depth": 2,
+      "lexical": "comments",
+      "query": "let Consume=(Tab:(v:long)){toscalar(Tab |\n count)}; // café toscalar(W|count) { } fake == 'x'\n let Outer=(){let A=U; // café toscalar(W|count) { } fake == 'x'\n let Alias=A; // café toscalar(W|count) { } fake == 'x'\n let Inner1=(){let Inner2=(){let A=W; // café toscalar(W|count) { } fake == 'x'\n Consume(Alias)}; // café toscalar(W|count) { } fake == 'x'\n Inner2()}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer() | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "captured-table-alias/depth-2/quoted",
+      "family": "captured-table-alias",
+      "depth": 2,
+      "lexical": "quoted",
+      "query": "let Consume=(Tab:(v:long)){toscalar(Tab|count)};\n  let Outer=(){let A=U;\n  let ['Aliasé']=A;\n  let Inner1=(){let Inner2=(){let A=W;\n  Consume(['Aliasé'])};\n  Inner2()};\n  Inner1()};\n  T|where a==Outer() | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    },
+    {
+      "name": "captured-table-alias/depth-3/compact",
+      "family": "captured-table-alias",
+      "depth": 3,
+      "lexical": "compact",
+      "query": "let Consume=(Tab:(v:long)){toscalar(Tab|count)}; let Outer=(){let A=U; let Alias=A; let Inner1=(){let Inner2=(){let Inner3=(){let A=W; Consume(Alias)}; Inner3()}; Inner2()}; Inner1()}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "captured-table-alias/depth-3/comments",
+      "family": "captured-table-alias",
+      "depth": 3,
+      "lexical": "comments",
+      "query": "let Consume=(Tab:(v:long)){toscalar(Tab |\n count)}; // café toscalar(W|count) { } fake == 'x'\n let Outer=(){let A=U; // café toscalar(W|count) { } fake == 'x'\n let Alias=A; // café toscalar(W|count) { } fake == 'x'\n let Inner1=(){let Inner2=(){let Inner3=(){let A=W; // café toscalar(W|count) { } fake == 'x'\n Consume(Alias)}; // café toscalar(W|count) { } fake == 'x'\n Inner3()}; // café toscalar(W|count) { } fake == 'x'\n Inner2()}; // café toscalar(W|count) { } fake == 'x'\n Inner1()}; // café toscalar(W|count) { } fake == 'x'\n T |\n where a==Outer() | where ['méssage'] == \"café\\n🧁scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "\"café\\n🧁scope\"",
+      "expected_literal_value": "café\n🧁scope"
+    },
+    {
+      "name": "captured-table-alias/depth-3/quoted",
+      "family": "captured-table-alias",
+      "depth": 3,
+      "lexical": "quoted",
+      "query": "let Consume=(Tab:(v:long)){toscalar(Tab|count)};\n  let Outer=(){let A=U;\n  let ['Aliasé']=A;\n  let Inner1=(){let Inner2=(){let Inner3=(){let A=W;\n  Consume(['Aliasé'])};\n  Inner3()};\n  Inner2()};\n  Inner1()};\n  T|where a==Outer() | where ['méssage'] == @\"café\"\"scope\"",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "@\"café\"\"scope\"",
+      "expected_literal_value": "café\"scope"
+    }
+  ],
+  "regressions": [
+    {
+      "name": "captured-scalar-compact",
+      "query": "let Q=toscalar(U|count); let Outer=(){Q}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "captured-scalar-spaced",
+      "query": "let Q=toscalar(U|count); let Outer=(){ Q }; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "nested-scalar-compact",
+      "query": "let Q=toscalar(U|count); let Outer=(){let G=(){Q}; G()}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "nested-scalar-spaced",
+      "query": "let Q=toscalar(U|count); let Outer=(){let G=(){ Q }; G()}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "scalar-capture-before-shadow",
+      "query": "let Q=toscalar(U|count); let Outer=(){let G=(){Q}; let Q=1; G()}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "local-scalar-shadow",
+      "query": "let Q=toscalar(U|count); let Outer=(){let Q=1; let G=(){Q}; G()}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "unknown-physical-compact",
+      "query": "let F=(){U}; let Outer=(){toscalar(F()|count)}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "unknown-physical-spaced",
+      "query": "let F=(){ U }; let Outer=(){toscalar(F()|count)}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "global-tabular-alias",
+      "query": "let Q=U; let F=(){Q}; let Outer=(){toscalar(F()|count)}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "local-tabular-alias",
+      "query": "let F=(){let Q=U; let G=(){Q}; G()}; let Outer=(){toscalar(F()|count)}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "own-tabular-formal",
+      "query": "let F=(Tab:(v:long)){Tab}; let Outer=(){toscalar(F(U)|count)}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "captured-tabular-formal",
+      "query": "let F=(Tab:(v:long)){let G=(){Tab}; G()}; let Outer=(){toscalar(F(U)|count)}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "tabular-capture-under-shadow",
+      "query": "let F=(){let Q=U; let G=(){Q}; let H=(){let Q=W; G()}; H()}; let Outer=(){toscalar(F()|count)}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "repeated-distinct-actuals",
+      "query": "let F=(Tab:(v:long)){let G=(){Tab}; G()}; let Outer=(){toscalar(F(U)|count)+toscalar(F(W)|count)}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": true,
+      "expected_sources": [
+        "T",
+        "U",
+        "W"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "neutral-global-tabular-alias",
+      "query": "let Q=U; let Consume=(Tab:(v:long)){1}; let Outer=(){Consume(Q)}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "U",
+        "T"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    },
+    {
+      "name": "neutral-local-tabular-alias",
+      "query": "let Consume=(Tab:(v:long)){1}; let Outer=(){let Q=U; Consume(Q)}; T|where a==Outer() | where ['méssage'] == 'café🧁scope'",
+      "want_hidden_dependency": false,
+      "expected_sources": [
+        "T",
+        "U"
+      ],
+      "expected_scalar_text": "a==Outer()",
+      "expected_field": "méssage",
+      "expected_literal_source": "'café🧁scope'",
+      "expected_literal_value": "café🧁scope"
+    }
+  ]
+}

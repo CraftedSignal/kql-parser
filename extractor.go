@@ -10176,7 +10176,7 @@ func extractPortableSourceInventory(originalQuery, normalizedQuery string, inher
 	var trimmedDeclarePrefix int
 	originalQuery, removedDeclareSpans, trimmedDeclarePrefix = stripDeclareStatementsMapped(originalQuery, &kqlSourceRecorder{Budget: budget})
 	positionMap := newAuthoredPositionMap(removedDeclareSpans, trimmedDeclarePrefix, budget)
-	var selectedScalarFunctions map[int]bool
+	var selectedScalarFunctions map[int]scalarSubquerySelection
 	if len(contexts) > 0 {
 		selectedScalarFunctions = contexts[0].scalarFunctionDecls
 	}
