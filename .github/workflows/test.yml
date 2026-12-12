@@ -21,6 +21,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
+      - name: Verify parser contract evidence
+        uses: CraftedSignal/parser-testkit/contracts@7b0da14c9b60136702eaa1e77e710adec3738698
+
       - name: Get Go version
         id: vars
         run: |

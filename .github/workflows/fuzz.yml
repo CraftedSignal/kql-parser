@@ -13,7 +13,22 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  targets:
+    name: Fuzz target inventory
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      targets: ${{ steps.contract.outputs.fuzz-targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Validate contract and select targets
+        id: contract
+        uses: CraftedSignal/parser-testkit/contracts@7b0da14c9b60136702eaa1e77e710adec3738698
+
   fuzz:
+    needs: targets
     name: ${{ matrix.target }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -21,7 +36,7 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        target: [FuzzKQLParser, FuzzKQLScalarScopeConformance]
+        target: ${{ fromJSON(needs.targets.outputs.targets) }}
     env:
       GOWORK: 'off'
       GOFLAGS: -mod=readonly
@@ -54,39 +69,23 @@ jobs:
           cat "$RUNNER_TEMP/fuzz-targets.txt"
           grep -Fx -- "$FUZZ_TARGET" "$RUNNER_TEMP/fuzz-targets.txt"
       - name: Mutate one target
-        run: go test . -run='^$' -fuzz="^${FUZZ_TARGET}$" -fuzztime=60s -parallel=2 -timeout=3m
-      - name: Bound and collect corpus
-        if: always()
-        shell: python
+        id: mutation
         run: |
-          import os
-          from pathlib import Path
-          import shutil
-
-          target = os.environ["FUZZ_TARGET"]
-          corpus = Path(os.environ["CORPUS_DIR"])
-          # Keep recent coverage entries; never prune checked-in or failing inputs.
-          files = sorted((p for p in corpus.rglob("*") if p.is_file() and not p.is_symlink()),
-                         key=lambda p: p.stat().st_mtime, reverse=True)
-          size = count = 0
-          for path in files:
-              length = path.stat().st_size
-              if count >= 4096 or size + length > 32 * 1024 * 1024:
-                  path.unlink()
-              else:
-                  size += length
-                  count += 1
-          artifact = Path(os.environ["RUNNER_TEMP"]) / "fuzz-artifact"
-          artifact.mkdir(exist_ok=True)
-          for source, destination in [(Path("testdata/fuzz") / target, artifact / "testdata/fuzz" / target),
-                                      (corpus, artifact / "cache" / target)]:
-              if source.exists():
-                  shutil.copytree(source, destination, dirs_exist_ok=True)
-          (artifact / "README.txt").write_text(
-              f"Target: {target}\nGo: 1.26.12\n"
-              f"Mutation cache: {count} files, {size} bytes (max 4096 / 32 MiB).\n"
-              "Copy testdata/fuzz and cache entries to testdata/fuzz/<target>/ to replay.\n"
-              "See docs/FUZZING.md.\n")
+          set +e
+          go test . -run='^$' -fuzz="^${FUZZ_TARGET}$" -fuzztime=60s -parallel=2 -timeout=3m > "$RUNNER_TEMP/fuzz.log" 2>&1
+          result=$?
+          cat "$RUNNER_TEMP/fuzz.log"
+          echo "exit-code=$result" >> "$GITHUB_OUTPUT"
+          exit "$result"
+      - name: Collect actionable fuzz report
+        if: always()
+        uses: CraftedSignal/parser-testkit/fuzz-report@7b0da14c9b60136702eaa1e77e710adec3738698
+        with:
+          target: ${{ matrix.target }}
+          corpus: ${{ env.CORPUS_DIR }}
+          artifact: ${{ runner.temp }}/fuzz-artifact
+          log: ${{ runner.temp }}/fuzz.log
+          exit-code: ${{ steps.mutation.outputs.exit-code }}
       - name: Save mutation corpus
         if: always()
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
