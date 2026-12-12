@@ -46,10 +46,11 @@ type Condition struct {
 
 // ParseResult contains all conditions extracted from the query
 type ParseResult struct {
-	Dataflow   *QueryDataflow       `json:"dataflow,omitempty"`
-	Warnings   []string             `json:"warnings,omitempty"`
-	Conditions []Condition          `json:"conditions"`
-	Expression *ConditionExpression `json:"expression,omitempty"`
+	BindingGraph *QueryBindingGraph   `json:"binding_graph,omitempty"`
+	Dataflow     *QueryDataflow       `json:"dataflow,omitempty"`
+	Warnings     []string             `json:"warnings,omitempty"`
+	Conditions   []Condition          `json:"conditions"`
+	Expression   *ConditionExpression `json:"expression,omitempty"`
 	// ExpressionFragments retains filter-local Boolean trees when the parser
 	// cannot publish one complete Expression. No connective is implied between
 	// fragments; use ExpressionIncomplete to detect this state.
@@ -190,6 +191,7 @@ var kqlKeywords = map[string]bool{
 
 // conditionExtractor walks the parse tree to extract conditions
 type conditionExtractor struct {
+	bindingContext      *kqlBindingContext
 	declarationNames    map[string]bool
 	budget              *parseBudget
 	dataflowOperators   map[*TabularOperatorContext]dataflowOperatorInfo
@@ -7133,6 +7135,16 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	} else {
 		restoreChildMembershipMarkers(mappedSource, budget)
 	}
+	if source.Binding == nil {
+		significant := significantKQLTokens(rawStream.GetAllTokens(), budget)
+		if bindingSessionSourceCandidate(significant, budget) {
+			rawStream.Seek(0)
+			source.Binding = newKQLBindingSession(query, analyzeKQLAuthoredDeclarations(query, rawStream, significant, budget), budget)
+		}
+	}
+	if source.Binding != nil {
+		mappedSource = source.Binding.normalizeCalls(mappedSource, significantKQLTokens(rawStream.GetAllTokens(), budget))
+	}
 	mvApplyCandidates := authoredMvApplyScopeCandidates(mappedSource, budget)
 	normalization := &kqlNormalizationMetadata{selectorPreflight: selectorInventory}
 	normalization.mapped = mappedSource
@@ -7243,10 +7255,22 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		// Normalization removes leading let statements. Reuse the original token
 		// stream only when a lambda-shaped let needs classification. The lexer
 		// also recognizes quoted declaration names and ignores comments.
+		if source.Binding == nil {
+			rawStream.Seek(0)
+			source.Binding = newKQLBindingSession(query, analyzeKQLAuthoredDeclarations(query, rawStream, rawTokens, budget), budget)
+		}
+		usedTabularFunctions = usedTabularUDFsAnalysis(source.Binding.session.analysis, tree, rawTokens, budget)
+	}
+	if source.Binding == nil && len(letStatements) > 0 && bindingSessionSourceCandidate(significantKQLTokens(allDefinitionTokens, budget), budget) {
+		rawTokens = significantKQLTokens(allDefinitionTokens, budget)
 		rawStream.Seek(0)
-		definitionParser := NewKQLParser(&budgetTokenStream{CommonTokenStream: rawStream, budget: budget})
-		definitionParser.RemoveErrorListeners()
-		usedTabularFunctions = usedTabularUDFs(definitionParser.Query(), tree, rawTokens, budget)
+		source.Binding = newKQLBindingSession(query, analyzeKQLAuthoredDeclarations(query, rawStream, rawTokens, budget), budget)
+	}
+	extractor.bindingContext = source.Binding
+	if source.Binding != nil {
+		for name := range source.Binding.names() {
+			extractor.letNames[name] = true
+		}
 	}
 	budget.reserveWork(len(source.LexicalLets))
 	for name := range source.LexicalLets {
@@ -7273,7 +7297,13 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	// Combine errors
 	allErrors := append(lexerErrors.errors, parserErrors.errors...)
 	allErrors = append(allErrors, extractor.errors...)
-	allErrors = tabularUDFDiagnostic(allErrors, usedTabularFunctions, budget)
+	if source.Binding == nil {
+		allErrors = tabularUDFDiagnostic(allErrors, usedTabularFunctions, budget)
+	} else if usedTabularFunctions != nil {
+		scalarOnly := *usedTabularFunctions
+		scalarOnly.functions = nil
+		allErrors = tabularUDFDiagnostic(allErrors, &scalarOnly, budget)
+	}
 	if tree.TabularExpression() == nil && len(allErrors) == 0 {
 		budget.reserveOutput(1)
 		allErrors = append(allErrors, "query must contain at least one tabular expression statement")
@@ -7287,6 +7317,32 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 			budget.reserveMetadataStrings(1, "dataflow:", diagnostic.Code, ": ", diagnostic.Message)
 			warning := fmt.Sprintf("dataflow:%s: %s", diagnostic.Code, diagnostic.Message)
 			dataflowWarnings = append(dataflowWarnings, warning)
+		}
+	}
+
+	if source.Binding != nil {
+		function, ordinary := source.Binding.unhandledTabular(significantKQLTokens(allDefinitionTokens, budget), query)
+		if function || ordinary {
+			source.Binding.session.graph.Complete = false
+			if dataflow != nil {
+				dataflow.Complete = false
+			}
+		}
+		if function {
+			message := "unsupported tabular user-defined function dataflow: a reachable authored occurrence has no invocation ownership"
+			budget.reserveMetadataStrings(1, message)
+			budget.reserveOutput(1)
+			allErrors = append(allErrors, message)
+			if len(source.Binding.session.graph.Invocations) == 0 {
+				dataflow = nil
+			}
+		}
+		if ordinary && dataflow != nil {
+			message := "reachable tabular let occurrence has no owned dataflow"
+			budget.reserveMetadataStrings(1, "unsupported_binding_dataflow", message)
+			dataflow.Diagnostics = append(dataflow.Diagnostics, DataflowDiagnostic{Code: "unsupported_binding_dataflow", Message: message})
+			budget.reserveMetadataStrings(1, message)
+			dataflowWarnings = append(dataflowWarnings, message)
 		}
 	}
 
@@ -7308,9 +7364,11 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		// A join child (source.Mapped set) parsed as a tabular expression in
 		// its parent, so a lone name there is a table, not a bare term.
 		rootBareTable := hasRootBareTableExpression(tree, budget)
-		if source.Mapped == nil && rootBareTable && len(letStatements) == 0 && len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && !hasGeneratedRootSource(tree, extractor, budget) {
+		if source.Mapped == nil && rootBareTable && !bindingOwnsSource(dataflow, budget) && len(letStatements) == 0 && len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && !hasGeneratedRootSource(tree, extractor, budget) {
 			authenticatedRootSource = authenticatedRootBareTableSource(tree, owners, rawStream.GetAllTokens(), budget)
-			if authenticatedRootSource == "" {
+			if source.LexicalLets[authenticatedRootSource] {
+				authenticatedRootSource = ""
+			} else if authenticatedRootSource == "" {
 				budget.reserveOutput(1)
 				return &ParseResult{Conditions: []Condition{}, Errors: []string{"invalid bare table source: expected a nonempty authored table name"}}
 			}
@@ -7364,7 +7422,20 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	letExpressionIncomplete := false
 	mvApplyExpressionIncomplete := hasMvApplySubqueryFilters(rawStream.GetAllTokens(), utf8.RuneCountInString(query[:rootStart]), budget)
 	if len(letStatements) > 0 {
-		referencedLets, unresolvedLetReferences := rootReferencedLetBindings(tree, letStatements, usedTabularFunctions, budget)
+		var represented map[int]bool
+		if source.Binding != nil {
+			represented = source.Binding.representedLetDeclarations()
+		}
+		var bindingAnalysis *kqlDeclarationAnalysis
+		if source.Binding != nil {
+			bindingAnalysis = source.Binding.session.analysis
+		}
+		referencedLets, unresolvedLetReferences := rootReferencedLetBindings(tree, letStatements, usedTabularFunctions, budget, represented, bindingAnalysis)
+		if source.Binding != nil {
+			source.Binding.omitOwnedLetCandidates(referencedLets)
+
+		}
+
 		for index, binding := range letStatements {
 			budget.step()
 			if referencedLets[index] {
@@ -7418,6 +7489,9 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 			allErrors = append(allErrors, portableLetPredicateScopeNote)
 			letExpressionIncomplete = true
 		}
+		if unresolvedLetReferences && source.Binding != nil {
+			source.Binding.session.graph.Complete = false
+		}
 		if unresolvedLetReferences {
 			hasScopeNote := false
 			for _, message := range allErrors {
@@ -7457,7 +7531,8 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	}
 	unionExpressionIncomplete := len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && hasUnionBranchFilters(tree, budget)
 	syntaxExpressionIncomplete := syntaxErrorsAffectPredicate(stream.GetAllTokens(), lexerErrors, parserErrors, budget)
-	expressionIncomplete := syntaxExpressionIncomplete || extractor.scalarScopedFilter || findInputExpressionIncomplete || partitionExpressionIncomplete || parseWhereExpressionIncomplete || mvApplyExpressionIncomplete || forkFacetExpressionIncomplete || portableKeywordIncomplete || len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && (unionExpressionIncomplete || letExpressionIncomplete)
+	bindingExpressionIncomplete := source.Binding != nil && source.Binding.scopedFilters()
+	expressionIncomplete := bindingExpressionIncomplete || syntaxExpressionIncomplete || extractor.scalarScopedFilter || findInputExpressionIncomplete || partitionExpressionIncomplete || parseWhereExpressionIncomplete || mvApplyExpressionIncomplete || forkFacetExpressionIncomplete || portableKeywordIncomplete || len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && (unionExpressionIncomplete || letExpressionIncomplete)
 	if !expressionIncomplete {
 		synchronizeFlatConditionConnectors(expression, conditions, budget)
 	}
@@ -7525,6 +7600,9 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 		if warning == "" && findInputExpressionIncomplete {
 			warning = findInputExpressionIncompleteNote
+		}
+		if warning == "" && bindingExpressionIncomplete {
+			warning = "scoped binding predicates are owned by invocation body or argument results"
 		}
 		budget.reserveMetadataStrings(1, warning)
 		dataflowWarnings = append(dataflowWarnings, warning)
@@ -7623,10 +7701,23 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		Joins:                    extractor.joins,
 		Errors:                   allErrors,
 	}
-	finalizeDataflow(result, budget)
+	if source.Binding != nil {
+		source.Binding.finishResult(result)
+		if source.Binding.path == "/" {
+			if len(source.Binding.session.graph.Invocations) > 0 || bindingEnvironmentPublished(result, budget) {
+				if result.Dataflow == nil {
+					source.Binding.session.graph.Complete = false
+				}
+				result.BindingGraph = source.Binding.session.graph
+			}
+			finalizeDataflow(result, budget)
+		}
+	} else {
+		finalizeDataflow(result, budget)
+	}
 	parseTreeComplete := len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && parser.GetCurrentToken() != nil && parser.GetCurrentToken().GetTokenType() == antlr.TokenEOF
-	flagUnresolvedQueryParameterReferences(result, query, tree, normalization.typed, parseTreeComplete, rawStream.GetAllTokens(), budget)
-	if budget != nil && budget.includeLetDeclarations && !source.OmitLetDeclarations {
+	parameterStructuresWithheld := flagUnresolvedQueryParameterReferences(result, query, tree, normalization.typed, parseTreeComplete, rawStream.GetAllTokens(), budget)
+	if budget != nil && budget.includeLetDeclarations && !source.OmitLetDeclarations && !parameterStructuresWithheld {
 		result.LetDeclarations = extractLetDeclarations(letStatements, source.LexicalLets, budget)
 	}
 	return result
@@ -7635,9 +7726,9 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 // flagUnresolvedQueryParameterReferences withholds semantic output whenever a
 // declared query parameter is referenced. Without a schema, column-over-variable
 // precedence cannot be resolved and publishing field ownership would be unsound.
-func flagUnresolvedQueryParameterReferences(result *ParseResult, query string, normalizedTree antlr.Tree, typed *typedProtection, treeComplete bool, tokens []antlr.Token, budget *parseBudget) {
+func flagUnresolvedQueryParameterReferences(result *ParseResult, query string, normalizedTree antlr.Tree, typed *typedProtection, treeComplete bool, tokens []antlr.Token, budget *parseBudget) bool {
 	if result == nil || !hasKQLDeclareKeywordCandidate(query, budget) {
-		return
+		return false
 	}
 	parameters := make(map[string]bool)
 	exactParameters := make(map[string]bool)
@@ -7697,19 +7788,19 @@ func flagUnresolvedQueryParameterReferences(result *ParseResult, query string, n
 		i = end
 	}
 	if len(parameters) == 0 && !malformedDelimiter {
-		return
+		return false
 	}
-	used := malformedDelimiter || parseResultReferencesParameters(result, parameters, budget)
+	used := malformedDelimiter || parseResultReferencesParameters(result, parameters, budget) || bindingGraphReferencesParameters(result.BindingGraph, parameters, exactParameters, budget)
 	if !used && treeComplete && len(exactParameters) > 0 {
 		used = normalizedInvokeArgumentsReferenceParameters(normalizedTree, typed, exactParameters, result.LetStatements, budget)
 	}
 	if !used {
-		return
+		return false
 	}
 	message := "query parameter references are unresolved without input schema; affected semantic structures were withheld"
 	result.Errors = appendTemporary(result.Errors, budget, message)
 	result.Conditions, _ = conditionsWithoutParameters(result.Conditions, safeConditionIndexes(result.Expression, result.Conditions, parameters, budget), budget)
-	clearConditionReferences(result.Conditions)
+	clearConditionReferences(result.Conditions, budget)
 	result.Expression = nil
 	result.ExpressionFragments = nil
 	result.ExpressionIncomplete = true
@@ -7719,6 +7810,7 @@ func flagUnresolvedQueryParameterReferences(result *ParseResult, query string, n
 	result.PartitionPredicateScopes = nil
 	result.MvApplyPredicateScopes = nil
 	result.Dataflow = nil
+	result.BindingGraph = nil
 	result.LetStatements = nil
 	result.LetDeclarations = nil
 	result.ComputedFields = map[string]string{}
@@ -7731,6 +7823,7 @@ func flagUnresolvedQueryParameterReferences(result *ParseResult, query string, n
 	result.Commands = nil
 	result.ProjectedFields = nil
 	result.Joins = nil
+	return true
 }
 
 func conditionsWithoutParameters(conditions []Condition, safe map[int]bool, budget *parseBudget) ([]Condition, bool) {
@@ -7741,6 +7834,7 @@ func conditionsWithoutParameters(conditions []Condition, safe map[int]bool, budg
 	filtered := make([]Condition, 0, len(conditions))
 	removed := false
 	for i, condition := range conditions {
+		budget.step()
 		if safe[i] {
 			filtered = append(filtered, condition)
 		} else {
@@ -7758,6 +7852,7 @@ func safeConditionIndexes(expression *ConditionExpression, conditions []Conditio
 		return make(map[int]bool)
 	}
 	for _, condition := range conditions {
+		budget.step()
 		if condition.Negated {
 			// The legacy condition model does not retain enough authored NOT
 			// grouping to prove standalone entailment, so keep none in this scope.
@@ -7789,6 +7884,7 @@ func safeConditionIndexes(expression *ConditionExpression, conditions []Conditio
 		}
 		result := necessary(node.Children[0])
 		for _, child := range node.Children[1:] {
+			budget.step()
 			next := necessary(child)
 			if node.Operator == BooleanAnd {
 				for index := range next {
@@ -7818,22 +7914,24 @@ func safeConditionIndexes(expression *ConditionExpression, conditions []Conditio
 	return necessary(expression)
 }
 
-func clearConditionReferences(conditions []Condition) {
+func clearConditionReferences(conditions []Condition, budget *parseBudget) {
 	for i := range conditions {
+		budget.step()
 		conditions[i].StageID = ""
 		conditions[i].InputScopeID = ""
 		conditions[i].FieldBinding = nil
-		clearOperandReferences(conditions[i].RHS)
+		clearOperandReferences(conditions[i].RHS, budget)
 	}
 }
 
-func clearOperandReferences(operand *Operand) {
+func clearOperandReferences(operand *Operand, budget *parseBudget) {
+	budget.step()
 	if operand == nil {
 		return
 	}
 	operand.FieldBinding = nil
 	for i := range operand.Items {
-		clearOperandReferences(&operand.Items[i])
+		clearOperandReferences(&operand.Items[i], budget)
 	}
 }
 
@@ -7842,18 +7940,25 @@ func parseResultReferencesParameters(result *ParseResult, parameters map[string]
 		return false
 	}
 	check := func(value string) bool { return expressionReferencesAnyParameter(value, parameters, budget) }
+	scopeParameters := queryParameterLocalScope(parameters, result.LetStatements, budget)
 
 	for _, scope := range result.PartitionPredicateScopes {
+		budget.step()
+		if queryParameterBodyReferences(scope.Body, scopeParameters, budget) {
+			return true
+		}
 		if conditionsReferenceParameters(scope.Conditions, parameters, budget) || expressionTreeReferencesParameters(scope.Expression, parameters, budget) {
 			return true
 		}
 		for _, expression := range scope.ExpressionFragments {
+			budget.step()
 			if expressionTreeReferencesParameters(expression, parameters, budget) {
 				return true
 			}
 		}
 	}
 	for _, scope := range result.MvApplyPredicateScopes {
+		budget.step()
 		if mvApplyScopeReferencesParameters(scope, parameters, budget) {
 			return true
 		}
@@ -7862,6 +7967,7 @@ func parseResultReferencesParameters(result *ParseResult, parameters map[string]
 		return true
 	}
 	for _, expression := range result.ExpressionFragments {
+		budget.step()
 		if expressionTreeReferencesParameters(expression, parameters, budget) {
 			return true
 		}
@@ -7871,21 +7977,25 @@ func parseResultReferencesParameters(result *ParseResult, parameters map[string]
 	}
 
 	for _, expression := range result.ComputedExpressions {
+		budget.step()
 		if check(expression) {
 			return true
 		}
 	}
 	for _, expression := range result.GroupByExpressions {
+		budget.step()
 		if check(expression) {
 			return true
 		}
 	}
 	for _, field := range result.GroupByFields {
+		budget.step()
 		if parameters[strings.ToLower(field)] {
 			return true
 		}
 	}
 	for _, field := range result.ProjectedFields {
+		budget.step()
 		if parameters[strings.ToLower(field)] {
 			if _, isDefinition := result.ComputedExpressions[field]; !isDefinition {
 				return true
@@ -7894,6 +8004,7 @@ func parseResultReferencesParameters(result *ParseResult, parameters map[string]
 	}
 	visibleLets := make([]LetStatement, 0, len(result.LetStatements))
 	for _, statement := range result.LetStatements {
+		budget.step()
 		found, complete := functionExpressionReferencesParameters(statement.Expression, parameters, budget, visibleLets...)
 		if found {
 			return true
@@ -7904,11 +8015,13 @@ func parseResultReferencesParameters(result *ParseResult, parameters map[string]
 		visibleLets = append(visibleLets, statement)
 	}
 	for _, aggregation := range result.Aggregations {
+		budget.step()
 		if parameters[strings.ToLower(aggregation.Field)] || check(aggregation.Function) {
 			return true
 		}
 	}
 	for _, join := range result.Joins {
+		budget.step()
 		// Join key names are parsed from Kusto's column-selector grammar
 		// (`on ColumnName` or `$left.Column == $right.Column`), so matching a
 		// declared parameter name here does not indicate a scalar reference.
@@ -7917,7 +8030,14 @@ func parseResultReferencesParameters(result *ParseResult, parameters map[string]
 		}
 	}
 	if result.Dataflow != nil {
+		for _, stage := range result.Dataflow.Stages {
+			budget.step()
+			if (stage.Command == "mv-apply" && queryParameterMvApplyReferences(stage.Source, scopeParameters, budget)) || (stage.Command == "partition" && queryParameterPartitionReferences(stage.Source, scopeParameters, budget)) {
+				return true
+			}
+		}
 		for _, binding := range result.Dataflow.Bindings {
+			budget.step()
 			if check(binding.Expression) {
 				return true
 			}
@@ -7928,6 +8048,7 @@ func parseResultReferencesParameters(result *ParseResult, parameters map[string]
 
 func conditionsReferenceParameters(conditions []Condition, parameters map[string]bool, budget *parseBudget) bool {
 	for _, condition := range conditions {
+		budget.step()
 		if conditionReferencesParameters(condition, parameters, budget) {
 			return true
 		}
@@ -7950,21 +8071,25 @@ func mvApplyScopeReferencesParameters(scope MvApplyPredicateScope, parameters ma
 		return true
 	}
 	for _, column := range scope.ExpandedColumns {
+		budget.step()
 		if expressionReferencesAnyParameter(column.Expression, parameters, budget) {
 			return true
 		}
 	}
 	for _, expression := range scope.ExpressionFragments {
+		budget.step()
 		if expressionTreeReferencesParameters(expression, parameters, budget) {
 			return true
 		}
 	}
 	for _, stage := range scope.Stages {
+		budget.step()
 		if mvApplyStageReferencesParameters(stage, parameters, budget) {
 			return true
 		}
 	}
 	for _, nested := range scope.Scopes {
+		budget.step()
 		if mvApplyScopeReferencesParameters(nested, parameters, budget) {
 			return true
 		}
@@ -8049,6 +8174,7 @@ func expressionTreeReferencesParameters(expression *ConditionExpression, paramet
 		return true
 	}
 	for _, child := range expression.Children {
+		budget.step()
 		if expressionTreeReferencesParameters(child, parameters, budget) {
 			return true
 		}
@@ -8257,6 +8383,14 @@ func (e *conditionExtractor) extractTabularExpressionSource(ctx ITabularExpressi
 			}
 			span := e.sourceOwners.source.Occurrences[id].Span
 			child.SourceAliases = inheritedSourceAliases(e.sourceSelectors.aliases, span, e.budget)
+		}
+		if e.bindingContext != nil {
+			context := *e.bindingContext
+			id := e.sourceOwners.Queries[ctx]
+			context.base += e.sourceOwners.source.Occurrences[id].Span.Start
+			context.path = strings.TrimSuffix(context.path, "/") + fmt.Sprintf("/joins/%d", len(e.joins))
+			context.session.registerChildResult(e.bindingContext.path, context.path, context.base, len(child.Authored))
+			child.Binding = &context
 		}
 		child.DeclarationNames = e.declarationNames
 		child.LexicalLets = e.letNames
@@ -9498,7 +9632,7 @@ func (e *conditionExtractor) EnterComparisonExpression(ctx *ComparisonExpression
 	if e.membership != nil {
 		if entry := e.membership.byContext[ctx]; entry != nil {
 			e.budget.reserveOutput(1)
-			e.expressionLeaves[ctx] = &ConditionExpression{Operator: BooleanScalar, Scalar: &ScalarPredicate{Text: entry.source, PipeStage: e.currentStage, Pipeline: e.currentPipeline()}}
+			e.expressionLeaves[ctx] = &ConditionExpression{Operator: BooleanScalar, Scalar: &ScalarPredicate{EnvironmentID: e.bindingEnvironment(), Text: entry.source, PipeStage: e.currentStage, Pipeline: e.currentPipeline()}}
 			return
 		}
 	}
@@ -9518,7 +9652,7 @@ func (e *conditionExtractor) EnterComparisonExpression(ctx *ComparisonExpression
 	scalar := func() {
 		e.budget.step()
 		e.budget.reserveOutput(1)
-		e.expressionLeaves[ctx] = &ConditionExpression{Operator: BooleanScalar, Scalar: &ScalarPredicate{Text: kqlSourceText(ctx, e.budget), PipeStage: e.currentStage, Pipeline: e.currentPipeline()}}
+		e.expressionLeaves[ctx] = &ConditionExpression{Operator: BooleanScalar, Scalar: &ScalarPredicate{EnvironmentID: e.bindingEnvironment(), Text: kqlSourceText(ctx, e.budget), PipeStage: e.currentStage, Pipeline: e.currentPipeline()}}
 		if e.typed.hasSelectorTrivia(ctx) && e.sourceOwners != nil {
 			authored, ok := e.sourceOwners.authoredContext(ctx, e.budget)
 			if !ok {
@@ -12028,10 +12162,24 @@ func portableLetPredicatesHaveUnscopedEntries(letPredicates, rootPredicates []Co
 	return false
 }
 
-func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, usedTabularFunctions *tabularUDFUsage, budget *parseBudget) (map[int]bool, bool) {
+func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, usedTabularFunctions *tabularUDFUsage, budget *parseBudget, represented map[int]bool, analysis *kqlDeclarationAnalysis) (map[int]bool, bool) {
 	referenced := make(map[int]bool)
 	if query == nil || len(bindings) == 0 {
 		return referenced, false
+	}
+	canonical := make(map[int]antlr.Tree)
+	canonicalFunction := make(map[int]bool)
+	if analysis != nil {
+		ordinal := 0
+		for _, declaration := range analysis.declarations {
+			budget.step()
+			if strings.HasPrefix(declaration.binding.id, "let@") {
+				budget.reserveWork(2)
+				canonical[ordinal] = analysis.contexts[declaration.binding.declarationToken]
+				canonicalFunction[ordinal] = declaration.binding.function
+				ordinal++
+			}
+		}
 	}
 	byName := make(map[string][]int, len(bindings))
 	for index, binding := range bindings {
@@ -12041,6 +12189,7 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, use
 	queue := make([]int, 0, len(bindings))
 	currentLimit := len(bindings)
 	uncertain := false
+	ownedTraversal := false
 	resolve := func(name string, limit int) (int, bool) {
 		budget.step()
 		name = decodeKQLIdentifier(name, budget)
@@ -12055,7 +12204,7 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, use
 		// declaration appears later, its intended binding cannot be inferred
 		// safely from the source alone; report uncertainty without attributing the
 		// future declaration's predicates to this reference.
-		return -1, len(indexes) > 0
+		return -1, !ownedTraversal && len(indexes) > 0
 	}
 	match := func(name string) {
 		index, unresolved := resolve(name, currentLimit)
@@ -12240,7 +12389,21 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, use
 					return true
 				}
 				if index >= 0 {
-					if _, literal := parseLetConstant(bindings[index].Expression, budget); !literal {
+					expression := bindings[index].Expression
+					if _, opaque := indexedSource(expression, budget); opaque && !referencedLetContainsFilter([]LetStatement{bindings[index]}, map[int]bool{0: true}, budget) {
+						hidden := false
+						for _, dependency := range indexedSourceDependencies(expression, nil, budget) {
+							budget.step()
+							if prior, _ := resolve(dependency, index); prior >= 0 {
+								hidden = true
+								break
+							}
+						}
+						if !hidden {
+							continue
+						}
+					}
+					if _, literal := parseLetConstant(expression, budget); !literal {
 						return true
 					}
 				}
@@ -12292,6 +12455,12 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, use
 			return
 		}
 		if source := tabular.TabularSource(); source != nil {
+			if len(source.AllPostfixOperator()) > 0 {
+				if mayHideBinding(source.GetText()) {
+					uncertain = true
+				}
+				return
+			}
 			if source.TableName() != nil {
 				matchSource(source.TableName().GetText())
 			} else if call := source.FunctionCall(); call != nil {
@@ -12327,6 +12496,31 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, use
 				if child == nil {
 					continue
 				}
+				if lookup, ok := child.(*LookupOperatorContext); ok && ownedTraversal && analysis != nil && lookup.LPAREN() != nil {
+					tokens := analysis.contextTokens(lookup, budget)
+					open := sort.Search(len(tokens), func(i int) bool {
+						budget.step()
+						return tokens[i].GetTokenIndex() >= lookup.LPAREN().GetSymbol().GetTokenIndex()
+					})
+					if open < len(tokens) {
+						if close := matchingParen(tokens, open, budget); close > open {
+							var actual strings.Builder
+							for _, token := range tokens[open+1 : close] {
+								budget.step()
+								text := token.GetText()
+								budget.reserveWork(len(text))
+								actual.WriteString(text)
+							}
+							text := actual.String()
+							if _, opaque := indexedSource(stripOuterParens(text), budget); opaque {
+								if mayHideBinding(text) {
+									uncertain = true
+								}
+								continue
+							}
+						}
+					}
+				}
 				if source, ok := child.(interface {
 					TableName() ITableNameContext
 					TabularExpression() ITabularExpressionContext
@@ -12334,8 +12528,14 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, use
 					if source.TableName() != nil {
 						matchSource(source.TableName().GetText())
 					}
-					if source.TabularExpression() != nil {
-						visitTabular(source.TabularExpression())
+					if nested := source.TabularExpression(); nested != nil {
+						if _, opaque := indexedSource(stripOuterParens(nested.GetText()), budget); opaque {
+							if mayHideBinding(nested.GetText()) {
+								uncertain = true
+							}
+						} else {
+							visitTabular(nested)
+						}
 					}
 				}
 			}
@@ -12350,6 +12550,41 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, use
 		index := queue[0]
 		queue = queue[1:]
 		binding := bindings[index]
+		if represented[index] {
+			if canonicalFunction[index] {
+				continue
+			}
+			ownedTraversal = true
+			// Owned predicates stay in their result; opaque dependency uncertainty
+			// still follows the one authored declaration AST.
+			if declaration, ok := canonical[index].(interface {
+				FunctionParameters() IFunctionParametersContext
+				TabularExpression() ITabularExpressionContext
+				UnionOperator() IUnionOperatorContext
+			}); ok {
+				if declaration.FunctionParameters() != nil {
+					ownedTraversal = false
+					continue
+				}
+				currentLimit = index
+				if tabular := declaration.TabularExpression(); tabular != nil {
+					visitTabular(tabular)
+				}
+				if union := declaration.UnionOperator(); union != nil && union.UnionTables() != nil {
+					for _, table := range union.UnionTables().AllUnionTable() {
+						budget.step()
+						if table.TableName() != nil {
+							matchSource(table.TableName().GetText())
+						}
+						if table.TabularExpression() != nil {
+							visitTabular(table.TabularExpression())
+						}
+					}
+				}
+			}
+			ownedTraversal = false
+			continue
+		}
 		currentLimit = index
 		formalNames, functionShape := letFunctionFormalScope(binding.Expression, budget)
 		var expressionQuery IQueryContext

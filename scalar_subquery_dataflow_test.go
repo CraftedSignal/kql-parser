@@ -364,6 +364,59 @@ func TestKustoOracleNestedScalarScopes(t *testing.T) {
 				"analyze":         {analyze.Errors, analyze.Dataflow},
 				"analyze context": {analyzeContext.Errors, analyzeContext.Dataflow},
 			} {
+				scalarPredicate, constructorControl := map[string]string{
+					"scalar table actual without subquery":         "a==G(U,1)",
+					"nested scalar table actual without subquery":  "a==Outer(U) or a==Outer(W)",
+					"unrelated local does not shadow table actual": "a==G(W)",
+					"alias captures table before local shadow":     "a==Outer()",
+				}[tc.Name]
+				if constructorControl {
+					value := map[string]any{"extract": extract, "extract context": extractContext, "analyze": analyze, "analyze context": analyzeContext}[api]
+					root := legacyParseResult(t, value)
+					body := legacyOwnedBody(t, value, "V")
+					if len(result.errors) != 0 || root.BindingGraph.Complete || len(root.BindingGraph.Invocations) != 1 || result.flow == nil || result.flow.Complete {
+						t.Fatalf("%s constructor incompleteness was not propagated: %+v", api, root)
+					}
+					call := root.BindingGraph.Invocations[0]
+					var declaration *BindingDeclaration
+					for i := range root.BindingGraph.Declarations {
+						d := &root.BindingGraph.Declarations[i]
+						if d.ID == call.DeclarationID {
+							declaration = d
+						}
+					}
+					if declaration == nil || declaration.Name != "V" || declaration.Expression != "datatable(a:long)[1]" || call.Kind != "let" || call.Complete {
+						t.Fatalf("%s expected only V constructor invocation: %+v", api, root.BindingGraph)
+					}
+					if body.Dataflow == nil || body.Dataflow.Complete || len(body.Dataflow.Scopes) != 1 || body.Dataflow.Scopes[0].Mode != "opaque" || body.Dataflow.Scopes[0].Source != "datatable(a:long)[1]" || len(body.Dataflow.Diagnostics) != 1 || body.Dataflow.Diagnostics[0].Code != "unsupported_source_dataflow" || body.Dataflow.Diagnostics[0].Message != "source columns or lineage are unrepresented" {
+						t.Fatalf("%s constructor reason changed: %+v", api, body)
+					}
+					if len(root.Dataflow.Scopes) != 2 || root.Dataflow.Scopes[0].Mode != "reference" || root.Dataflow.Scopes[0].InvocationID != call.ID || root.Dataflow.Scopes[0].Target == nil || root.Dataflow.Scopes[0].Target.QueryPath != "/binding_graph/invocations/0/body" || root.Dataflow.Scopes[0].Target.ScopeID != body.Dataflow.OutputScopeID {
+						t.Fatalf("%s lost V output import: %+v", api, root.Dataflow)
+					}
+					if root.Expression == nil || root.ExpressionIncomplete || len(root.Conditions) != 0 {
+						t.Fatalf("%s scalar lexical predicate changed: %+v", api, root)
+					}
+					if tc.Name == "nested scalar table actual without subquery" {
+						if root.Expression.Operator != "or" || len(root.Expression.Children) != 2 {
+							t.Fatalf("%s scalar Boolean composition changed: %+v", api, root.Expression)
+						}
+						for i, text := range []string{"a==Outer(U)", "a==Outer(W)"} {
+							child := root.Expression.Children[i]
+							if child == nil || child.Operator != "scalar" || child.Scalar == nil || child.Scalar.Text != text || child.Scalar.EnvironmentID != root.BindingGraph.RootEnvironmentID {
+								t.Fatalf("%s scalar Boolean leaf changed: %+v", api, child)
+							}
+						}
+					} else if root.Expression.Operator != "scalar" || root.Expression.Scalar == nil || root.Expression.Scalar.Text != scalarPredicate || root.Expression.Scalar.EnvironmentID != root.BindingGraph.RootEnvironmentID {
+						t.Fatalf("%s scalar lexical predicate changed: %+v", api, root.Expression)
+					}
+					for _, warning := range append(append([]string{}, root.Warnings...), body.Warnings...) {
+						if strings.Contains(warning, "scalar subquery dataflow") || strings.Contains(warning, "scalar let reference may resolve") {
+							t.Fatalf("%s scalar actual mislabeled: %s", api, warning)
+						}
+					}
+					continue
+				}
 				if tc.WantHiddenDependency {
 					joined := strings.Join(result.errors, " ")
 					if !strings.Contains(joined, "scalar subquery dataflow") && !strings.Contains(joined, "scalar let reference may resolve") {

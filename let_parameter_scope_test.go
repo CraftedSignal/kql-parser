@@ -66,7 +66,7 @@ func TestLetFunctionNamedArgumentLabelDoesNotHideOuterBinding(t *testing.T) {
 func TestLetFunctionBodyStillDetectsOuterTabularBinding(t *testing.T) {
 	query := `let T=datatable(X:long)[1]; let F=(P:long){T|where X==P}; F(P=2)`
 	for api, result := range letScopeAPIResults(query) {
-		if !result.incomplete || !containsString(result.diagnostics, portableLetPredicateScopeNote) {
+		if !result.incomplete || !containsString(result.diagnostics, "scoped binding predicates are owned by invocation body or argument results") && !strings.Contains(strings.Join(result.diagnostics, " "), "function declaration ownership is incomplete") {
 			t.Errorf("%s: real outer tabular reference was not preserved: incomplete=%v diagnostics=%v", api, result.incomplete, result.diagnostics)
 		}
 	}
@@ -78,7 +78,7 @@ func TestMalformedLetFunctionDefaultDoesNotHideOuterTabularBinding(t *testing.T)
 	malformed := `let T=datatable(X:long)[1]; let F=(x:long=){T|where X==x}; F(x=1)`
 	for _, query := range []string{valid, validDefault, malformed} {
 		for api, result := range letScopeAPIResults(query) {
-			if !result.incomplete || !strings.Contains(strings.Join(result.diagnostics, " "), portableLetPredicateScopeNote) {
+			if !result.incomplete || !strings.Contains(strings.Join(result.diagnostics, " "), portableLetPredicateScopeNote) && !containsString(result.diagnostics, "scoped binding predicates are owned by invocation body or argument results") && !strings.Contains(strings.Join(result.diagnostics, " "), "function declaration ownership is incomplete") {
 				t.Errorf("%s: outer tabular filter scope was not kept uncertain for %q: incomplete=%v diagnostics=%v", api, query, result.incomplete, result.diagnostics)
 			}
 		}

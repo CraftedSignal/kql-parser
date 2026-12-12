@@ -9,13 +9,14 @@ import (
 // It resolves ANTLR/listener output into stable condition-bearing nodes so
 // callers do not need to understand parse-tree details or condition indexes.
 type SemanticQuery struct {
-	Dataflow           *QueryDataflow      `json:"dataflow,omitempty"`
-	Warnings           []string            `json:"warnings,omitempty"`
-	Aggregations       []Aggregation       `json:"aggregations,omitempty"`
-	Pipelines          []Pipeline          `json:"pipelines,omitempty"`
-	GroupByExpressions []string            `json:"group_by_expressions,omitempty"`
-	Conditions         []Condition         `json:"conditions,omitempty"`
-	Expression         *SemanticExpression `json:"expression,omitempty"`
+	BindingGraph       *SemanticQueryBindingGraph `json:"binding_graph,omitempty"`
+	Dataflow           *QueryDataflow             `json:"dataflow,omitempty"`
+	Warnings           []string                   `json:"warnings,omitempty"`
+	Aggregations       []Aggregation              `json:"aggregations,omitempty"`
+	Pipelines          []Pipeline                 `json:"pipelines,omitempty"`
+	GroupByExpressions []string                   `json:"group_by_expressions,omitempty"`
+	Conditions         []Condition                `json:"conditions,omitempty"`
+	Expression         *SemanticExpression        `json:"expression,omitempty"`
 	// ExpressionFragments retains filter-local Boolean trees when one complete
 	// Expression cannot be represented. No connective is implied between them.
 	ExpressionFragments []*SemanticExpression `json:"expression_fragments,omitempty"`
@@ -135,6 +136,7 @@ func semanticFromExtraction(result *ParseResult, budget *parseBudget) *SemanticQ
 	budget.reserveOutput(1 + len(result.LetStatements))
 	semantic := &SemanticQuery{
 		Dataflow:             cloneQueryDataflow(result.Dataflow, budget),
+		BindingGraph:         semanticQueryBindingGraph(result.BindingGraph, budget),
 		Warnings:             cloneDataflowStrings(result.Warnings, budget),
 		GroupByExpressions:   cloneDataflowStrings(result.GroupByExpressions, budget),
 		Conditions:           cloneSemanticConditions(result.Conditions, budget),

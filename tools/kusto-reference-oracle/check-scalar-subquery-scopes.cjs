@@ -37,3 +37,4 @@ for (const fixture of fixtures) {
 }
 if (failures !== 0) process.exitCode = 1;
 else console.log(`Microsoft Kusto binder accepts all ${count} nested scalar-scope cases (${metadata.name} ${metadata.version}).`);
+require('./check-invocation-contract.cjs').checkInvocationContract(metadata);

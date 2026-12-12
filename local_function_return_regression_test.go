@@ -1,22 +1,21 @@
 package kql
 
 import (
-	"strings"
 	"testing"
 )
 
 func TestLocalFunctionReturnShapeAffectsOuterFunction(t *testing.T) {
 	cases := []struct {
-		name           string
-		query          string
-		wantComplete   bool
-		wantDiagnostic bool
+		name         string
+		query        string
+		wantComplete bool
+		wantBinding  bool
 	}{
 		{
-			name:           "nested tabular function result",
-			query:          `let F=(){let G=(){datatable(v:long)[1]}; G()}; F()`,
-			wantComplete:   false,
-			wantDiagnostic: true,
+			name:         "nested tabular function result",
+			query:        `let F=(){let G=(){datatable(v:long)[1]}; G()}; F()`,
+			wantComplete: false,
+			wantBinding:  true,
 		},
 		{
 			name:         "nested scalar formal result",
@@ -44,14 +43,16 @@ func TestLocalFunctionReturnShapeAffectsOuterFunction(t *testing.T) {
 			wantComplete: true,
 		},
 		{
-			name:           "tabular function after declaration",
-			query:          `declare query_parameters(p:long); let F=(){Hidden | where X==1}; F()`,
-			wantDiagnostic: true,
+			name:         "tabular function after declaration",
+			wantComplete: true,
+			query:        `declare query_parameters(p:long); let F=(){Hidden | where X==1}; F()`,
+			wantBinding:  true,
 		},
 		{
-			name:           "tabular function after set",
-			query:          `set query_take_max_records=10; let F=(){T | where a==1}; F()`,
-			wantDiagnostic: true,
+			name:         "tabular function after set",
+			wantComplete: true,
+			query:        `set query_take_max_records=10; let F=(){T | where a==1}; F()`,
+			wantBinding:  true,
 		},
 		{
 			name:         "scalar let before interleaved declaration",
@@ -74,12 +75,31 @@ func TestLocalFunctionReturnShapeAffectsOuterFunction(t *testing.T) {
 				"extract": {parsed.Errors, parsed.Dataflow},
 				"analyze": {semantic.Errors, semantic.Dataflow},
 			} {
-				if tc.wantDiagnostic && (len(result.errors) == 0 || !strings.Contains(strings.Join(result.errors, " "), "tabular user-defined function")) {
-					t.Errorf("%s errors = %q, want tabular UDF diagnostic", api, result.errors)
-				}
-				if tc.wantDiagnostic {
-					if result.flow != nil {
-						t.Errorf("%s returned dataflow for unsupported nested tabular function: %+v", api, result.flow)
+				if tc.wantBinding {
+					var value any = parsed
+					if api == "analyze" {
+						value = semantic
+					}
+					root := legacyParseResult(t, value)
+					body := legacyOwnedBody(t, value, "F")
+					if len(result.errors) != 0 || root.Dataflow == nil || root.Dataflow.Complete != tc.wantComplete || len(root.Dataflow.Scopes) != 1 || root.Dataflow.Scopes[0].Mode != "reference" || root.Dataflow.Scopes[0].Target == nil || root.Dataflow.Scopes[0].Target.QueryPath != "/binding_graph/invocations/0/body" || body.Dataflow == nil || root.Dataflow.Scopes[0].Target.ScopeID != body.Dataflow.OutputScopeID {
+						t.Fatalf("%s function output ownership changed: %+v", api, root)
+					}
+					if tc.name == "nested tabular function result" {
+						nested := legacyOwnedBody(t, value, "G")
+						if body.Dataflow == nil || len(body.Dataflow.Scopes) != 1 || body.Dataflow.Scopes[0].Mode != "reference" || body.Dataflow.Scopes[0].Target == nil || body.Dataflow.Scopes[0].Target.QueryPath != "/binding_graph/invocations/1/body" || nested.Dataflow == nil || body.Dataflow.Scopes[0].Target.ScopeID != nested.Dataflow.OutputScopeID || len(nested.Pipelines) != 1 || nested.Pipelines[0].Source != "datatable(v:long)[1]" {
+							t.Fatalf("nested authored return ownership lost: F=%+v G=%+v", body, nested)
+						}
+					} else {
+						field := "X"
+						source := "Hidden"
+						if tc.name == "tabular function after set" {
+							field = "a"
+							source = "T"
+						}
+						if len(body.Conditions) != 1 || body.Conditions[0].Field != field || body.Conditions[0].Operator != "==" || body.Conditions[0].Value != "1" || body.Expression == nil || len(body.DataSources) != 1 || body.DataSources[0] != source {
+							t.Fatalf("authored function body changed: %+v", body)
+						}
 					}
 					continue
 				}

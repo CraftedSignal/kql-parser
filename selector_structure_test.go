@@ -66,8 +66,8 @@ func TestSelectorStructureBatchUDFFailsClosedAndKeepsUnsupportedDataflow(t *test
 		t.Fatalf("ParseBatch accepted malformed selector in UDF declaration: %+v", invalid)
 	}
 	valid := ParseBatch(`let f=(x:long){T | where Payload[p + 1] == 1}; T | invoke f(1)`)
-	if len(valid.Errors) != 0 || len(valid.Results) != 1 || len(valid.Results[0].Result.Errors) == 0 || !strings.Contains(strings.Join(valid.Results[0].Result.Errors, " "), "tabular user-defined function") {
-		t.Fatalf("ParseBatch result = %+v, want the documented unsupported-dataflow diagnostic", valid)
+	if len(valid.Errors) != 0 || len(valid.Results) != 1 || !legacyInvalidInvokeDiagnostic(valid.Results[0].Result) {
+		t.Fatalf("ParseBatch result = %+v, want an incomplete invocation argument diagnostic", valid)
 	}
 }
 
@@ -111,11 +111,39 @@ func TestSelectorStructureMatchesPinnedReferenceMatrices(t *testing.T) {
 					if !tc.Valid && len(parsed.Errors) == 0 && (len(parsed.Results) != 1 || len(parsed.Results[0].Result.Errors) == 0) {
 						t.Errorf("case %d: ParseBatch(%q) did not fail closed: %+v", i, tc.Query, parsed)
 					}
-					if tc.Valid && (len(parsed.Errors) != 0 || len(parsed.Results) != 1 || !strings.Contains(strings.Join(parsed.Results[0].Result.Errors, " "), "tabular user-defined function")) {
-						t.Errorf("case %d: ParseBatch(%q) lost the unsupported-function diagnostic: %+v", i, tc.Query, parsed)
+					if tc.Valid && (len(parsed.Errors) != 0 || len(parsed.Results) != 1 || !legacyInvalidInvokeDiagnostic(parsed.Results[0].Result)) {
+						t.Errorf("case %d: ParseBatch(%q) lost the incomplete invocation argument diagnostic: %+v", i, tc.Query, parsed)
 					}
 				}
 			}
 		})
 	}
+}
+
+// These fixtures are selector syntax oracles. Their scalar-only UDF does not
+// accept invoke's implicit rowset actual, so extraction must diagnose binding.
+func legacyInvalidInvokeDiagnostic(result *ParseResult) bool {
+	if result.BindingGraph == nil || result.BindingGraph.Complete || result.Dataflow == nil || result.Dataflow.Complete {
+		return false
+	}
+	var declarationID string
+	for _, d := range result.BindingGraph.Declarations {
+		if d.Name == "f" || d.Name == "F" {
+			declarationID = d.ID
+		}
+	}
+	for _, call := range result.BindingGraph.Invocations {
+		if call.DeclarationID != declarationID {
+			continue
+		}
+		if call.Complete || call.Body != nil {
+			return false
+		}
+		for _, d := range call.Diagnostics {
+			if d.Code == "unsupported_binding_dataflow" && (d.Message == "implicit invoke input requires a tabular first formal" || d.Message == "function declaration ownership is incomplete") {
+				return true
+			}
+		}
+	}
+	return false
 }

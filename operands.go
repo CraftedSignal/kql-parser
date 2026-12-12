@@ -238,7 +238,7 @@ func operandOutputCost(value *Operand, budget *parseBudget) int {
 	cost := 1
 	budget.reserveMetadataStrings(0, value.Source, value.Value, value.Type, value.Binding)
 	if value.FieldBinding != nil {
-		budget.reserveMetadataStrings(1, value.FieldBinding.ScopeID, value.FieldBinding.Kind, value.FieldBinding.BindingID)
+		budget.reserveMetadataStrings(1, value.FieldBinding.ScopeID, value.FieldBinding.Kind, value.FieldBinding.BindingID, value.FieldBinding.BindingQueryPath)
 	}
 	for i := range value.Items {
 		cost += operandOutputCost(&value.Items[i], budget)
@@ -282,6 +282,9 @@ func operandIdentityParts(value *Operand, budget *parseBudget) (string, int) {
 			field(node.FieldBinding.ScopeID)
 			field(node.FieldBinding.Kind)
 			field(node.FieldBinding.BindingID)
+			if node.FieldBinding.BindingQueryPath != "" {
+				field(node.FieldBinding.BindingQueryPath)
+			}
 		}
 		metadataBytes += out.Len() - metadataStart
 		out.WriteString(strconv.Itoa(len(node.Items)))

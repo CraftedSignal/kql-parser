@@ -116,38 +116,27 @@ func TestPortableFallbackPreservesNativeUnionBranchOwnership(t *testing.T) {
 
 func TestReferencedLetFallbackIsUnownedAndDiagnosed(t *testing.T) {
 	query := `let A = (T | where X == 1 | project X); A | extend Z=1 | where Z == 2`
-	result := ExtractConditions(query)
-	if len(result.Conditions) != 2 || result.Conditions[0].Field != "Z" || result.Conditions[1].Field != "X" {
-		t.Fatalf("expected root filter plus scoped let candidate: %+v", result.Conditions)
+	for _, value := range []any{ExtractConditions(query), AnalyzeQuery(query)} {
+		root := legacyParseResult(t, value)
+		body := legacyOwnedBody(t, value, "A")
+		if len(root.Errors) != 0 || root.Expression != nil || !root.ExpressionIncomplete || !containsString(root.Warnings, legacyScopedBindingNote) || len(root.ExpressionFragments) != 1 {
+			t.Fatalf("root uncertainty lost: %+v", root)
+		}
+		if len(root.Conditions) != 1 || root.Conditions[0].Field != "Z" || root.Conditions[0].Value != "2" || root.Conditions[0].Operator != "==" {
+			t.Fatalf("root predicate changed: %+v", root.Conditions)
+		}
+		if len(body.Conditions) != 1 || body.Conditions[0].Field != "X" || body.Conditions[0].Value != "1" || body.Conditions[0].Operator != "==" || body.Expression == nil {
+			t.Fatalf("owned predicate changed: %+v", body)
+		}
+		c := body.Conditions[0]
+		if c.Pipeline != 1 || c.StageID == "" || c.InputScopeID == "" || c.FieldBinding == nil {
+			t.Fatalf("body ownership missing: %+v", c)
+		}
 	}
-	letPredicate := result.Conditions[1]
-	if letPredicate.Pipeline != -1 || letPredicate.StageID != "" || letPredicate.InputScopeID != "" {
-		t.Fatalf("let predicate was assigned invented root ownership: %+v", letPredicate)
-	}
-	if result.Expression != nil || !result.ExpressionIncomplete || !containsString(result.Errors, portableLetPredicateScopeNote) || len(result.ExpressionFragments) != 2 {
-		t.Fatalf("missing scoped expression uncertainty or filter fragments: expression=%+v incomplete=%t fragments=%+v errors=%v", result.Expression, result.ExpressionIncomplete, result.ExpressionFragments, result.Errors)
-	}
-	encoded, err := json.Marshal(result)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var decoded ParseResult
-	if err := json.Unmarshal(encoded, &decoded); err != nil {
-		t.Fatal(err)
-	}
-	if !containsString(decoded.Errors, portableLetPredicateScopeNote) || decoded.Conditions[1].Pipeline != -1 || !decoded.ExpressionIncomplete || decoded.Expression != nil || len(decoded.ExpressionFragments) != 2 {
-		t.Fatalf("JSON dropped scope uncertainty or unowned marker: %+v", decoded)
-	}
-
-	semantic := AnalyzeQuery(query)
-	if !containsString(semantic.Errors, portableLetPredicateScopeNote) || len(semantic.Conditions) != 2 || !semantic.ExpressionIncomplete || semantic.Expression != nil || len(semantic.ExpressionFragments) != 2 {
-		t.Fatalf("semantic API did not preserve explicit uncertainty: %+v", semantic)
-	}
-
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
 	if got := ExtractConditionsContext(canceled, query); len(got.Errors) == 0 {
-		t.Fatalf("canceled fallback continued without a diagnostic: %+v", got)
+		t.Fatalf("canceled fallback continued: %+v", got)
 	}
 }
 
@@ -176,6 +165,13 @@ func TestPortableFallbackTracksReferencedLetsThroughJoinAndChains(t *testing.T) 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			result := ExtractConditions(tc.query)
+			if result.BindingGraph != nil {
+				assertInvocationOwnedLetFields(t, tc.query, result, tc.fields)
+				if len(result.Conditions) != 1 || result.Conditions[0].Field != "Z" || result.Conditions[0].Pipeline != 0 || result.Conditions[0].StageID == "" || result.Conditions[0].InputScopeID == "" {
+					t.Fatalf("native root predicate lost authored provenance: %+v", result.Conditions)
+				}
+				return
+			}
 			got := make(map[string]Condition)
 			for _, condition := range result.Conditions {
 				got[condition.Field] = condition
@@ -227,6 +223,10 @@ func TestPortableFallbackMatchesQuotedLetNamesExactly(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			result := ExtractConditions(tc.query)
+			if result.BindingGraph != nil {
+				assertInvocationOwnedLetFields(t, tc.query, result, []string{"X"})
+				return
+			}
 			if !containsString(result.Errors, portableLetPredicateScopeNote) {
 				t.Fatalf("quoted reachable let was silently lost: conditions=%+v errors=%v", result.Conditions, result.Errors)
 			}
@@ -247,11 +247,15 @@ func TestPortableFallbackDoesNotFoldCaseDistinctLetNames(t *testing.T) {
 	query := `let A=(T|where X==1|project X); let a=(T|where Y==2|project Y); A|extend Z=1|where Z==3`
 	result := ExtractConditions(query)
 	fields := make(map[string]bool)
-	for _, condition := range result.Conditions {
+	for _, condition := range invocationOwnedConditions(result) {
 		fields[condition.Field] = true
 	}
 	if !fields["X"] || fields["Y"] {
 		t.Fatalf("KQL case-sensitive let references were conflated: %+v errors=%v", result.Conditions, result.Errors)
+	}
+	if result.BindingGraph != nil {
+		assertInvocationOwnedLetFields(t, query, result, []string{"X"})
+		return
 	}
 	if !containsString(result.Errors, portableLetPredicateScopeNote) {
 		t.Fatalf("reachable let condition needs an ownership diagnostic: %v", result.Errors)
@@ -277,6 +281,10 @@ func TestPortableFallbackTracksLookupLetSources(t *testing.T) {
 		`let A=(T|where X==1|project K); B|lookup (A|where Y==2) on K`,
 	} {
 		result := ExtractConditions(query)
+		if result.BindingGraph != nil {
+			assertInvocationOwnedLetFields(t, query, result, []string{"X"})
+			continue
+		}
 		if !containsConditionField(result.Conditions, "X") || !containsString(result.Errors, portableLetPredicateScopeNote) {
 			t.Fatalf("lookup RHS let predicate was silently omitted: query=%q conditions=%+v errors=%v", query, result.Conditions, result.Errors)
 		}
@@ -317,10 +325,8 @@ func TestPortableFallbackScansFullyWrappedLetPredicates(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			result := ExtractConditions(tc.query)
-			if !containsConditionField(result.Conditions, "X") || !containsString(result.Errors, portableLetPredicateScopeNote) {
-				t.Fatalf("fully wrapped let predicate was omitted: conditions=%+v errors=%v", result.Conditions, result.Errors)
-			}
-			for _, condition := range result.Conditions {
+			assertInvocationOwnedLetFields(t, tc.query, result, []string{"X"})
+			for _, condition := range invocationOwnedConditions(result) {
 				if condition.Field == "Y" || condition.Field == "Z" {
 					t.Fatalf("wrapper/comment/string text fabricated a predicate: %+v", result.Conditions)
 				}
@@ -422,4 +428,43 @@ func referencedConditionIndexes(expression *ConditionExpression) map[int]bool {
 	}
 	visit(expression)
 	return indexes
+}
+
+func assertInvocationOwnedLetFields(t *testing.T, query string, result *ParseResult, fields []string) {
+	t.Helper()
+	if result.BindingGraph == nil || len(result.BindingGraph.Invocations) == 0 || len(result.Errors) > 0 || result.Expression != nil || !result.ExpressionIncomplete {
+		t.Fatalf("reachable let ownership: %+v", result)
+	}
+	candidates := invocationOwnedConditions(result)
+	for _, field := range fields {
+		count := 0
+		for _, condition := range candidates {
+			if condition.Field == field {
+				count++
+				if condition.StageID == "" || condition.InputScopeID == "" || condition.FieldBinding == nil {
+					t.Fatalf("owned predicate lacks rowset provenance: %+v", condition)
+				}
+			}
+		}
+		if count != 1 || containsConditionField(result.Conditions, field) {
+			t.Fatalf("expected one owned %s predicate and no root duplicate: %+v root=%+v", field, candidates, result.Conditions)
+		}
+	}
+	data, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded ParseResult
+	if err = json.Unmarshal(data, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range fields {
+		if !containsConditionField(invocationOwnedConditions(&decoded), field) {
+			t.Fatalf("JSON dropped owned %s predicate", field)
+		}
+	}
+	semantic := AnalyzeQuery(query)
+	if semantic.BindingGraph == nil || semantic.Expression != nil || !semantic.ExpressionIncomplete {
+		t.Fatalf("semantic API lost owned predicate separation: %+v", semantic)
+	}
 }

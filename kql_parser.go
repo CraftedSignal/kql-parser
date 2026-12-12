@@ -158,7 +158,7 @@ func kqlparserParserInit() {
 	}
 	staticData.PredictionContextCache = antlr.NewPredictionContextCache()
 	staticData.serializedATN = []int32{
-		4, 1, 214, 2515, 2, 0, 7, 0, 2, 1, 7, 1, 2, 2, 7, 2, 2, 3, 7, 3, 2, 4,
+		4, 1, 214, 2523, 2, 0, 7, 0, 2, 1, 7, 1, 2, 2, 7, 2, 2, 3, 7, 3, 2, 4,
 		7, 4, 2, 5, 7, 5, 2, 6, 7, 6, 2, 7, 7, 7, 2, 8, 7, 8, 2, 9, 7, 9, 2, 10,
 		7, 10, 2, 11, 7, 11, 2, 12, 7, 12, 2, 13, 7, 13, 2, 14, 7, 14, 2, 15, 7,
 		15, 2, 16, 7, 16, 2, 17, 7, 17, 2, 18, 7, 18, 2, 19, 7, 19, 2, 20, 7, 20,
@@ -429,22 +429,23 @@ func kqlparserParserInit() {
 		187, 5, 187, 2388, 8, 187, 10, 187, 12, 187, 2391, 9, 187, 1, 188, 1, 188,
 		1, 188, 1, 188, 1, 188, 1, 188, 1, 188, 1, 188, 1, 188, 1, 188, 1, 188,
 		3, 188, 2404, 8, 188, 1, 189, 1, 189, 1, 189, 5, 189, 2409, 8, 189, 10,
-		189, 12, 189, 2412, 9, 189, 1, 190, 1, 190, 1, 190, 1, 190, 1, 190, 3,
-		190, 2419, 8, 190, 1, 190, 3, 190, 2422, 8, 190, 1, 191, 1, 191, 1, 191,
-		1, 191, 1, 191, 1, 191, 1, 191, 1, 191, 1, 191, 1, 191, 5, 191, 2434, 8,
-		191, 10, 191, 12, 191, 2437, 9, 191, 3, 191, 2439, 8, 191, 1, 191, 1, 191,
-		1, 192, 1, 192, 1, 192, 1, 192, 1, 192, 1, 192, 1, 192, 1, 192, 1, 192,
-		1, 192, 1, 192, 1, 192, 3, 192, 2455, 8, 192, 1, 193, 1, 193, 1, 193, 1,
-		193, 1, 193, 1, 193, 1, 193, 1, 193, 1, 193, 1, 193, 1, 193, 1, 193, 1,
-		193, 1, 193, 1, 193, 3, 193, 2472, 8, 193, 1, 194, 1, 194, 1, 195, 1, 195,
-		1, 196, 1, 196, 1, 196, 5, 196, 2481, 8, 196, 10, 196, 12, 196, 2484, 9,
-		196, 1, 197, 1, 197, 1, 197, 5, 197, 2489, 8, 197, 10, 197, 12, 197, 2492,
-		9, 197, 1, 198, 1, 198, 1, 198, 1, 198, 1, 198, 1, 198, 1, 198, 1, 198,
-		5, 198, 2502, 8, 198, 10, 198, 12, 198, 2505, 9, 198, 1, 199, 1, 199, 1,
-		199, 5, 199, 2510, 8, 199, 10, 199, 12, 199, 2513, 9, 199, 1, 199, 0, 0,
-		200, 0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34,
-		36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 66, 68, 70,
-		72, 74, 76, 78, 80, 82, 84, 86, 88, 90, 92, 94, 96, 98, 100, 102, 104,
+		189, 12, 189, 2412, 9, 189, 1, 190, 1, 190, 3, 190, 2416, 8, 190, 1, 190,
+		1, 190, 1, 190, 1, 190, 3, 190, 2422, 8, 190, 1, 190, 3, 190, 2425, 8,
+		190, 1, 191, 1, 191, 1, 191, 1, 191, 3, 191, 2431, 8, 191, 1, 191, 1, 191,
+		1, 191, 1, 191, 1, 191, 3, 191, 2438, 8, 191, 1, 191, 1, 191, 5, 191, 2442,
+		8, 191, 10, 191, 12, 191, 2445, 9, 191, 3, 191, 2447, 8, 191, 1, 191, 1,
+		191, 1, 192, 1, 192, 1, 192, 1, 192, 1, 192, 1, 192, 1, 192, 1, 192, 1,
+		192, 1, 192, 1, 192, 1, 192, 3, 192, 2463, 8, 192, 1, 193, 1, 193, 1, 193,
+		1, 193, 1, 193, 1, 193, 1, 193, 1, 193, 1, 193, 1, 193, 1, 193, 1, 193,
+		1, 193, 1, 193, 1, 193, 3, 193, 2480, 8, 193, 1, 194, 1, 194, 1, 195, 1,
+		195, 1, 196, 1, 196, 1, 196, 5, 196, 2489, 8, 196, 10, 196, 12, 196, 2492,
+		9, 196, 1, 197, 1, 197, 1, 197, 5, 197, 2497, 8, 197, 10, 197, 12, 197,
+		2500, 9, 197, 1, 198, 1, 198, 1, 198, 1, 198, 1, 198, 1, 198, 1, 198, 1,
+		198, 5, 198, 2510, 8, 198, 10, 198, 12, 198, 2513, 9, 198, 1, 199, 1, 199,
+		1, 199, 5, 199, 2518, 8, 199, 10, 199, 12, 199, 2521, 9, 199, 1, 199, 0,
+		0, 200, 0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32,
+		34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 66, 68,
+		70, 72, 74, 76, 78, 80, 82, 84, 86, 88, 90, 92, 94, 96, 98, 100, 102, 104,
 		106, 108, 110, 112, 114, 116, 118, 120, 122, 124, 126, 128, 130, 132, 134,
 		136, 138, 140, 142, 144, 146, 148, 150, 152, 154, 156, 158, 160, 162, 164,
 		166, 168, 170, 172, 174, 176, 178, 180, 182, 184, 186, 188, 190, 192, 194,
@@ -460,7 +461,7 @@ func kqlparserParserInit() {
 		134, 1, 0, 170, 171, 2, 0, 113, 113, 115, 121, 1, 0, 87, 112, 1, 0, 124,
 		126, 1, 0, 178, 179, 20, 0, 1, 2, 4, 4, 8, 9, 11, 11, 16, 17, 20, 20, 22,
 		22, 25, 25, 29, 32, 35, 35, 42, 44, 51, 52, 59, 59, 61, 64, 142, 143, 147,
-		154, 178, 179, 186, 196, 203, 203, 205, 205, 2728, 0, 403, 1, 0, 0, 0,
+		154, 178, 179, 186, 196, 203, 203, 205, 205, 2739, 0, 403, 1, 0, 0, 0,
 		2, 435, 1, 0, 0, 0, 4, 541, 1, 0, 0, 0, 6, 543, 1, 0, 0, 0, 8, 557, 1,
 		0, 0, 0, 10, 583, 1, 0, 0, 0, 12, 585, 1, 0, 0, 0, 14, 613, 1, 0, 0, 0,
 		16, 619, 1, 0, 0, 0, 18, 649, 1, 0, 0, 0, 20, 651, 1, 0, 0, 0, 22, 660,
@@ -519,10 +520,10 @@ func kqlparserParserInit() {
 		0, 358, 2299, 1, 0, 0, 0, 360, 2315, 1, 0, 0, 0, 362, 2317, 1, 0, 0, 0,
 		364, 2333, 1, 0, 0, 0, 366, 2355, 1, 0, 0, 0, 368, 2357, 1, 0, 0, 0, 370,
 		2376, 1, 0, 0, 0, 372, 2378, 1, 0, 0, 0, 374, 2384, 1, 0, 0, 0, 376, 2403,
-		1, 0, 0, 0, 378, 2405, 1, 0, 0, 0, 380, 2413, 1, 0, 0, 0, 382, 2423, 1,
-		0, 0, 0, 384, 2454, 1, 0, 0, 0, 386, 2471, 1, 0, 0, 0, 388, 2473, 1, 0,
-		0, 0, 390, 2475, 1, 0, 0, 0, 392, 2477, 1, 0, 0, 0, 394, 2485, 1, 0, 0,
-		0, 396, 2493, 1, 0, 0, 0, 398, 2506, 1, 0, 0, 0, 400, 402, 3, 2, 1, 0,
+		1, 0, 0, 0, 378, 2405, 1, 0, 0, 0, 380, 2415, 1, 0, 0, 0, 382, 2426, 1,
+		0, 0, 0, 384, 2462, 1, 0, 0, 0, 386, 2479, 1, 0, 0, 0, 388, 2481, 1, 0,
+		0, 0, 390, 2483, 1, 0, 0, 0, 392, 2485, 1, 0, 0, 0, 394, 2493, 1, 0, 0,
+		0, 396, 2501, 1, 0, 0, 0, 398, 2514, 1, 0, 0, 0, 400, 402, 3, 2, 1, 0,
 		401, 400, 1, 0, 0, 0, 402, 405, 1, 0, 0, 0, 403, 401, 1, 0, 0, 0, 403,
 		404, 1, 0, 0, 0, 404, 407, 1, 0, 0, 0, 405, 403, 1, 0, 0, 0, 406, 408,
 		3, 38, 19, 0, 407, 406, 1, 0, 0, 0, 407, 408, 1, 0, 0, 0, 408, 409, 1,
@@ -1331,74 +1332,79 @@ func kqlparserParserInit() {
 		2405, 2410, 3, 380, 190, 0, 2406, 2407, 5, 134, 0, 0, 2407, 2409, 3, 380,
 		190, 0, 2408, 2406, 1, 0, 0, 0, 2409, 2412, 1, 0, 0, 0, 2410, 2408, 1,
 		0, 0, 0, 2410, 2411, 1, 0, 0, 0, 2411, 379, 1, 0, 0, 0, 2412, 2410, 1,
-		0, 0, 0, 2413, 2414, 3, 390, 195, 0, 2414, 2421, 5, 133, 0, 0, 2415, 2418,
-		3, 384, 192, 0, 2416, 2417, 5, 114, 0, 0, 2417, 2419, 3, 326, 163, 0, 2418,
-		2416, 1, 0, 0, 0, 2418, 2419, 1, 0, 0, 0, 2419, 2422, 1, 0, 0, 0, 2420,
-		2422, 3, 382, 191, 0, 2421, 2415, 1, 0, 0, 0, 2421, 2420, 1, 0, 0, 0, 2422,
-		381, 1, 0, 0, 0, 2423, 2438, 5, 136, 0, 0, 2424, 2439, 5, 124, 0, 0, 2425,
-		2426, 3, 390, 195, 0, 2426, 2427, 5, 133, 0, 0, 2427, 2435, 3, 384, 192,
-		0, 2428, 2429, 5, 134, 0, 0, 2429, 2430, 3, 390, 195, 0, 2430, 2431, 5,
-		133, 0, 0, 2431, 2432, 3, 384, 192, 0, 2432, 2434, 1, 0, 0, 0, 2433, 2428,
-		1, 0, 0, 0, 2434, 2437, 1, 0, 0, 0, 2435, 2433, 1, 0, 0, 0, 2435, 2436,
-		1, 0, 0, 0, 2436, 2439, 1, 0, 0, 0, 2437, 2435, 1, 0, 0, 0, 2438, 2424,
-		1, 0, 0, 0, 2438, 2425, 1, 0, 0, 0, 2439, 2440, 1, 0, 0, 0, 2440, 2441,
-		5, 137, 0, 0, 2441, 383, 1, 0, 0, 0, 2442, 2455, 5, 186, 0, 0, 2443, 2455,
-		5, 187, 0, 0, 2444, 2455, 5, 188, 0, 0, 2445, 2455, 5, 189, 0, 0, 2446,
-		2455, 5, 190, 0, 0, 2447, 2455, 5, 191, 0, 0, 2448, 2455, 5, 192, 0, 0,
-		2449, 2455, 5, 193, 0, 0, 2450, 2455, 5, 194, 0, 0, 2451, 2455, 5, 195,
-		0, 0, 2452, 2455, 5, 196, 0, 0, 2453, 2455, 3, 390, 195, 0, 2454, 2442,
-		1, 0, 0, 0, 2454, 2443, 1, 0, 0, 0, 2454, 2444, 1, 0, 0, 0, 2454, 2445,
-		1, 0, 0, 0, 2454, 2446, 1, 0, 0, 0, 2454, 2447, 1, 0, 0, 0, 2454, 2448,
-		1, 0, 0, 0, 2454, 2449, 1, 0, 0, 0, 2454, 2450, 1, 0, 0, 0, 2454, 2451,
-		1, 0, 0, 0, 2454, 2452, 1, 0, 0, 0, 2454, 2453, 1, 0, 0, 0, 2455, 385,
-		1, 0, 0, 0, 2456, 2472, 5, 197, 0, 0, 2457, 2472, 5, 198, 0, 0, 2458, 2472,
-		5, 199, 0, 0, 2459, 2472, 5, 203, 0, 0, 2460, 2472, 5, 202, 0, 0, 2461,
-		2472, 5, 201, 0, 0, 2462, 2472, 5, 204, 0, 0, 2463, 2472, 5, 200, 0, 0,
-		2464, 2472, 3, 388, 194, 0, 2465, 2472, 5, 180, 0, 0, 2466, 2472, 5, 181,
-		0, 0, 2467, 2472, 5, 182, 0, 0, 2468, 2472, 5, 183, 0, 0, 2469, 2472, 5,
-		185, 0, 0, 2470, 2472, 5, 184, 0, 0, 2471, 2456, 1, 0, 0, 0, 2471, 2457,
-		1, 0, 0, 0, 2471, 2458, 1, 0, 0, 0, 2471, 2459, 1, 0, 0, 0, 2471, 2460,
-		1, 0, 0, 0, 2471, 2461, 1, 0, 0, 0, 2471, 2462, 1, 0, 0, 0, 2471, 2463,
-		1, 0, 0, 0, 2471, 2464, 1, 0, 0, 0, 2471, 2465, 1, 0, 0, 0, 2471, 2466,
-		1, 0, 0, 0, 2471, 2467, 1, 0, 0, 0, 2471, 2468, 1, 0, 0, 0, 2471, 2469,
-		1, 0, 0, 0, 2471, 2470, 1, 0, 0, 0, 2472, 387, 1, 0, 0, 0, 2473, 2474,
-		7, 14, 0, 0, 2474, 389, 1, 0, 0, 0, 2475, 2476, 7, 15, 0, 0, 2476, 391,
-		1, 0, 0, 0, 2477, 2482, 3, 390, 195, 0, 2478, 2479, 5, 134, 0, 0, 2479,
-		2481, 3, 390, 195, 0, 2480, 2478, 1, 0, 0, 0, 2481, 2484, 1, 0, 0, 0, 2482,
-		2480, 1, 0, 0, 0, 2482, 2483, 1, 0, 0, 0, 2483, 393, 1, 0, 0, 0, 2484,
-		2482, 1, 0, 0, 0, 2485, 2490, 3, 326, 163, 0, 2486, 2487, 5, 134, 0, 0,
-		2487, 2489, 3, 326, 163, 0, 2488, 2486, 1, 0, 0, 0, 2489, 2492, 1, 0, 0,
-		0, 2490, 2488, 1, 0, 0, 0, 2490, 2491, 1, 0, 0, 0, 2491, 395, 1, 0, 0,
-		0, 2492, 2490, 1, 0, 0, 0, 2493, 2494, 3, 390, 195, 0, 2494, 2495, 5, 114,
-		0, 0, 2495, 2503, 3, 326, 163, 0, 2496, 2497, 5, 134, 0, 0, 2497, 2498,
-		3, 390, 195, 0, 2498, 2499, 5, 114, 0, 0, 2499, 2500, 3, 326, 163, 0, 2500,
-		2502, 1, 0, 0, 0, 2501, 2496, 1, 0, 0, 0, 2502, 2505, 1, 0, 0, 0, 2503,
-		2501, 1, 0, 0, 0, 2503, 2504, 1, 0, 0, 0, 2504, 397, 1, 0, 0, 0, 2505,
-		2503, 1, 0, 0, 0, 2506, 2511, 3, 52, 26, 0, 2507, 2508, 5, 131, 0, 0, 2508,
-		2510, 3, 52, 26, 0, 2509, 2507, 1, 0, 0, 0, 2510, 2513, 1, 0, 0, 0, 2511,
-		2509, 1, 0, 0, 0, 2511, 2512, 1, 0, 0, 0, 2512, 399, 1, 0, 0, 0, 2513,
-		2511, 1, 0, 0, 0, 276, 403, 407, 413, 417, 421, 425, 429, 433, 435, 440,
-		447, 455, 461, 466, 475, 479, 486, 493, 500, 510, 515, 525, 530, 537, 541,
-		550, 557, 564, 572, 577, 580, 583, 588, 597, 602, 609, 617, 639, 649, 656,
-		660, 664, 672, 690, 696, 719, 723, 738, 746, 754, 764, 767, 776, 782, 799,
-		805, 812, 819, 828, 833, 838, 842, 847, 849, 895, 902, 906, 915, 920, 931,
-		939, 945, 953, 959, 964, 971, 979, 990, 994, 1000, 1004, 1008, 1019, 1040,
-		1043, 1047, 1050, 1057, 1064, 1069, 1074, 1080, 1084, 1089, 1093, 1107,
-		1114, 1129, 1139, 1141, 1145, 1150, 1158, 1165, 1174, 1190, 1192, 1196,
-		1203, 1209, 1215, 1226, 1231, 1234, 1242, 1255, 1263, 1268, 1274, 1280,
-		1287, 1291, 1297, 1300, 1310, 1313, 1319, 1330, 1338, 1345, 1349, 1353,
-		1360, 1368, 1376, 1381, 1385, 1392, 1403, 1410, 1422, 1426, 1430, 1440,
-		1446, 1456, 1460, 1466, 1470, 1474, 1483, 1491, 1493, 1502, 1509, 1514,
-		1526, 1529, 1539, 1542, 1546, 1559, 1561, 1568, 1578, 1582, 1592, 1594,
-		1602, 1613, 1623, 1627, 1638, 1640, 1644, 1648, 1658, 1668, 1674, 1682,
-		1696, 1700, 1703, 1721, 1731, 1735, 1740, 1750, 1752, 1765, 1769, 1771,
-		1777, 1781, 1791, 1795, 1805, 1811, 1814, 1820, 1826, 1830, 1836, 1845,
-		1852, 1858, 1866, 1873, 1882, 1895, 1902, 1906, 1914, 1920, 1935, 1939,
-		1944, 1950, 1954, 1959, 1963, 1972, 1976, 1981, 1987, 1995, 2010, 2022,
-		2025, 2037, 2042, 2053, 2067, 2072, 2077, 2086, 2094, 2100, 2167, 2178,
-		2186, 2194, 2200, 2215, 2236, 2240, 2244, 2253, 2261, 2263, 2279, 2297,
-		2304, 2310, 2315, 2324, 2329, 2355, 2361, 2368, 2373, 2376, 2380, 2389,
-		2403, 2410, 2418, 2421, 2435, 2438, 2454, 2471, 2482, 2490, 2503, 2511,
+		0, 0, 0, 2413, 2416, 3, 390, 195, 0, 2414, 2416, 5, 206, 0, 0, 2415, 2413,
+		1, 0, 0, 0, 2415, 2414, 1, 0, 0, 0, 2416, 2417, 1, 0, 0, 0, 2417, 2424,
+		5, 133, 0, 0, 2418, 2421, 3, 384, 192, 0, 2419, 2420, 5, 114, 0, 0, 2420,
+		2422, 3, 326, 163, 0, 2421, 2419, 1, 0, 0, 0, 2421, 2422, 1, 0, 0, 0, 2422,
+		2425, 1, 0, 0, 0, 2423, 2425, 3, 382, 191, 0, 2424, 2418, 1, 0, 0, 0, 2424,
+		2423, 1, 0, 0, 0, 2425, 381, 1, 0, 0, 0, 2426, 2446, 5, 136, 0, 0, 2427,
+		2447, 5, 124, 0, 0, 2428, 2431, 3, 390, 195, 0, 2429, 2431, 5, 206, 0,
+		0, 2430, 2428, 1, 0, 0, 0, 2430, 2429, 1, 0, 0, 0, 2431, 2432, 1, 0, 0,
+		0, 2432, 2433, 5, 133, 0, 0, 2433, 2443, 3, 384, 192, 0, 2434, 2437, 5,
+		134, 0, 0, 2435, 2438, 3, 390, 195, 0, 2436, 2438, 5, 206, 0, 0, 2437,
+		2435, 1, 0, 0, 0, 2437, 2436, 1, 0, 0, 0, 2438, 2439, 1, 0, 0, 0, 2439,
+		2440, 5, 133, 0, 0, 2440, 2442, 3, 384, 192, 0, 2441, 2434, 1, 0, 0, 0,
+		2442, 2445, 1, 0, 0, 0, 2443, 2441, 1, 0, 0, 0, 2443, 2444, 1, 0, 0, 0,
+		2444, 2447, 1, 0, 0, 0, 2445, 2443, 1, 0, 0, 0, 2446, 2427, 1, 0, 0, 0,
+		2446, 2430, 1, 0, 0, 0, 2447, 2448, 1, 0, 0, 0, 2448, 2449, 5, 137, 0,
+		0, 2449, 383, 1, 0, 0, 0, 2450, 2463, 5, 186, 0, 0, 2451, 2463, 5, 187,
+		0, 0, 2452, 2463, 5, 188, 0, 0, 2453, 2463, 5, 189, 0, 0, 2454, 2463, 5,
+		190, 0, 0, 2455, 2463, 5, 191, 0, 0, 2456, 2463, 5, 192, 0, 0, 2457, 2463,
+		5, 193, 0, 0, 2458, 2463, 5, 194, 0, 0, 2459, 2463, 5, 195, 0, 0, 2460,
+		2463, 5, 196, 0, 0, 2461, 2463, 3, 390, 195, 0, 2462, 2450, 1, 0, 0, 0,
+		2462, 2451, 1, 0, 0, 0, 2462, 2452, 1, 0, 0, 0, 2462, 2453, 1, 0, 0, 0,
+		2462, 2454, 1, 0, 0, 0, 2462, 2455, 1, 0, 0, 0, 2462, 2456, 1, 0, 0, 0,
+		2462, 2457, 1, 0, 0, 0, 2462, 2458, 1, 0, 0, 0, 2462, 2459, 1, 0, 0, 0,
+		2462, 2460, 1, 0, 0, 0, 2462, 2461, 1, 0, 0, 0, 2463, 385, 1, 0, 0, 0,
+		2464, 2480, 5, 197, 0, 0, 2465, 2480, 5, 198, 0, 0, 2466, 2480, 5, 199,
+		0, 0, 2467, 2480, 5, 203, 0, 0, 2468, 2480, 5, 202, 0, 0, 2469, 2480, 5,
+		201, 0, 0, 2470, 2480, 5, 204, 0, 0, 2471, 2480, 5, 200, 0, 0, 2472, 2480,
+		3, 388, 194, 0, 2473, 2480, 5, 180, 0, 0, 2474, 2480, 5, 181, 0, 0, 2475,
+		2480, 5, 182, 0, 0, 2476, 2480, 5, 183, 0, 0, 2477, 2480, 5, 185, 0, 0,
+		2478, 2480, 5, 184, 0, 0, 2479, 2464, 1, 0, 0, 0, 2479, 2465, 1, 0, 0,
+		0, 2479, 2466, 1, 0, 0, 0, 2479, 2467, 1, 0, 0, 0, 2479, 2468, 1, 0, 0,
+		0, 2479, 2469, 1, 0, 0, 0, 2479, 2470, 1, 0, 0, 0, 2479, 2471, 1, 0, 0,
+		0, 2479, 2472, 1, 0, 0, 0, 2479, 2473, 1, 0, 0, 0, 2479, 2474, 1, 0, 0,
+		0, 2479, 2475, 1, 0, 0, 0, 2479, 2476, 1, 0, 0, 0, 2479, 2477, 1, 0, 0,
+		0, 2479, 2478, 1, 0, 0, 0, 2480, 387, 1, 0, 0, 0, 2481, 2482, 7, 14, 0,
+		0, 2482, 389, 1, 0, 0, 0, 2483, 2484, 7, 15, 0, 0, 2484, 391, 1, 0, 0,
+		0, 2485, 2490, 3, 390, 195, 0, 2486, 2487, 5, 134, 0, 0, 2487, 2489, 3,
+		390, 195, 0, 2488, 2486, 1, 0, 0, 0, 2489, 2492, 1, 0, 0, 0, 2490, 2488,
+		1, 0, 0, 0, 2490, 2491, 1, 0, 0, 0, 2491, 393, 1, 0, 0, 0, 2492, 2490,
+		1, 0, 0, 0, 2493, 2498, 3, 326, 163, 0, 2494, 2495, 5, 134, 0, 0, 2495,
+		2497, 3, 326, 163, 0, 2496, 2494, 1, 0, 0, 0, 2497, 2500, 1, 0, 0, 0, 2498,
+		2496, 1, 0, 0, 0, 2498, 2499, 1, 0, 0, 0, 2499, 395, 1, 0, 0, 0, 2500,
+		2498, 1, 0, 0, 0, 2501, 2502, 3, 390, 195, 0, 2502, 2503, 5, 114, 0, 0,
+		2503, 2511, 3, 326, 163, 0, 2504, 2505, 5, 134, 0, 0, 2505, 2506, 3, 390,
+		195, 0, 2506, 2507, 5, 114, 0, 0, 2507, 2508, 3, 326, 163, 0, 2508, 2510,
+		1, 0, 0, 0, 2509, 2504, 1, 0, 0, 0, 2510, 2513, 1, 0, 0, 0, 2511, 2509,
+		1, 0, 0, 0, 2511, 2512, 1, 0, 0, 0, 2512, 397, 1, 0, 0, 0, 2513, 2511,
+		1, 0, 0, 0, 2514, 2519, 3, 52, 26, 0, 2515, 2516, 5, 131, 0, 0, 2516, 2518,
+		3, 52, 26, 0, 2517, 2515, 1, 0, 0, 0, 2518, 2521, 1, 0, 0, 0, 2519, 2517,
+		1, 0, 0, 0, 2519, 2520, 1, 0, 0, 0, 2520, 399, 1, 0, 0, 0, 2521, 2519,
+		1, 0, 0, 0, 279, 403, 407, 413, 417, 421, 425, 429, 433, 435, 440, 447,
+		455, 461, 466, 475, 479, 486, 493, 500, 510, 515, 525, 530, 537, 541, 550,
+		557, 564, 572, 577, 580, 583, 588, 597, 602, 609, 617, 639, 649, 656, 660,
+		664, 672, 690, 696, 719, 723, 738, 746, 754, 764, 767, 776, 782, 799, 805,
+		812, 819, 828, 833, 838, 842, 847, 849, 895, 902, 906, 915, 920, 931, 939,
+		945, 953, 959, 964, 971, 979, 990, 994, 1000, 1004, 1008, 1019, 1040, 1043,
+		1047, 1050, 1057, 1064, 1069, 1074, 1080, 1084, 1089, 1093, 1107, 1114,
+		1129, 1139, 1141, 1145, 1150, 1158, 1165, 1174, 1190, 1192, 1196, 1203,
+		1209, 1215, 1226, 1231, 1234, 1242, 1255, 1263, 1268, 1274, 1280, 1287,
+		1291, 1297, 1300, 1310, 1313, 1319, 1330, 1338, 1345, 1349, 1353, 1360,
+		1368, 1376, 1381, 1385, 1392, 1403, 1410, 1422, 1426, 1430, 1440, 1446,
+		1456, 1460, 1466, 1470, 1474, 1483, 1491, 1493, 1502, 1509, 1514, 1526,
+		1529, 1539, 1542, 1546, 1559, 1561, 1568, 1578, 1582, 1592, 1594, 1602,
+		1613, 1623, 1627, 1638, 1640, 1644, 1648, 1658, 1668, 1674, 1682, 1696,
+		1700, 1703, 1721, 1731, 1735, 1740, 1750, 1752, 1765, 1769, 1771, 1777,
+		1781, 1791, 1795, 1805, 1811, 1814, 1820, 1826, 1830, 1836, 1845, 1852,
+		1858, 1866, 1873, 1882, 1895, 1902, 1906, 1914, 1920, 1935, 1939, 1944,
+		1950, 1954, 1959, 1963, 1972, 1976, 1981, 1987, 1995, 2010, 2022, 2025,
+		2037, 2042, 2053, 2067, 2072, 2077, 2086, 2094, 2100, 2167, 2178, 2186,
+		2194, 2200, 2215, 2236, 2240, 2244, 2253, 2261, 2263, 2279, 2297, 2304,
+		2310, 2315, 2324, 2329, 2355, 2361, 2368, 2373, 2376, 2380, 2389, 2403,
+		2410, 2415, 2421, 2424, 2430, 2437, 2443, 2446, 2462, 2479, 2490, 2498,
+		2511, 2519,
 	}
 	deserializer := antlr.NewATNDeserializer(nil)
 	staticData.atn = deserializer.Deserialize(staticData.serializedATN)
@@ -3140,7 +3146,7 @@ func (p *KQLParser) LetStatement() (localctx ILetStatementContext) {
 		}
 		_la = p.GetTokenStream().LA(1)
 
-		if ((int64((_la-1)) & ^0x3f) == 0 && ((int64(1)<<(_la-1))&-861298014345919093) != 0) || ((int64((_la-142)) & ^0x3f) == 0 && ((int64(1)<<(_la-142))&-6881517616649723933) != 0) {
+		if ((int64((_la-1)) & ^0x3f) == 0 && ((int64(1)<<(_la-1))&-861298014345919093) != 0) || ((int64((_la-142)) & ^0x3f) == 0 && ((int64(1)<<(_la-142))&-6881517616649723933) != 0) || _la == KQLParserQUOTED_IDENTIFIER {
 			{
 				p.SetState(465)
 				p.FunctionParameters()
@@ -3448,7 +3454,7 @@ func (p *KQLParser) LetStatement() (localctx ILetStatementContext) {
 		}
 		_la = p.GetTokenStream().LA(1)
 
-		if ((int64((_la-1)) & ^0x3f) == 0 && ((int64(1)<<(_la-1))&-861298014345919093) != 0) || ((int64((_la-142)) & ^0x3f) == 0 && ((int64(1)<<(_la-142))&-6881517616649723933) != 0) {
+		if ((int64((_la-1)) & ^0x3f) == 0 && ((int64(1)<<(_la-1))&-861298014345919093) != 0) || ((int64((_la-142)) & ^0x3f) == 0 && ((int64(1)<<(_la-142))&-6881517616649723933) != 0) || _la == KQLParserQUOTED_IDENTIFIER {
 			{
 				p.SetState(514)
 				p.FunctionParameters()
@@ -3544,7 +3550,7 @@ func (p *KQLParser) LetStatement() (localctx ILetStatementContext) {
 		}
 		_la = p.GetTokenStream().LA(1)
 
-		if ((int64((_la-1)) & ^0x3f) == 0 && ((int64(1)<<(_la-1))&-861298014345919093) != 0) || ((int64((_la-142)) & ^0x3f) == 0 && ((int64(1)<<(_la-142))&-6881517616649723933) != 0) {
+		if ((int64((_la-1)) & ^0x3f) == 0 && ((int64(1)<<(_la-1))&-861298014345919093) != 0) || ((int64((_la-142)) & ^0x3f) == 0 && ((int64(1)<<(_la-142))&-6881517616649723933) != 0) || _la == KQLParserQUOTED_IDENTIFIER {
 			{
 				p.SetState(529)
 				p.FunctionParameters()
@@ -4813,7 +4819,7 @@ func (p *KQLParser) FunctionBodyLet() (localctx IFunctionBodyLetContext) {
 		}
 		_la = p.GetTokenStream().LA(1)
 
-		if ((int64((_la-1)) & ^0x3f) == 0 && ((int64(1)<<(_la-1))&-861298014345919093) != 0) || ((int64((_la-142)) & ^0x3f) == 0 && ((int64(1)<<(_la-142))&-6881517616649723933) != 0) {
+		if ((int64((_la-1)) & ^0x3f) == 0 && ((int64(1)<<(_la-1))&-861298014345919093) != 0) || ((int64((_la-142)) & ^0x3f) == 0 && ((int64(1)<<(_la-142))&-6881517616649723933) != 0) || _la == KQLParserQUOTED_IDENTIFIER {
 			{
 				p.SetState(601)
 				p.FunctionParameters()
@@ -42751,8 +42757,9 @@ type IFunctionParameterContext interface {
 	GetParser() antlr.Parser
 
 	// Getter signatures
-	Identifier() IIdentifierContext
 	COLON() antlr.TerminalNode
+	Identifier() IIdentifierContext
+	QUOTED_IDENTIFIER() antlr.TerminalNode
 	TypeSpecifier() ITypeSpecifierContext
 	TabularParameterType() ITabularParameterTypeContext
 	ASSIGN() antlr.TerminalNode
@@ -42794,6 +42801,10 @@ func NewFunctionParameterContext(parser antlr.Parser, parent antlr.ParserRuleCon
 
 func (s *FunctionParameterContext) GetParser() antlr.Parser { return s.parser }
 
+func (s *FunctionParameterContext) COLON() antlr.TerminalNode {
+	return s.GetToken(KQLParserCOLON, 0)
+}
+
 func (s *FunctionParameterContext) Identifier() IIdentifierContext {
 	var t antlr.RuleContext
 	for _, ctx := range s.GetChildren() {
@@ -42810,8 +42821,8 @@ func (s *FunctionParameterContext) Identifier() IIdentifierContext {
 	return t.(IIdentifierContext)
 }
 
-func (s *FunctionParameterContext) COLON() antlr.TerminalNode {
-	return s.GetToken(KQLParserCOLON, 0)
+func (s *FunctionParameterContext) QUOTED_IDENTIFIER() antlr.TerminalNode {
+	return s.GetToken(KQLParserQUOTED_IDENTIFIER, 0)
 }
 
 func (s *FunctionParameterContext) TypeSpecifier() ITypeSpecifierContext {
@@ -42902,19 +42913,7 @@ func (p *KQLParser) FunctionParameter() (localctx IFunctionParameterContext) {
 	var _la int
 
 	p.EnterOuterAlt(localctx, 1)
-	{
-		p.SetState(2413)
-		p.Identifier()
-	}
-	{
-		p.SetState(2414)
-		p.Match(KQLParserCOLON)
-		if p.HasError() {
-			// Recognition error - abort rule
-			goto errorExit
-		}
-	}
-	p.SetState(2421)
+	p.SetState(2415)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -42923,10 +42922,45 @@ func (p *KQLParser) FunctionParameter() (localctx IFunctionParameterContext) {
 	switch p.GetTokenStream().LA(1) {
 	case KQLParserWHERE, KQLParserSEARCH, KQLParserTAKE, KQLParserDISTINCT, KQLParserCOUNT, KQLParserPROJECT, KQLParserEXTEND, KQLParserPARSE, KQLParserSORT, KQLParserTOP, KQLParserSUMMARIZE, KQLParserJOIN, KQLParserLOOKUP, KQLParserUNION, KQLParserAS, KQLParserEVALUATE, KQLParserRANGE, KQLParserPRINT, KQLParserRENDER, KQLParserLET, KQLParserSET, KQLParserKIND, KQLParserINNER, KQLParserOUTER, KQLParserLEFT, KQLParserRIGHT, KQLParserASC, KQLParserDESC, KQLParserBY, KQLParserON, KQLParserWITH, KQLParserOF, KQLParserTO, KQLParserFROM, KQLParserSTEP, KQLParserDEFAULT, KQLParserTRUE, KQLParserFALSE, KQLParserTYPE_BOOL, KQLParserTYPE_DATETIME, KQLParserTYPE_DECIMAL, KQLParserTYPE_DOUBLE, KQLParserTYPE_DYNAMIC, KQLParserTYPE_GUID, KQLParserTYPE_INT, KQLParserTYPE_LONG, KQLParserTYPE_REAL, KQLParserTYPE_STRING, KQLParserTYPE_TIMESPAN, KQLParserINT_NUMBER, KQLParserIDENTIFIER:
 		{
-			p.SetState(2415)
+			p.SetState(2413)
+			p.Identifier()
+		}
+
+	case KQLParserQUOTED_IDENTIFIER:
+		{
+			p.SetState(2414)
+			p.Match(KQLParserQUOTED_IDENTIFIER)
+			if p.HasError() {
+				// Recognition error - abort rule
+				goto errorExit
+			}
+		}
+
+	default:
+		p.SetError(antlr.NewNoViableAltException(p, nil, nil, nil, nil, nil))
+		goto errorExit
+	}
+	{
+		p.SetState(2417)
+		p.Match(KQLParserCOLON)
+		if p.HasError() {
+			// Recognition error - abort rule
+			goto errorExit
+		}
+	}
+	p.SetState(2424)
+	p.GetErrorHandler().Sync(p)
+	if p.HasError() {
+		goto errorExit
+	}
+
+	switch p.GetTokenStream().LA(1) {
+	case KQLParserWHERE, KQLParserSEARCH, KQLParserTAKE, KQLParserDISTINCT, KQLParserCOUNT, KQLParserPROJECT, KQLParserEXTEND, KQLParserPARSE, KQLParserSORT, KQLParserTOP, KQLParserSUMMARIZE, KQLParserJOIN, KQLParserLOOKUP, KQLParserUNION, KQLParserAS, KQLParserEVALUATE, KQLParserRANGE, KQLParserPRINT, KQLParserRENDER, KQLParserLET, KQLParserSET, KQLParserKIND, KQLParserINNER, KQLParserOUTER, KQLParserLEFT, KQLParserRIGHT, KQLParserASC, KQLParserDESC, KQLParserBY, KQLParserON, KQLParserWITH, KQLParserOF, KQLParserTO, KQLParserFROM, KQLParserSTEP, KQLParserDEFAULT, KQLParserTRUE, KQLParserFALSE, KQLParserTYPE_BOOL, KQLParserTYPE_DATETIME, KQLParserTYPE_DECIMAL, KQLParserTYPE_DOUBLE, KQLParserTYPE_DYNAMIC, KQLParserTYPE_GUID, KQLParserTYPE_INT, KQLParserTYPE_LONG, KQLParserTYPE_REAL, KQLParserTYPE_STRING, KQLParserTYPE_TIMESPAN, KQLParserINT_NUMBER, KQLParserIDENTIFIER:
+		{
+			p.SetState(2418)
 			p.TypeSpecifier()
 		}
-		p.SetState(2418)
+		p.SetState(2421)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
@@ -42935,7 +42969,7 @@ func (p *KQLParser) FunctionParameter() (localctx IFunctionParameterContext) {
 
 		if _la == KQLParserASSIGN {
 			{
-				p.SetState(2416)
+				p.SetState(2419)
 				p.Match(KQLParserASSIGN)
 				if p.HasError() {
 					// Recognition error - abort rule
@@ -42943,7 +42977,7 @@ func (p *KQLParser) FunctionParameter() (localctx IFunctionParameterContext) {
 				}
 			}
 			{
-				p.SetState(2417)
+				p.SetState(2420)
 				p.Expression()
 			}
 
@@ -42951,7 +42985,7 @@ func (p *KQLParser) FunctionParameter() (localctx IFunctionParameterContext) {
 
 	case KQLParserLPAREN:
 		{
-			p.SetState(2420)
+			p.SetState(2423)
 			p.TabularParameterType()
 		}
 
@@ -42984,12 +43018,14 @@ type ITabularParameterTypeContext interface {
 	LPAREN() antlr.TerminalNode
 	RPAREN() antlr.TerminalNode
 	STAR() antlr.TerminalNode
-	AllIdentifier() []IIdentifierContext
-	Identifier(i int) IIdentifierContext
 	AllCOLON() []antlr.TerminalNode
 	COLON(i int) antlr.TerminalNode
 	AllTypeSpecifier() []ITypeSpecifierContext
 	TypeSpecifier(i int) ITypeSpecifierContext
+	AllIdentifier() []IIdentifierContext
+	Identifier(i int) IIdentifierContext
+	AllQUOTED_IDENTIFIER() []antlr.TerminalNode
+	QUOTED_IDENTIFIER(i int) antlr.TerminalNode
 	AllCOMMA() []antlr.TerminalNode
 	COMMA(i int) antlr.TerminalNode
 
@@ -43041,47 +43077,6 @@ func (s *TabularParameterTypeContext) STAR() antlr.TerminalNode {
 	return s.GetToken(KQLParserSTAR, 0)
 }
 
-func (s *TabularParameterTypeContext) AllIdentifier() []IIdentifierContext {
-	children := s.GetChildren()
-	len := 0
-	for _, ctx := range children {
-		if _, ok := ctx.(IIdentifierContext); ok {
-			len++
-		}
-	}
-
-	tst := make([]IIdentifierContext, len)
-	i := 0
-	for _, ctx := range children {
-		if t, ok := ctx.(IIdentifierContext); ok {
-			tst[i] = t.(IIdentifierContext)
-			i++
-		}
-	}
-
-	return tst
-}
-
-func (s *TabularParameterTypeContext) Identifier(i int) IIdentifierContext {
-	var t antlr.RuleContext
-	j := 0
-	for _, ctx := range s.GetChildren() {
-		if _, ok := ctx.(IIdentifierContext); ok {
-			if j == i {
-				t = ctx.(antlr.RuleContext)
-				break
-			}
-			j++
-		}
-	}
-
-	if t == nil {
-		return nil
-	}
-
-	return t.(IIdentifierContext)
-}
-
 func (s *TabularParameterTypeContext) AllCOLON() []antlr.TerminalNode {
 	return s.GetTokens(KQLParserCOLON)
 }
@@ -43131,6 +43126,55 @@ func (s *TabularParameterTypeContext) TypeSpecifier(i int) ITypeSpecifierContext
 	return t.(ITypeSpecifierContext)
 }
 
+func (s *TabularParameterTypeContext) AllIdentifier() []IIdentifierContext {
+	children := s.GetChildren()
+	len := 0
+	for _, ctx := range children {
+		if _, ok := ctx.(IIdentifierContext); ok {
+			len++
+		}
+	}
+
+	tst := make([]IIdentifierContext, len)
+	i := 0
+	for _, ctx := range children {
+		if t, ok := ctx.(IIdentifierContext); ok {
+			tst[i] = t.(IIdentifierContext)
+			i++
+		}
+	}
+
+	return tst
+}
+
+func (s *TabularParameterTypeContext) Identifier(i int) IIdentifierContext {
+	var t antlr.RuleContext
+	j := 0
+	for _, ctx := range s.GetChildren() {
+		if _, ok := ctx.(IIdentifierContext); ok {
+			if j == i {
+				t = ctx.(antlr.RuleContext)
+				break
+			}
+			j++
+		}
+	}
+
+	if t == nil {
+		return nil
+	}
+
+	return t.(IIdentifierContext)
+}
+
+func (s *TabularParameterTypeContext) AllQUOTED_IDENTIFIER() []antlr.TerminalNode {
+	return s.GetTokens(KQLParserQUOTED_IDENTIFIER)
+}
+
+func (s *TabularParameterTypeContext) QUOTED_IDENTIFIER(i int) antlr.TerminalNode {
+	return s.GetToken(KQLParserQUOTED_IDENTIFIER, i)
+}
+
 func (s *TabularParameterTypeContext) AllCOMMA() []antlr.TerminalNode {
 	return s.GetTokens(KQLParserCOMMA)
 }
@@ -43176,14 +43220,14 @@ func (p *KQLParser) TabularParameterType() (localctx ITabularParameterTypeContex
 
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(2423)
+		p.SetState(2426)
 		p.Match(KQLParserLPAREN)
 		if p.HasError() {
 			// Recognition error - abort rule
 			goto errorExit
 		}
 	}
-	p.SetState(2438)
+	p.SetState(2446)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -43192,7 +43236,7 @@ func (p *KQLParser) TabularParameterType() (localctx ITabularParameterTypeContex
 	switch p.GetTokenStream().LA(1) {
 	case KQLParserSTAR:
 		{
-			p.SetState(2424)
+			p.SetState(2427)
 			p.Match(KQLParserSTAR)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43200,13 +43244,36 @@ func (p *KQLParser) TabularParameterType() (localctx ITabularParameterTypeContex
 			}
 		}
 
-	case KQLParserWHERE, KQLParserSEARCH, KQLParserTAKE, KQLParserDISTINCT, KQLParserCOUNT, KQLParserPROJECT, KQLParserEXTEND, KQLParserPARSE, KQLParserSORT, KQLParserTOP, KQLParserSUMMARIZE, KQLParserJOIN, KQLParserLOOKUP, KQLParserUNION, KQLParserAS, KQLParserEVALUATE, KQLParserRANGE, KQLParserPRINT, KQLParserRENDER, KQLParserLET, KQLParserSET, KQLParserKIND, KQLParserINNER, KQLParserOUTER, KQLParserLEFT, KQLParserRIGHT, KQLParserASC, KQLParserDESC, KQLParserBY, KQLParserON, KQLParserWITH, KQLParserOF, KQLParserTO, KQLParserFROM, KQLParserSTEP, KQLParserDEFAULT, KQLParserTRUE, KQLParserFALSE, KQLParserTYPE_BOOL, KQLParserTYPE_DATETIME, KQLParserTYPE_DECIMAL, KQLParserTYPE_DOUBLE, KQLParserTYPE_DYNAMIC, KQLParserTYPE_GUID, KQLParserTYPE_INT, KQLParserTYPE_LONG, KQLParserTYPE_REAL, KQLParserTYPE_STRING, KQLParserTYPE_TIMESPAN, KQLParserINT_NUMBER, KQLParserIDENTIFIER:
-		{
-			p.SetState(2425)
-			p.Identifier()
+	case KQLParserWHERE, KQLParserSEARCH, KQLParserTAKE, KQLParserDISTINCT, KQLParserCOUNT, KQLParserPROJECT, KQLParserEXTEND, KQLParserPARSE, KQLParserSORT, KQLParserTOP, KQLParserSUMMARIZE, KQLParserJOIN, KQLParserLOOKUP, KQLParserUNION, KQLParserAS, KQLParserEVALUATE, KQLParserRANGE, KQLParserPRINT, KQLParserRENDER, KQLParserLET, KQLParserSET, KQLParserKIND, KQLParserINNER, KQLParserOUTER, KQLParserLEFT, KQLParserRIGHT, KQLParserASC, KQLParserDESC, KQLParserBY, KQLParserON, KQLParserWITH, KQLParserOF, KQLParserTO, KQLParserFROM, KQLParserSTEP, KQLParserDEFAULT, KQLParserTRUE, KQLParserFALSE, KQLParserTYPE_BOOL, KQLParserTYPE_DATETIME, KQLParserTYPE_DECIMAL, KQLParserTYPE_DOUBLE, KQLParserTYPE_DYNAMIC, KQLParserTYPE_GUID, KQLParserTYPE_INT, KQLParserTYPE_LONG, KQLParserTYPE_REAL, KQLParserTYPE_STRING, KQLParserTYPE_TIMESPAN, KQLParserINT_NUMBER, KQLParserIDENTIFIER, KQLParserQUOTED_IDENTIFIER:
+		p.SetState(2430)
+		p.GetErrorHandler().Sync(p)
+		if p.HasError() {
+			goto errorExit
+		}
+
+		switch p.GetTokenStream().LA(1) {
+		case KQLParserWHERE, KQLParserSEARCH, KQLParserTAKE, KQLParserDISTINCT, KQLParserCOUNT, KQLParserPROJECT, KQLParserEXTEND, KQLParserPARSE, KQLParserSORT, KQLParserTOP, KQLParserSUMMARIZE, KQLParserJOIN, KQLParserLOOKUP, KQLParserUNION, KQLParserAS, KQLParserEVALUATE, KQLParserRANGE, KQLParserPRINT, KQLParserRENDER, KQLParserLET, KQLParserSET, KQLParserKIND, KQLParserINNER, KQLParserOUTER, KQLParserLEFT, KQLParserRIGHT, KQLParserASC, KQLParserDESC, KQLParserBY, KQLParserON, KQLParserWITH, KQLParserOF, KQLParserTO, KQLParserFROM, KQLParserSTEP, KQLParserDEFAULT, KQLParserTRUE, KQLParserFALSE, KQLParserTYPE_BOOL, KQLParserTYPE_DATETIME, KQLParserTYPE_DECIMAL, KQLParserTYPE_DOUBLE, KQLParserTYPE_DYNAMIC, KQLParserTYPE_GUID, KQLParserTYPE_INT, KQLParserTYPE_LONG, KQLParserTYPE_REAL, KQLParserTYPE_STRING, KQLParserTYPE_TIMESPAN, KQLParserINT_NUMBER, KQLParserIDENTIFIER:
+			{
+				p.SetState(2428)
+				p.Identifier()
+			}
+
+		case KQLParserQUOTED_IDENTIFIER:
+			{
+				p.SetState(2429)
+				p.Match(KQLParserQUOTED_IDENTIFIER)
+				if p.HasError() {
+					// Recognition error - abort rule
+					goto errorExit
+				}
+			}
+
+		default:
+			p.SetError(antlr.NewNoViableAltException(p, nil, nil, nil, nil, nil))
+			goto errorExit
 		}
 		{
-			p.SetState(2426)
+			p.SetState(2432)
 			p.Match(KQLParserCOLON)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43214,10 +43281,10 @@ func (p *KQLParser) TabularParameterType() (localctx ITabularParameterTypeContex
 			}
 		}
 		{
-			p.SetState(2427)
+			p.SetState(2433)
 			p.TypeSpecifier()
 		}
-		p.SetState(2435)
+		p.SetState(2443)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
@@ -43226,19 +43293,42 @@ func (p *KQLParser) TabularParameterType() (localctx ITabularParameterTypeContex
 
 		for _la == KQLParserCOMMA {
 			{
-				p.SetState(2428)
+				p.SetState(2434)
 				p.Match(KQLParserCOMMA)
 				if p.HasError() {
 					// Recognition error - abort rule
 					goto errorExit
 				}
 			}
-			{
-				p.SetState(2429)
-				p.Identifier()
+			p.SetState(2437)
+			p.GetErrorHandler().Sync(p)
+			if p.HasError() {
+				goto errorExit
+			}
+
+			switch p.GetTokenStream().LA(1) {
+			case KQLParserWHERE, KQLParserSEARCH, KQLParserTAKE, KQLParserDISTINCT, KQLParserCOUNT, KQLParserPROJECT, KQLParserEXTEND, KQLParserPARSE, KQLParserSORT, KQLParserTOP, KQLParserSUMMARIZE, KQLParserJOIN, KQLParserLOOKUP, KQLParserUNION, KQLParserAS, KQLParserEVALUATE, KQLParserRANGE, KQLParserPRINT, KQLParserRENDER, KQLParserLET, KQLParserSET, KQLParserKIND, KQLParserINNER, KQLParserOUTER, KQLParserLEFT, KQLParserRIGHT, KQLParserASC, KQLParserDESC, KQLParserBY, KQLParserON, KQLParserWITH, KQLParserOF, KQLParserTO, KQLParserFROM, KQLParserSTEP, KQLParserDEFAULT, KQLParserTRUE, KQLParserFALSE, KQLParserTYPE_BOOL, KQLParserTYPE_DATETIME, KQLParserTYPE_DECIMAL, KQLParserTYPE_DOUBLE, KQLParserTYPE_DYNAMIC, KQLParserTYPE_GUID, KQLParserTYPE_INT, KQLParserTYPE_LONG, KQLParserTYPE_REAL, KQLParserTYPE_STRING, KQLParserTYPE_TIMESPAN, KQLParserINT_NUMBER, KQLParserIDENTIFIER:
+				{
+					p.SetState(2435)
+					p.Identifier()
+				}
+
+			case KQLParserQUOTED_IDENTIFIER:
+				{
+					p.SetState(2436)
+					p.Match(KQLParserQUOTED_IDENTIFIER)
+					if p.HasError() {
+						// Recognition error - abort rule
+						goto errorExit
+					}
+				}
+
+			default:
+				p.SetError(antlr.NewNoViableAltException(p, nil, nil, nil, nil, nil))
+				goto errorExit
 			}
 			{
-				p.SetState(2430)
+				p.SetState(2439)
 				p.Match(KQLParserCOLON)
 				if p.HasError() {
 					// Recognition error - abort rule
@@ -43246,11 +43336,11 @@ func (p *KQLParser) TabularParameterType() (localctx ITabularParameterTypeContex
 				}
 			}
 			{
-				p.SetState(2431)
+				p.SetState(2440)
 				p.TypeSpecifier()
 			}
 
-			p.SetState(2437)
+			p.SetState(2445)
 			p.GetErrorHandler().Sync(p)
 			if p.HasError() {
 				goto errorExit
@@ -43263,7 +43353,7 @@ func (p *KQLParser) TabularParameterType() (localctx ITabularParameterTypeContex
 		goto errorExit
 	}
 	{
-		p.SetState(2440)
+		p.SetState(2448)
 		p.Match(KQLParserRPAREN)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -43434,17 +43524,17 @@ func (s *TypeSpecifierContext) Accept(visitor antlr.ParseTreeVisitor) interface{
 func (p *KQLParser) TypeSpecifier() (localctx ITypeSpecifierContext) {
 	localctx = NewTypeSpecifierContext(p, p.GetParserRuleContext(), p.GetState())
 	p.EnterRule(localctx, 384, KQLParserRULE_typeSpecifier)
-	p.SetState(2454)
+	p.SetState(2462)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
 	}
 
-	switch p.GetInterpreter().AdaptivePredict(p.BaseParser, p.GetTokenStream(), 270, p.GetParserRuleContext()) {
+	switch p.GetInterpreter().AdaptivePredict(p.BaseParser, p.GetTokenStream(), 273, p.GetParserRuleContext()) {
 	case 1:
 		p.EnterOuterAlt(localctx, 1)
 		{
-			p.SetState(2442)
+			p.SetState(2450)
 			p.Match(KQLParserTYPE_BOOL)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43455,7 +43545,7 @@ func (p *KQLParser) TypeSpecifier() (localctx ITypeSpecifierContext) {
 	case 2:
 		p.EnterOuterAlt(localctx, 2)
 		{
-			p.SetState(2443)
+			p.SetState(2451)
 			p.Match(KQLParserTYPE_DATETIME)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43466,7 +43556,7 @@ func (p *KQLParser) TypeSpecifier() (localctx ITypeSpecifierContext) {
 	case 3:
 		p.EnterOuterAlt(localctx, 3)
 		{
-			p.SetState(2444)
+			p.SetState(2452)
 			p.Match(KQLParserTYPE_DECIMAL)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43477,7 +43567,7 @@ func (p *KQLParser) TypeSpecifier() (localctx ITypeSpecifierContext) {
 	case 4:
 		p.EnterOuterAlt(localctx, 4)
 		{
-			p.SetState(2445)
+			p.SetState(2453)
 			p.Match(KQLParserTYPE_DOUBLE)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43488,7 +43578,7 @@ func (p *KQLParser) TypeSpecifier() (localctx ITypeSpecifierContext) {
 	case 5:
 		p.EnterOuterAlt(localctx, 5)
 		{
-			p.SetState(2446)
+			p.SetState(2454)
 			p.Match(KQLParserTYPE_DYNAMIC)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43499,7 +43589,7 @@ func (p *KQLParser) TypeSpecifier() (localctx ITypeSpecifierContext) {
 	case 6:
 		p.EnterOuterAlt(localctx, 6)
 		{
-			p.SetState(2447)
+			p.SetState(2455)
 			p.Match(KQLParserTYPE_GUID)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43510,7 +43600,7 @@ func (p *KQLParser) TypeSpecifier() (localctx ITypeSpecifierContext) {
 	case 7:
 		p.EnterOuterAlt(localctx, 7)
 		{
-			p.SetState(2448)
+			p.SetState(2456)
 			p.Match(KQLParserTYPE_INT)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43521,7 +43611,7 @@ func (p *KQLParser) TypeSpecifier() (localctx ITypeSpecifierContext) {
 	case 8:
 		p.EnterOuterAlt(localctx, 8)
 		{
-			p.SetState(2449)
+			p.SetState(2457)
 			p.Match(KQLParserTYPE_LONG)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43532,7 +43622,7 @@ func (p *KQLParser) TypeSpecifier() (localctx ITypeSpecifierContext) {
 	case 9:
 		p.EnterOuterAlt(localctx, 9)
 		{
-			p.SetState(2450)
+			p.SetState(2458)
 			p.Match(KQLParserTYPE_REAL)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43543,7 +43633,7 @@ func (p *KQLParser) TypeSpecifier() (localctx ITypeSpecifierContext) {
 	case 10:
 		p.EnterOuterAlt(localctx, 10)
 		{
-			p.SetState(2451)
+			p.SetState(2459)
 			p.Match(KQLParserTYPE_STRING)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43554,7 +43644,7 @@ func (p *KQLParser) TypeSpecifier() (localctx ITypeSpecifierContext) {
 	case 11:
 		p.EnterOuterAlt(localctx, 11)
 		{
-			p.SetState(2452)
+			p.SetState(2460)
 			p.Match(KQLParserTYPE_TIMESPAN)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43565,7 +43655,7 @@ func (p *KQLParser) TypeSpecifier() (localctx ITypeSpecifierContext) {
 	case 12:
 		p.EnterOuterAlt(localctx, 12)
 		{
-			p.SetState(2453)
+			p.SetState(2461)
 			p.Identifier()
 		}
 
@@ -43751,7 +43841,7 @@ func (s *LiteralContext) Accept(visitor antlr.ParseTreeVisitor) interface{} {
 func (p *KQLParser) Literal() (localctx ILiteralContext) {
 	localctx = NewLiteralContext(p, p.GetParserRuleContext(), p.GetState())
 	p.EnterRule(localctx, 386, KQLParserRULE_literal)
-	p.SetState(2471)
+	p.SetState(2479)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -43761,7 +43851,7 @@ func (p *KQLParser) Literal() (localctx ILiteralContext) {
 	case KQLParserSTRING_LITERAL:
 		p.EnterOuterAlt(localctx, 1)
 		{
-			p.SetState(2456)
+			p.SetState(2464)
 			p.Match(KQLParserSTRING_LITERAL)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43772,7 +43862,7 @@ func (p *KQLParser) Literal() (localctx ILiteralContext) {
 	case KQLParserVERBATIM_STRING:
 		p.EnterOuterAlt(localctx, 2)
 		{
-			p.SetState(2457)
+			p.SetState(2465)
 			p.Match(KQLParserVERBATIM_STRING)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43783,7 +43873,7 @@ func (p *KQLParser) Literal() (localctx ILiteralContext) {
 	case KQLParserMULTILINE_STRING:
 		p.EnterOuterAlt(localctx, 3)
 		{
-			p.SetState(2458)
+			p.SetState(2466)
 			p.Match(KQLParserMULTILINE_STRING)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43794,7 +43884,7 @@ func (p *KQLParser) Literal() (localctx ILiteralContext) {
 	case KQLParserINT_NUMBER:
 		p.EnterOuterAlt(localctx, 4)
 		{
-			p.SetState(2459)
+			p.SetState(2467)
 			p.Match(KQLParserINT_NUMBER)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43805,7 +43895,7 @@ func (p *KQLParser) Literal() (localctx ILiteralContext) {
 	case KQLParserLONG_NUMBER:
 		p.EnterOuterAlt(localctx, 5)
 		{
-			p.SetState(2460)
+			p.SetState(2468)
 			p.Match(KQLParserLONG_NUMBER)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43816,7 +43906,7 @@ func (p *KQLParser) Literal() (localctx ILiteralContext) {
 	case KQLParserREAL_NUMBER:
 		p.EnterOuterAlt(localctx, 6)
 		{
-			p.SetState(2461)
+			p.SetState(2469)
 			p.Match(KQLParserREAL_NUMBER)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43827,7 +43917,7 @@ func (p *KQLParser) Literal() (localctx ILiteralContext) {
 	case KQLParserDECIMAL_NUMBER:
 		p.EnterOuterAlt(localctx, 7)
 		{
-			p.SetState(2462)
+			p.SetState(2470)
 			p.Match(KQLParserDECIMAL_NUMBER)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43838,7 +43928,7 @@ func (p *KQLParser) Literal() (localctx ILiteralContext) {
 	case KQLParserHEX_NUMBER:
 		p.EnterOuterAlt(localctx, 8)
 		{
-			p.SetState(2463)
+			p.SetState(2471)
 			p.Match(KQLParserHEX_NUMBER)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43849,14 +43939,14 @@ func (p *KQLParser) Literal() (localctx ILiteralContext) {
 	case KQLParserTRUE, KQLParserFALSE:
 		p.EnterOuterAlt(localctx, 9)
 		{
-			p.SetState(2464)
+			p.SetState(2472)
 			p.BooleanLiteral()
 		}
 
 	case KQLParserNULL:
 		p.EnterOuterAlt(localctx, 10)
 		{
-			p.SetState(2465)
+			p.SetState(2473)
 			p.Match(KQLParserNULL)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43867,7 +43957,7 @@ func (p *KQLParser) Literal() (localctx ILiteralContext) {
 	case KQLParserDATETIME_LITERAL:
 		p.EnterOuterAlt(localctx, 11)
 		{
-			p.SetState(2466)
+			p.SetState(2474)
 			p.Match(KQLParserDATETIME_LITERAL)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43878,7 +43968,7 @@ func (p *KQLParser) Literal() (localctx ILiteralContext) {
 	case KQLParserTIMESPAN_LITERAL:
 		p.EnterOuterAlt(localctx, 12)
 		{
-			p.SetState(2467)
+			p.SetState(2475)
 			p.Match(KQLParserTIMESPAN_LITERAL)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43889,7 +43979,7 @@ func (p *KQLParser) Literal() (localctx ILiteralContext) {
 	case KQLParserTIMESPAN_SHORT:
 		p.EnterOuterAlt(localctx, 13)
 		{
-			p.SetState(2468)
+			p.SetState(2476)
 			p.Match(KQLParserTIMESPAN_SHORT)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43900,7 +43990,7 @@ func (p *KQLParser) Literal() (localctx ILiteralContext) {
 	case KQLParserGUID_LITERAL:
 		p.EnterOuterAlt(localctx, 14)
 		{
-			p.SetState(2469)
+			p.SetState(2477)
 			p.Match(KQLParserGUID_LITERAL)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -43911,7 +44001,7 @@ func (p *KQLParser) Literal() (localctx ILiteralContext) {
 	case KQLParserDYNAMIC_LITERAL:
 		p.EnterOuterAlt(localctx, 15)
 		{
-			p.SetState(2470)
+			p.SetState(2478)
 			p.Match(KQLParserDYNAMIC_LITERAL)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -44033,7 +44123,7 @@ func (p *KQLParser) BooleanLiteral() (localctx IBooleanLiteralContext) {
 
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(2473)
+		p.SetState(2481)
 		_la = p.GetTokenStream().LA(1)
 
 		if !(_la == KQLParserTRUE || _la == KQLParserFALSE) {
@@ -44394,7 +44484,7 @@ func (p *KQLParser) Identifier() (localctx IIdentifierContext) {
 
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(2475)
+		p.SetState(2483)
 		_la = p.GetTokenStream().LA(1)
 
 		if !(((int64((_la-1)) & ^0x3f) == 0 && ((int64(1)<<(_la-1))&-861298014345919093) != 0) || ((int64((_la-142)) & ^0x3f) == 0 && ((int64(1)<<(_la-142))&-6881517616649723933) != 0)) {
@@ -44553,22 +44643,22 @@ func (p *KQLParser) IdentifierList() (localctx IIdentifierListContext) {
 
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(2477)
+		p.SetState(2485)
 		p.Identifier()
 	}
-	p.SetState(2482)
+	p.SetState(2490)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
 	}
-	_alt = p.GetInterpreter().AdaptivePredict(p.BaseParser, p.GetTokenStream(), 272, p.GetParserRuleContext())
+	_alt = p.GetInterpreter().AdaptivePredict(p.BaseParser, p.GetTokenStream(), 275, p.GetParserRuleContext())
 	if p.HasError() {
 		goto errorExit
 	}
 	for _alt != 2 && _alt != antlr.ATNInvalidAltNumber {
 		if _alt == 1 {
 			{
-				p.SetState(2478)
+				p.SetState(2486)
 				p.Match(KQLParserCOMMA)
 				if p.HasError() {
 					// Recognition error - abort rule
@@ -44576,17 +44666,17 @@ func (p *KQLParser) IdentifierList() (localctx IIdentifierListContext) {
 				}
 			}
 			{
-				p.SetState(2479)
+				p.SetState(2487)
 				p.Identifier()
 			}
 
 		}
-		p.SetState(2484)
+		p.SetState(2492)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
 		}
-		_alt = p.GetInterpreter().AdaptivePredict(p.BaseParser, p.GetTokenStream(), 272, p.GetParserRuleContext())
+		_alt = p.GetInterpreter().AdaptivePredict(p.BaseParser, p.GetTokenStream(), 275, p.GetParserRuleContext())
 		if p.HasError() {
 			goto errorExit
 		}
@@ -44740,10 +44830,10 @@ func (p *KQLParser) ExpressionList() (localctx IExpressionListContext) {
 
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(2485)
+		p.SetState(2493)
 		p.Expression()
 	}
-	p.SetState(2490)
+	p.SetState(2498)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -44752,7 +44842,7 @@ func (p *KQLParser) ExpressionList() (localctx IExpressionListContext) {
 
 	for _la == KQLParserCOMMA {
 		{
-			p.SetState(2486)
+			p.SetState(2494)
 			p.Match(KQLParserCOMMA)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -44760,11 +44850,11 @@ func (p *KQLParser) ExpressionList() (localctx IExpressionListContext) {
 			}
 		}
 		{
-			p.SetState(2487)
+			p.SetState(2495)
 			p.Expression()
 		}
 
-		p.SetState(2492)
+		p.SetState(2500)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
@@ -44973,11 +45063,11 @@ func (p *KQLParser) ScanStepAssignments() (localctx IScanStepAssignmentsContext)
 
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(2493)
+		p.SetState(2501)
 		p.Identifier()
 	}
 	{
-		p.SetState(2494)
+		p.SetState(2502)
 		p.Match(KQLParserASSIGN)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -44985,10 +45075,10 @@ func (p *KQLParser) ScanStepAssignments() (localctx IScanStepAssignmentsContext)
 		}
 	}
 	{
-		p.SetState(2495)
+		p.SetState(2503)
 		p.Expression()
 	}
-	p.SetState(2503)
+	p.SetState(2511)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -44997,7 +45087,7 @@ func (p *KQLParser) ScanStepAssignments() (localctx IScanStepAssignmentsContext)
 
 	for _la == KQLParserCOMMA {
 		{
-			p.SetState(2496)
+			p.SetState(2504)
 			p.Match(KQLParserCOMMA)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -45005,11 +45095,11 @@ func (p *KQLParser) ScanStepAssignments() (localctx IScanStepAssignmentsContext)
 			}
 		}
 		{
-			p.SetState(2497)
+			p.SetState(2505)
 			p.Identifier()
 		}
 		{
-			p.SetState(2498)
+			p.SetState(2506)
 			p.Match(KQLParserASSIGN)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -45017,11 +45107,11 @@ func (p *KQLParser) ScanStepAssignments() (localctx IScanStepAssignmentsContext)
 			}
 		}
 		{
-			p.SetState(2499)
+			p.SetState(2507)
 			p.Expression()
 		}
 
-		p.SetState(2505)
+		p.SetState(2513)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
@@ -45177,22 +45267,22 @@ func (p *KQLParser) ImplicitInputOperators() (localctx IImplicitInputOperatorsCo
 
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(2506)
+		p.SetState(2514)
 		p.TabularOperator()
 	}
-	p.SetState(2511)
+	p.SetState(2519)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
 	}
-	_alt = p.GetInterpreter().AdaptivePredict(p.BaseParser, p.GetTokenStream(), 275, p.GetParserRuleContext())
+	_alt = p.GetInterpreter().AdaptivePredict(p.BaseParser, p.GetTokenStream(), 278, p.GetParserRuleContext())
 	if p.HasError() {
 		goto errorExit
 	}
 	for _alt != 2 && _alt != antlr.ATNInvalidAltNumber {
 		if _alt == 1 {
 			{
-				p.SetState(2507)
+				p.SetState(2515)
 				p.Match(KQLParserPIPE)
 				if p.HasError() {
 					// Recognition error - abort rule
@@ -45200,17 +45290,17 @@ func (p *KQLParser) ImplicitInputOperators() (localctx IImplicitInputOperatorsCo
 				}
 			}
 			{
-				p.SetState(2508)
+				p.SetState(2516)
 				p.TabularOperator()
 			}
 
 		}
-		p.SetState(2513)
+		p.SetState(2521)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
 		}
-		_alt = p.GetInterpreter().AdaptivePredict(p.BaseParser, p.GetTokenStream(), 275, p.GetParserRuleContext())
+		_alt = p.GetInterpreter().AdaptivePredict(p.BaseParser, p.GetTokenStream(), 278, p.GetParserRuleContext())
 		if p.HasError() {
 			goto errorExit
 		}

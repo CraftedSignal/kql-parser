@@ -6,21 +6,29 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "2e67aef4f24040c37eb19bebd44edea839ba420eea54a1d12805b6e237e7458e",
-    "scalar_scope_conformance_test.go": "e16115e27be541557b481e02d951fb0175e5fa800619c391238cd1e990496282",
+    "README.md": "57c3836a3bf6fda44c7c2b2eebc942aa2e685506f666d0a6155b11ba23068c92",
+    "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
     "limits_test.go": "409a11d36e625893c90996f46569e8fd41bac1b3c6363217f9c3c44cd3743dfa",
     "PARSING_LIMITS.md": "11f36641aa2b3f31f4288af426df1a376438f44d6b59e725368b3da3b6180215",
-    "tools/kusto-reference-oracle/README.md": "4ecbf480ede8e5b7a73b49d32023791628aa7ad77cfb10ec274eab2943423eab",
+    "tools/kusto-reference-oracle/README.md": "9da03035f416fcafc6c396116c38636f638ae2914d114e9d0271bc40e8b1e1a5",
     "docs/FUZZING.md": "6b5cb7f41ab0551237ae374929c0a1d0c0608f65c3b3dd418cf6ea2681b48f8e",
     ".github/workflows/fuzz.yml": "ba3d0610ceccfd9c695f7bb18ed8fca040656196479a75df7f289a0d81a6a99a",
     "syntax_recovery_expression_test.go": "06f73965a0ef22835440de0423a98d2cf9e7a8f093f9608ab92ac718de225d5c",
     "union_expression_completeness_test.go": "6780b3cc7c47a201b49013ebacdd5822af44e948c9237edd13fcf4d415d72212",
     "parse_where_expression_completeness_test.go": "809ffb17b7c0ac696b790b3a719b1957b0217ced566935e7a9fb542429b0b101",
     "fuzz_failure_test.go": "68bbbbd4e47a0870845e97f21d960dc1f6cbd6344659ff96702be5dd49c4e05a",
-    "fuzz_test.go": "ff1569f596de808f477f52807818c37b52e1bbc06aab3135d1ae8d3bd8f457ec",
-    "let_opaque_dependency_test.go": "2d29ac0add8af0da5b8c10dd376eb23862163495e896b72bf9691558c4f25b9b"
+    "fuzz_test.go": "19d21264ba1cf759461233b59249b93a886dc5cd9482a142ee191768cbab47ea",
+    "let_opaque_dependency_test.go": "2d29ac0add8af0da5b8c10dd376eb23862163495e896b72bf9691558c4f25b9b",
+    "docs/superpowers/specs/2026-12-12-invocation-dataflow.md": "cf9fcc5396bd5cece1f9a30b049a5e8a3ffcf50496398261f8abd72c8f6fdbc5",
+    "invocation_api_contract_test.go": "59015f1ff9853f0c5251c634d765ad5e3af529ac9516518a6174271e196571a9",
+    "invocation_integration_test.go": "9c62029c56eebd491f52467f7823435f4454fd9b7f3792b2f48a16674966795d",
+    "invocation_validation_test.go": "c13cad61c9beef06e30b7e5f0daf21bed7df8c4d7ad3dff896402baf3dd0673e",
+    "tools/kusto-reference-oracle/check-invocation-contract.cjs": "5fed69a72d3c5aeda25a8d2ad317d81c7ebae2ea1007589c44a50d2699f73e6c",
+    "testdata/kusto_invocation_contract.json": "748cbc915f5ce5323238e374cba27852ca755f37aaed6120ce0dba6200ef218a",
+    "query_parameter_invocation_test.go": "327cdb81130294590d4b613b88cba09f7fb0a291d7b72a7638af1fd6e218e68d",
+    "reachable_let_token_budget_regression_test.go": "b47c82bc4d58d19294bac633718ae19be18c7ba67bbd7674f577a75482be6402"
   },
   "capabilities": [
     {
@@ -43,9 +51,9 @@
     },
     {
       "id": "kql.binding-sources",
-      "contract": "Reachable bare-return sources retain declaration-scope classification and physical names, including local lets and captured/formal bindings.",
+      "contract": "Reachable tabular bindings retain lexical declaration identity, physical-source inventory and distinct invocation-owned body/actual graphs for supported evaluations.",
       "declared_status": "partial",
-      "doc_ref": "README.md:62-93; docs/superpowers/specs/2026-12-12-binding-source-contract.md",
+      "doc_ref": "README.md; docs/superpowers/specs/2026-12-12-invocation-dataflow.md",
       "evidence": [
         {
           "path": "binding_source_contract_test.go",
@@ -60,31 +68,47 @@
         {
           "path": "scalar_scope_conformance_test.go",
           "symbol": "TestScalarScopeQuotedFunctionCalls",
-          "what_it_asserts": "Ten shared SDK-accepted call cases check exact T inventory, no predicate incompleteness and only the precisely expected unsupported tabular-UDF dataflow diagnostic across eight APIs."
+          "what_it_asserts": "Ten shared SDK-accepted call cases check exact T inventory and preserved complete predicate controls across eight APIs; supported calls have invocation-owned body flow."
+        },
+        {
+          "path": "invocation_api_contract_test.go",
+          "symbol": "TestInvocationAPIContract",
+          "what_it_asserts": "Eight APIs and typed JSON forms preserve authored spans, default scalar arguments, explicit tabular child ownership, scalar formal environment and qualified foreign field lineage."
         }
       ],
       "evidence_strength": [
         "semantic",
         "shape"
       ],
-      "remaining_gap": "Independent declaration/dataflow graphs and backend catalog binding remain unsupported; unknown physical controls do not assert reference catalog acceptance."
+      "remaining_gap": "Backend catalog/type validation, opaque or recursive evaluation and general execution equivalence remain unsupported; unknown physical controls do not assert reference catalog acceptance."
     },
     {
       "id": "kql.stage-lineage",
       "contract": "Dataflow completeness describes represented stage and field lineage, separately from predicate completeness and query execution.",
       "declared_status": "partial",
-      "doc_ref": "README.md:196-205",
+      "doc_ref": "README.md; docs/superpowers/specs/2026-12-12-invocation-dataflow.md",
       "evidence": [
         {
           "path": "scalar_scope_conformance_test.go",
           "symbol": "checkScalarScopeAPIs",
           "what_it_asserts": "Hidden-dependency cases require incomplete/withheld flow and explicit diagnostics rather than complete unsupported lineage."
+        },
+        {
+          "path": "invocation_integration_test.go",
+          "symbol": "TestInvocationIdentityAndProjectLineage",
+          "what_it_asserts": "Independently authored identity versus project controls require a carried actual extra column to resolve to its owner or be absent after projection."
+        },
+        {
+          "path": "invocation_validation_test.go",
+          "symbol": "TestInvocationConstructedStructuralCorruption",
+          "what_it_asserts": "Constructed malformed ownership, paths, cycles, formal identity and reused body pointers deliberately fail structural validation."
         }
       ],
       "evidence_strength": [
+        "semantic",
         "shape"
       ],
-      "remaining_gap": "This source sample does not evaluate aggregation, joins, multiplicity, ordering or all stage-binding transformations."
+      "remaining_gap": "These bounded ownership/lineage controls do not establish all aggregation, join, multiplicity, ordering or backend semantics."
     },
     {
       "id": "kql.incomplete",
@@ -116,6 +140,16 @@
           "path": "let_opaque_dependency_test.go",
           "symbol": "TestOpaqueLetFunctionBodySyntaxProof",
           "what_it_asserts": "A complete original function body proves LET syntax without treating quoted binding identities as syntax; malformed bodies, trailing tokens and coalesced client-parameter bodies supply no proof."
+        },
+        {
+          "path": "invocation_api_contract_test.go",
+          "symbol": "TestInvocationAPIContract",
+          "what_it_asserts": "A represented function-body filter retains its scoped scalar and root local condition while withholding the authoritative root expression across eight APIs and typed JSON forms."
+        },
+        {
+          "path": "query_parameter_invocation_test.go",
+          "symbol": "TestQueryParameterInvocationOwnershipBoundaries",
+          "what_it_asserts": "Declared external parameters in scalar/tabular actuals, captured bodies and nested scopes withhold all owned semantic structures across eight APIs; exact lexical shadows and member/property controls retain ownership."
         }
       ],
       "evidence_strength": [
@@ -138,6 +172,21 @@
           "path": "limits_test.go",
           "symbol": "TestExtractContextRejectsCanceledRequest",
           "what_it_asserts": "Canceled context returns errors without conditions."
+        },
+        {
+          "path": "invocation_api_contract_test.go",
+          "symbol": "TestInvocationRequestBounds",
+          "what_it_asserts": "Invocation queries under cancellation and tiny work/metadata/output limits publish diagnostics without partial conditions, dataflow or binding graph across context and declaration variants."
+        },
+        {
+          "path": "query_parameter_invocation_test.go",
+          "symbol": "TestQueryParameterInvocationTraversalRequestBounds",
+          "what_it_asserts": "Parameter ownership traversal uses the shared request budget: exact work threshold succeeds, one less fails atomically, and canceled variants expose no partial authority."
+        },
+        {
+          "path": "reachable_let_token_budget_regression_test.go",
+          "symbol": "TestReachableLetFilterScansStillHonorBudgets",
+          "what_it_asserts": "Canonical token reuse retains all200 body predicates within1000 tokens; two reached evaluations share a real1618-token allowance and one-less rejection with no partial graph/flow. Work limits and cancellation remain enforced."
         }
       ],
       "evidence_strength": [
@@ -170,6 +219,11 @@
           "path": "fuzz_test.go",
           "symbol": "FuzzKQLParser",
           "what_it_asserts": "Arbitrary-input mutation fails on unexpected public panic-recovery diagnostics instead of accepting any non-nil result."
+        },
+        {
+          "path": "tools/kusto-reference-oracle/check-invocation-contract.cjs",
+          "symbol": "checkInvocationContract",
+          "what_it_asserts": "Pinned Microsoft SDK checks14 authored expected diagnostic, accepted schema, invoke actual/formal mapping and formal symbol-identity controls; recovery/mapping-only result types cannot establish schema."
         }
       ],
       "evidence_strength": [

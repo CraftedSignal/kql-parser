@@ -93,11 +93,24 @@ nested captures under ASCII, builtin-lookalike, keyword, space, dot, Unicode,
 and escaped declaration/reference spellings. The pinned SDK checks their syntax
 and binding acceptance. Independently authored Go expectations require exactly
 physical source `T` across all eight APIs, excluding unused/shadowed `U`, with
-no predicate incompleteness or syntax/recovery errors. The exact existing
-unsupported tabular-UDF dataflow diagnostic remains: acceptance and source
-inventory do not claim represented UDF dataflow or execution semantics.
+no predicate incompleteness or syntax/recovery errors. Supported tabular calls
+also retain invocation-owned body dataflow. Acceptance and source inventory do
+not establish backend execution semantics.
 A separate Go-only control preserves a physical name before a later declaration;
 reference binding for that unknown source would need a server catalog.
+
+The same mandatory checker runs `check-invocation-contract.cjs` against the
+14 independently authored cases in `testdata/kusto_invocation_contract.json`.
+These check exact diagnostic codes, accepted carried-column schemas, actual to
+formal mapping for implicit `invoke` inputs and written positional/named
+arguments, and keyword/quoted formal declaration identity. Alias and nested-call
+controls distinguish restricted formal access inside a function from carried
+columns visible after return. Rejected queries never supply an expected schema:
+their SDK `ResultType` may contain recovery metadata. One explicitly labeled
+mapping-only case records that the SDK maps a written table expression to a
+scalar formal without diagnosing the type; it makes no backend validity claim.
+Go invocation tests independently assert graph ownership, field lineage and
+completeness rather than deriving expectations from SDK output.
 
 ```sh
 npm run generate:scalar-scopes --prefix tools/kusto-reference-oracle

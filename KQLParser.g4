@@ -1396,11 +1396,11 @@ functionParameters
     ;
 
 functionParameter
-    : identifier COLON (typeSpecifier (ASSIGN expression)? | tabularParameterType)
+    : (identifier | QUOTED_IDENTIFIER) COLON (typeSpecifier (ASSIGN expression)? | tabularParameterType)
     ;
 
 tabularParameterType
-    : LPAREN (STAR | identifier COLON typeSpecifier (COMMA identifier COLON typeSpecifier)*) RPAREN
+    : LPAREN (STAR | (identifier | QUOTED_IDENTIFIER) COLON typeSpecifier (COMMA (identifier | QUOTED_IDENTIFIER) COLON typeSpecifier)*) RPAREN
     ;
 
 // -----------------------------------------------------------------------------

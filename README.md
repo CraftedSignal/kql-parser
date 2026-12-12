@@ -68,9 +68,9 @@ inventories retain these bindings rather than inventing a physical source named
 The existing conservative substitution policy still applies: references not
 proven safe for literal substitution remain complete `BooleanScalar` predicates
 with their authored text. Duplicate identities, shadowing, function scopes, and
-nonliteral calculations are not evaluated. Recursive child extraction inherits
-only the lexical binding inventory, without fabricated declarations or values;
-local shadowing stays conservative. A quoted and unquoted spelling of
+nonliteral calculations are not evaluated. Recursive child extraction retains
+the lexical environment and invocation ownership without substituting formal
+arguments or captured values. A quoted and unquoted spelling of
 the same identifier share an identity; differently cased names remain distinct
 in semantic binding lookup. Unsupported quoted declaration shapes produce a
 diagnostic instead of fabricated field operands. Header scans and identity
@@ -78,10 +78,10 @@ decoding share the request's work/input/cancellation bounds. Datasource-name
 case policy remains a separate compatibility behavior. See Microsoft's
 [let-name syntax and scope](https://learn.microsoft.com/en-us/kusto/query/let-statement).
 
-Reachable tabular `let` declarations do not yet have independent predicate or
-output dataflow graphs. Their filters remain explicitly unowned candidates;
+Supported reachable tabular `let` evaluations have independent predicate and
+output graphs in `BindingGraph`. Their filters belong to their evaluation body;
 they never become leaves of the root Boolean expression. An unsupported
-reachable RHS can also hide dependencies without containing its own filter,
+reachable RHS can still hide dependencies without containing its own filter,
 for example `let Hidden=T|where Y==2; let Rows=(Hidden)[abc]; Rows|where X==1`.
 Possible binding references in opaque indexed, dotted, or function sources
 withhold the complete root expression and retain the ownership diagnostic.
@@ -89,8 +89,8 @@ These lexical possibilities do not create dependency edges or promote hidden
 conditions. Known literal bindings, strings, comments, unused declarations,
 and declarations shadowed before use do not create such uncertainty. A plain
 indexed physical source without a declaration reference retains its separate
-opaque dataflow treatment. Declaration occurrence IDs, independent declaration
-graphs, and graph edges through these opaque forms remain unsupported.
+opaque dataflow treatment. The binding graph preserves declaration and call
+occurrence identities; graph edges through these opaque forms remain unsupported.
 
 Lookup RHS normalization recognizes `union` at tabular operator positions, not
 inside table or column names such as `UnionEvents` or `unionKey`. These ordinary
@@ -283,6 +283,35 @@ does not model hierarchical aggregation semantics. See Microsoft's
 [top-nested syntax](https://learn.microsoft.com/en-us/kusto/query/top-nested-operator).
 
 `ExtractConditions` and `AnalyzeQuery` expose an additive `Dataflow` graph.
+Supported reachable tabular lets and query-defined function calls also populate
+`BindingGraph` (`binding_graph` in JSON), including on the context and declaration
+API variants. The outer binding graph owns lexical declarations, captured
+environments and distinct invocation frames. Each frame owns its body result;
+explicit tabular arguments own child query results, while `invoke` supplies its
+pipeline input through an explicit scope reference. Repeated calls have separate
+frames even when they use the same declaration.
+Scalar predicates with a published `EnvironmentID` also retain their owning
+lexical metadata in `BindingGraph`, even when no tabular invocation is present.
+Scalar-only results can omit this optional identity and graph.
+
+Graph IDs are local to their owning result. Cross-result `ScopeReference.QueryPath`
+values are absolute paths such as `/binding_graph/invocations/0/body` or `/` for
+the outer result; existing relative join paths remain supported.
+`FieldBindingRef.ScopeID` identifies the local read scope, and `BindingQueryPath`
+qualifies a `BindingID` owned by another result. Parameter scopes keep their
+declared readable fields separate from the carried actual rowset. For example,
+`let F=(X:(v:long)){X}; F(T | extend extra=1)` carries `extra` into the caller,
+but `extra` is unavailable inside F's declared input view. A body `project v`
+removes it from the carried output. A `(*)` formal carries arbitrary columns
+without granting access to named columns inside the function.
+
+Body predicates retain their frame environment, including authored scalar leaves
+that reference formals or captures. They are not copied into root conditions.
+Inspect body/argument results and their completeness alongside the outer graph;
+root expression completeness and graph completeness describe separate contracts.
+When body filters prevent one complete root formula, `Expression` is withheld,
+`ExpressionIncomplete` is true, and local conditions/fragments remain available.
+
 Named `Pipeline.Source` values and dataflow input-scope `Source` values retain
 the authenticated authored table/let reference, including qualification, quoting,
 compound strings, escapes, Unicode and internal trivia. Normalization surrogates
@@ -306,9 +335,9 @@ representations.
 `ExtractConditionsWithDeclarations` and `AnalyzeQueryWithDeclarations` opt into
 `LetDeclarations`; their `Context` variants also accept caller cancellation.
 The ordinary `ExtractConditions` and `AnalyzeQuery` APIs retain their existing
-resource behavior and do not populate this additional model. Opted-in calls add
-declaration-local ownership without changing root selection or the existing
-portable let conditions and incompleteness diagnostics.
+resource behavior and do not populate `LetDeclarations`. This legacy declaration
+inventory is separate from the reachable invocation ownership in `BindingGraph`.
+Opted-in calls add declaration-local analysis without changing root selection.
 Each entry has a zero-based `Ordinal` matching `LetStatements`, a `Name`, and
 either a local `Result`, an `AliasOf` target ordinal (`alias_of` in JSON), or an
 explicit `Diagnostic`. Entries include unused and
@@ -442,12 +471,18 @@ so `Dataflow.Complete` is false. A later `where` predicate remains a separate
 filter; `parse-kv` itself extends rows rather than filtering them. See
 [Microsoft's parse-kv reference](https://learn.microsoft.com/en-us/kusto/query/parse-kv-operator).
 
-Used query-defined tabular functions have an explicit limit: their internal
-source and predicate ownership is not represented in the graph. Extraction and
-analysis retain a bounded diagnostic and return incomplete dataflow for a used
-tabular function, including when it is reached through a let alias. Unused
-function bodies and scalar functions do not trigger this diagnostic. See the
+Supported query-defined tabular functions use invocation-owned body graphs and
+explicit actual/formal links. Positional and named scalar arguments, literal
+defaults, captured lexical environments and the implicit first tabular argument
+of `invoke` retain their ownership. Unsupported, unresolved or recursive
+evaluations keep bounded diagnostics and withhold authoritative flow rather
+than inventing links. Unused function bodies do not create invocation frames.
+This structural model does not validate backend types or execute functions. See the
 [Kusto user-defined function documentation](https://learn.microsoft.com/en-us/kusto/query/functions/user-defined-functions?view=microsoft-fabric).
+Function formal names and declared tabular column names accept bracket-quoted
+identifiers. The generated `FunctionParameter` context adds `QUOTED_IDENTIFIER`;
+`TabularParameterType` adds `AllQUOTED_IDENTIFIER` and `QUOTED_IDENTIFIER`.
+Custom implementations of these generated interfaces must provide the accessors.
 
 Reachable scalar function calls whose bodies depend on `toscalar` over a tabular
 subquery make rowset dataflow incomplete. A bare scalar let reference that may
@@ -737,7 +772,8 @@ bare or quoted tables with those names remain eligible sources. Constant
 `materialize` arguments are tabular. Because `toscalar` also accepts scalar
 expressions, an unresolved bare argument such as `toscalar(Name)` does not
 establish a physical dependency; known let declarations are inventoried
-separately. Arbitrary user-defined function dependencies are not expanded. Tabular operands of
+separately. Function dependency discovery remains limited to structurally
+represented calls and the reachable scalar-subquery cases described above. Tabular operands of
 `in`, `!in`, `in~`, `!in~`, `has_any`, and `has_all` are also inventoried from
 authored balanced operand spans. Complete grouping, pipelines, query operators,
 and complete constant table/namespace selectors provide tabular evidence; a

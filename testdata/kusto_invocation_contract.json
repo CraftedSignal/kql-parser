@@ -1,0 +1,97 @@
+{
+  "reference_package": "@kusto/language-service-next",
+  "reference_version": "12.4.1",
+  "reference_prefix": "let T=datatable(v:long,extra:string)[1,'x']; let U=datatable(v:long,other:string)[2,'y']; ",
+  "contract": "Independently authored static binding, visibility and carried-schema expectations. Diagnostic recovery types are never schema evidence; mapping-only cases do not assert backend type validity.",
+  "cases": [
+    {
+      "name": "invoke supplies first tabular actual before default scalar",
+      "query": "let F=(X:(v:long),n:long=1){X|where v==n}; T|invoke F()",
+      "diagnostics": [],
+      "columns": ["v:long", "extra:string"],
+      "arguments": [{"text": "T", "parameter": "X", "implicit": true}]
+    },
+    {
+      "name": "explicit rowset and default scalar",
+      "query": "let F=(X:(v:long),n:long=1){X|where v==n}; F(T)",
+      "diagnostics": [],
+      "columns": ["v:long", "extra:string"],
+      "arguments": [{"text": "T", "parameter": "X", "implicit": false}]
+    },
+    {
+      "name": "invoke positional scalar follows implicit rowset",
+      "query": "let F=(X:(v:long),n:long=1){X|where v==n}; T|invoke F(2)",
+      "diagnostics": [],
+      "columns": ["v:long", "extra:string"],
+      "arguments": [{"text": "T", "parameter": "X", "implicit": true}, {"text": "2", "parameter": "n", "implicit": false}]
+    },
+    {
+      "name": "invoke named scalar follows implicit rowset",
+      "query": "let F=(X:(v:long),n:long=1){X|where v==n}; T|invoke F(n=2)",
+      "diagnostics": [],
+      "columns": ["v:long", "extra:string"],
+      "arguments": [{"text": "T", "parameter": "X", "implicit": true}, {"text": "n=2", "parameter": "n", "implicit": false}]
+    },
+    {
+      "name": "invoke first written argument does not replace implicit rowset",
+      "query": "let F=(X:(v:long),n:long=1){X|where v==n}; T|invoke F(U)",
+      "diagnostics": [],
+      "mapping_only": true,
+      "arguments": [{"text": "T", "parameter": "X", "implicit": true}, {"text": "U", "parameter": "n", "implicit": false}]
+    },
+    {
+      "name": "invoke second tabular formal receives written rowset",
+      "query": "let F=(X:(v:long),Y:(v:long)){X|union Y}; T|invoke F(U)",
+      "diagnostics": [],
+      "columns": ["v:long", "extra:string", "other:string"],
+      "arguments": [{"text": "T", "parameter": "X", "implicit": true}, {"text": "U", "parameter": "Y", "implicit": false}]
+    },
+    {
+      "name": "captured variable is not a literal default",
+      "query": "let n=1; let F=(X:(v:long),a:long=n){X|where v==a}; F(T)",
+      "diagnostics": ["KS132"]
+    },
+    {
+      "name": "wildcard formal has no named column access",
+      "query": "let F=(X:(*)){X|project v}; F(T)",
+      "diagnostics": ["KS142"]
+    },
+    {
+      "name": "local alias retains formal access restriction",
+      "query": "let F=(X:(v:long)){let A=X; A|project extra}; F(T)",
+      "diagnostics": ["KS142"]
+    },
+    {
+      "name": "outer formal cannot satisfy undeclared inner required column",
+      "query": "let Inner=(Y:(v:long,extra:string)){Y|project extra}; let Outer=(X:(v:long)){Inner(X)}; Outer(T)",
+      "diagnostics": ["KS249"]
+    },
+    {
+      "name": "inner return retains outer formal access restriction",
+      "query": "let Inner=(Y:(v:long)){Y}; let Outer=(X:(v:long)){Inner(X)|project extra}; Outer(T)",
+      "diagnostics": ["KS142"]
+    },
+    {
+      "name": "outside nested identity calls carried columns remain visible",
+      "query": "let Inner=(Y:(v:long)){Y}; let Outer=(X:(v:long)){Inner(X)}; Outer(T)",
+      "diagnostics": [],
+      "columns": ["v:long", "extra:string"]
+    },
+    {
+      "name": "keyword scalar formal retains declaration identity",
+      "query": "let F=(X:(v:long),count:long=1){X|where v==count}; F(T)",
+      "diagnostics": [],
+      "columns": ["v:long", "extra:string"],
+      "formal_spelling": "count",
+      "formal_name": "count"
+    },
+    {
+      "name": "quoted scalar formal retains declaration identity",
+      "query": "let F=(X:(v:long),['count']:long=1){X|where v==['count']}; F(T)",
+      "diagnostics": [],
+      "columns": ["v:long", "extra:string"],
+      "formal_spelling": "['count']",
+      "formal_name": "count"
+    }
+  ]
+}

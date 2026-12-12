@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestUsedTabularUDFHasExplicitIncompleteDataflowDiagnostic(t *testing.T) {
+func TestUsedTabularUDFHasInvocationOwnershipOrExplicitDiagnostic(t *testing.T) {
 	queries := map[string]string{
 		"alias unicode body":             `let F=(){let x="🙂"; Hidden}; F() | as A | join (A) on K`,
 		"body final terminator":          `let F=(){Hidden | where X==1;}; F()`,
@@ -66,22 +66,60 @@ func TestUsedTabularUDFHasExplicitIncompleteDataflowDiagnostic(t *testing.T) {
 			parsedContext := ExtractConditionsContext(context.Background(), query)
 			semantic := AnalyzeQuery(query)
 			semanticContext := AnalyzeQueryContext(context.Background(), query)
+			if parsed.BindingGraph != nil {
+				graph := parsed.BindingGraph
+				if len(graph.Invocations) == 0 && !strings.HasPrefix(name, "direct in ") {
+					t.Fatal("missing tabular invocation ownership")
+				}
+				declarations := map[string]BindingDeclaration{}
+				for _, declaration := range graph.Declarations {
+					declarations[declaration.ID] = declaration
+				}
+				for _, inv := range graph.Invocations {
+					declaration, ok := declarations[inv.DeclarationID]
+					if !ok || declaration.Kind != inv.Kind || inv.SourceSpan.StartByte >= inv.SourceSpan.EndByte {
+						t.Fatalf("broken declaration/occurrence ownership: %+v", inv)
+					}
+					if inv.Complete && (inv.Body == nil || inv.Body.Dataflow == nil || !inv.Body.Dataflow.Complete) {
+						t.Fatalf("complete invocation lacks complete owned body: %+v", inv)
+					}
+				}
+				if !graph.Complete && parsed.Dataflow != nil && parsed.Dataflow.Complete {
+					t.Fatal("incomplete child was imported as complete")
+				}
+				for _, condition := range parsed.Conditions {
+					if condition.Field == "X" || condition.Field == "Y" {
+						t.Fatalf("body predicate leaked into root candidates: %+v", condition)
+					}
+				}
+			}
 			for api, got := range map[string]struct {
 				errors  []string
 				flow    *QueryDataflow
 				sources []string
+				graph   bool
 			}{
-				"extract":         {parsed.Errors, parsed.Dataflow, parsed.DataSources},
-				"extract context": {parsedContext.Errors, parsedContext.Dataflow, parsedContext.DataSources},
-				"analyze":         {semantic.Errors, semantic.Dataflow, semantic.DataSources},
-				"analyze context": {semanticContext.Errors, semanticContext.Dataflow, semanticContext.DataSources},
+				"extract":         {parsed.Errors, parsed.Dataflow, parsed.DataSources, parsed.BindingGraph != nil && len(parsed.BindingGraph.Invocations) > 0},
+				"extract context": {parsedContext.Errors, parsedContext.Dataflow, parsedContext.DataSources, parsedContext.BindingGraph != nil && len(parsedContext.BindingGraph.Invocations) > 0},
+				"analyze":         {semantic.Errors, semantic.Dataflow, semantic.DataSources, semantic.BindingGraph != nil && len(semantic.BindingGraph.Invocations) > 0},
+				"analyze context": {semanticContext.Errors, semanticContext.Dataflow, semanticContext.DataSources, semanticContext.BindingGraph != nil && len(semanticContext.BindingGraph.Invocations) > 0},
 			} {
-				if len(got.errors) == 0 || !strings.Contains(strings.Join(got.errors, " "), "tabular user-defined function") {
-					t.Errorf("%s diagnostic = %q, want explicit tabular user-defined function diagnostic", api, got.errors)
+				unownedRoot := name == "union bare" || strings.HasPrefix(name, "direct in ")
+				if unownedRoot {
+					if got.graph || got.flow != nil || !strings.Contains(strings.Join(got.errors, " "), "unsupported tabular user-defined function") {
+						t.Errorf("%s unrepresented source must retain explicit ownership diagnostic: errors=%v flow=%+v", api, got.errors, got.flow)
+					}
+				} else {
+					if !got.graph {
+						t.Errorf("%s missing invocation graph: %v", api, got.errors)
+					}
+					for _, message := range got.errors {
+						if strings.Contains(message, "parser panic") || strings.Contains(message, "limit exceeded") {
+							t.Errorf("%s extraction failure: %s", api, message)
+						}
+					}
 				}
-				if got.flow != nil {
-					t.Errorf("%s returned dataflow for unsupported function source: %+v", api, got.flow)
-				}
+
 				if containsKQLTestString(got.sources, "F") {
 					t.Errorf("%s treated the function name as a physical source: %q", api, got.sources)
 				}
@@ -210,8 +248,9 @@ func TestCompactFunctionBodyUsesFormalParameterShape(t *testing.T) {
 		`let G=(q:long){Q}; G(1)`,
 		`let G=(q:long){ Q }; G(1)`,
 	} {
-		if got := ExtractConditions(query); len(got.Errors) == 0 {
-			t.Errorf("%q: possible tabular return lost unsupported-dataflow diagnostic: %+v", query, got)
+		got := ExtractConditions(query)
+		if len(got.Errors) > 0 || got.BindingGraph == nil || len(got.BindingGraph.Invocations) != 1 || got.BindingGraph.Invocations[0].Body == nil {
+			t.Errorf("%q: tabular return lost invocation ownership: %+v", query, got)
 		}
 	}
 }
@@ -254,12 +293,12 @@ func TestTabularUDFAliasKeepsDeclarationScope(t *testing.T) {
 			} {
 				found := false
 				for _, diagnostic := range result.errors {
-					if strings.HasPrefix(diagnostic, "unsupported tabular user-defined function dataflow for F:") {
+					if strings.HasPrefix(diagnostic, "ambiguous duplicate declaration ownership:") {
 						found = true
 					}
 				}
 				if !found {
-					t.Errorf("%s diagnostics = %q, want captured F dataflow diagnostic", api, result.errors)
+					t.Errorf("%s diagnostics = %q, want conservative duplicate-ownership diagnostic", api, result.errors)
 				}
 				if result.flow != nil {
 					t.Errorf("%s returned dataflow for unsupported captured F: %+v", api, result.flow)
