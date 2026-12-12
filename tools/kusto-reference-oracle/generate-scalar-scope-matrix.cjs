@@ -54,6 +54,118 @@ const bareReturns = [
   ['neutral-global-tabular-alias', 'let Q=U; let Consume=(Tab:(v:long)){1}; let Outer=(){Consume(Q)};', ['U', 'T'], false],
   ['neutral-local-tabular-alias', 'let Consume=(Tab:(v:long)){1}; let Outer=(){let Q=U; Consume(Q)};', ['T', 'U'], false],
 ];
+const quotedFunctionCalls = [
+  {
+    "name": "minimal-function-only",
+    "query": "let ['F']=(Tab:(v:long)){Tab}; ['F'](T)",
+    "expected_sources": [
+      "T"
+    ],
+    "reference_prefix": "let T=datatable(v:long)[1]; let U=datatable(v:long)[2]; ",
+    "expected_errors": [
+      "unsupported tabular user-defined function dataflow for F: source and predicate ownership inside query-defined tabular functions is not represented"
+    ]
+  },
+  {
+    "name": "ascii",
+    "query": "let F=(Tab:(v:long)){let Q=Tab; let G=(){Q}; let H=(){let Q=U; G()}; H()}; let Unused=(){U}; T | union (F(T))",
+    "expected_sources": [
+      "T"
+    ],
+    "reference_prefix": "let T=datatable(v:long)[1]; let U=datatable(v:long)[2]; ",
+    "expected_errors": [
+      "unsupported tabular user-defined function dataflow for F: source and predicate ownership inside query-defined tabular functions is not represented"
+    ]
+  },
+  {
+    "name": "builtin",
+    "query": "let ['toscalar']=(['materialize']:(v:long)){let ['local']=['materialize']; let ['count']=(){['local']}; let ['sum']=(){let ['local']=U; ['count']()}; ['sum']()}; let ['unused']=(){U}; T | union (['toscalar'](T))",
+    "expected_sources": [
+      "T"
+    ],
+    "reference_prefix": "let T=datatable(v:long)[1]; let U=datatable(v:long)[2]; ",
+    "expected_errors": [
+      "unsupported tabular user-defined function dataflow for toscalar: source and predicate ownership inside query-defined tabular functions is not represented"
+    ]
+  },
+  {
+    "name": "keyword",
+    "query": "let ['where']=(['take']:(v:long)){let ['join']=['take']; let ['count']=(){['join']}; let ['union']=(){let ['join']=U; ['count']()}; ['union']()}; let ['let']=(){U}; T | union (['where'](T))",
+    "expected_sources": [
+      "T"
+    ],
+    "reference_prefix": "let T=datatable(v:long)[1]; let U=datatable(v:long)[2]; ",
+    "expected_errors": [
+      "unsupported tabular user-defined function dataflow for where: source and predicate ownership inside query-defined tabular functions is not represented"
+    ]
+  },
+  {
+    "name": "space",
+    "query": "let ['outer f']=(['input tab']:(v:long)){let ['local q']=['input tab']; let ['inner g']=(){['local q']}; let ['inner h']=(){let ['local q']=U; ['inner g']()}; ['inner h']()}; let ['unused f']=(){U}; T | union (['outer f'](T))",
+    "expected_sources": [
+      "T"
+    ],
+    "reference_prefix": "let T=datatable(v:long)[1]; let U=datatable(v:long)[2]; ",
+    "expected_errors": [
+      "unsupported tabular user-defined function dataflow for outer f: source and predicate ownership inside query-defined tabular functions is not represented"
+    ]
+  },
+  {
+    "name": "dot",
+    "query": "let ['outer.f']=(['input.tab']:(v:long)){let ['local.q']=['input.tab']; let ['inner.g']=(){['local.q']}; let ['inner.h']=(){let ['local.q']=U; ['inner.g']()}; ['inner.h']()}; let ['unused.f']=(){U}; T | union (['outer.f'](T))",
+    "expected_sources": [
+      "T"
+    ],
+    "reference_prefix": "let T=datatable(v:long)[1]; let U=datatable(v:long)[2]; ",
+    "expected_errors": [
+      "unsupported tabular user-defined function dataflow for outer.f: source and predicate ownership inside query-defined tabular functions is not represented"
+    ]
+  },
+  {
+    "name": "unicode",
+    "query": "let ['函数']=(['表']:(v:long)){let ['局部']=['表']; let ['捕获']=(){['局部']}; let ['遮蔽']=(){let ['局部']=U; ['捕获']()}; ['遮蔽']()}; let ['不用']=(){U}; T | union (['函数'](T))",
+    "expected_sources": [
+      "T"
+    ],
+    "reference_prefix": "let T=datatable(v:long)[1]; let U=datatable(v:long)[2]; ",
+    "expected_errors": [
+      "unsupported tabular user-defined function dataflow for 函数: source and predicate ownership inside query-defined tabular functions is not represented"
+    ]
+  },
+  {
+    "name": "ascii-escaped-declarations",
+    "query": "let ['\\u0046']=(['\\u0054ab']:(v:long)){let ['\\u0051']=Tab; let ['\\u0047']=(){Q}; let ['\\u0048']=(){let ['\\u0051']=U; G()}; H()}; let ['Unused']=(){U}; T | union (F(T))",
+    "expected_sources": [
+      "T"
+    ],
+    "reference_prefix": "let T=datatable(v:long)[1]; let U=datatable(v:long)[2]; ",
+    "expected_errors": [
+      "unsupported tabular user-defined function dataflow for F: source and predicate ownership inside query-defined tabular functions is not represented"
+    ]
+  },
+  {
+    "name": "unicode-escaped-declarations",
+    "query": "let ['F\\u00e9']=(['Tab\\u00e9']:(v:long)){let ['Q\\u00e9']=['Tabé']; let ['G\\u00e9']=(){['Qé']}; let ['H\\u00e9']=(){let ['Q\\u00e9']=U; ['Gé']()}; ['Hé']()}; let ['Unused\\u00e9']=(){U}; T | union (['Fé'](T))",
+    "expected_sources": [
+      "T"
+    ],
+    "reference_prefix": "let T=datatable(v:long)[1]; let U=datatable(v:long)[2]; ",
+    "expected_errors": [
+      "unsupported tabular user-defined function dataflow for Fé: source and predicate ownership inside query-defined tabular functions is not represented"
+    ]
+  },
+  {
+    "name": "unicode-escaped-references",
+    "query": "let ['Fé']=(['Tabé']:(v:long)){let ['Qé']=['Tab\\u00e9']; let ['Gé']=(){['Q\\u00e9']}; let ['Hé']=(){let ['Qé']=U; ['G\\u00e9']()}; ['H\\u00e9']()}; let ['Unusedé']=(){U}; T | union (['F\\u00e9'](T))",
+    "expected_sources": [
+      "T"
+    ],
+    "reference_prefix": "let T=datatable(v:long)[1]; let U=datatable(v:long)[2]; ",
+    "expected_errors": [
+      "unsupported tabular user-defined function dataflow for Fé: source and predicate ownership inside query-defined tabular functions is not represented"
+    ]
+  }
+];
 function generateFixture() {
   const cases = [];
   for (const family of families) for (const depth of [1, 2, 3]) for (const style of styles) {
@@ -71,6 +183,7 @@ function generateFixture() {
   }
   return { reference_package: '@kusto/language-service-next', reference_version: '12.4.1',
     reference_prefix: "let T=datatable(a:long,['méssage']:string)[1,'']; let U=datatable(v:long)[1]; let W=datatable(v:long)[2]; ",
+    quoted_function_calls: quotedFunctionCalls,
     matrix: { depths: [1, 2, 3], lexical_styles: styles.map(s => s.id), max_query_bytes: 4096,
       families: families.map(f => ({ name: f.id, reason: f.reason })) }, cases,
     regressions: bareReturns.map(([name, prefix, sources, hidden]) => ({ name,

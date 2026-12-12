@@ -243,3 +243,41 @@ func TestOpaqueLetSyntaxProofPreservesAuthoredTokenIndices(t *testing.T) {
 	}
 
 }
+
+func TestOpaqueLetFunctionBodySyntaxProof(t *testing.T) {
+	for _, tc := range []struct {
+		name, expression string
+		wantLet          bool
+	}{
+		{"complete-body", `(Tab:(v:long)){let ['let']=Tab; ['let']}`, true},
+		{"quoted-keyword-reference", `(Tab:(v:long)){['let']}`, false},
+		{"malformed-body", `(Tab:(v:long)){let ['let']=; ['let']}`, false},
+		{"trailing-expression", `(Tab:(v:long)){let Q=Tab; Q} + X`, false},
+		{"client-parameter-body", `(Tab:(v:long)){Tab}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			budget, cancel := newParseBudget(context.Background(), defaultParseLimits())
+			defer cancel()
+			tokens := preflight(tc.expression, budget, false, &errorListener{budget: budget}).GetAllTokens()
+			candidates := make(map[int]bool)
+			for at, token := range tokens {
+				if token.GetText() == "let" || token.GetText() == "['let']" {
+					candidates[at] = true
+				}
+			}
+			syntax := opaqueLetSyntaxTokens(tokens, candidates, budget)
+			foundLet := false
+			for _, token := range tokens {
+				if token.GetText() == "let" && syntax[token.GetStart()] {
+					foundLet = true
+				}
+				if token.GetText() == "['let']" && syntax[token.GetStart()] {
+					t.Fatal("quoted binding identity classified as syntax")
+				}
+			}
+			if foundLet != tc.wantLet {
+				t.Fatalf("LET syntax=%t, want %t", foundLet, tc.wantLet)
+			}
+		})
+	}
+}

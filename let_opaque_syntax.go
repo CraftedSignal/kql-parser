@@ -93,6 +93,9 @@ func opaqueLetSyntaxTokensProbe(tokens []antlr.Token, candidates map[int]bool, b
 		visit = func(tree, parent antlr.Tree) {
 			budget.step()
 			if terminal, ok := tree.(antlr.TerminalNode); ok {
+				if terminal.GetSymbol().GetTokenType() == KQLLexerQUOTED_IDENTIFIER {
+					return
+				}
 				switch parent.(type) {
 				case *IdentifierContext, *LiteralContext, *BooleanLiteralContext:
 					return
@@ -158,6 +161,23 @@ func opaqueLetSyntaxTokensProbe(tokens []antlr.Token, candidates map[int]bool, b
 		if !attempted[candidate] {
 			if tree := parseOpaqueLetTokens(tokens, eof, true, budget); tree != nil {
 				collect(tree)
+			} else {
+				// A whole function-shaped RHS is not a scalar expression. A
+				// complete parse of its original body proves body roles only;
+				// neither the formal header nor failed fragments supply proof.
+				var visible []antlr.Token
+				for _, token := range tokens {
+					budget.step()
+					if token.GetChannel() == antlr.TokenDefaultChannel && token.GetTokenType() != antlr.TokenEOF {
+						visible = appendTemporary(visible, budget, token)
+					}
+				}
+				_, close, bodyClose, shaped := tabularFunctionShape(visible, budget)
+				if shaped && bodyClose == len(visible)-1 && close+1 < bodyClose && visible[close+1].GetTokenType() == KQLLexerLBRACE {
+					if tree := parseOpaqueLetTokens(visible[close+2:bodyClose], eof, false, budget); tree != nil {
+						collect(tree)
+					}
+				}
 			}
 			break
 		}
