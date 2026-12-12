@@ -25,7 +25,7 @@ jobs:
           persist-credentials: false
       - name: Validate contract and select targets
         id: contract
-        uses: CraftedSignal/parser-testkit/contracts@7b0da14c9b60136702eaa1e77e710adec3738698
+        uses: CraftedSignal/parser-testkit/contracts@73b4d3d328ba6c8274154f7eb745e658d7de73e5
 
   fuzz:
     needs: targets
