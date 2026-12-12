@@ -34,11 +34,9 @@ func significantKQLTokens(tokens []antlr.Token, budget *parseBudget) []antlr.Tok
 	return filtered
 }
 
-// usedTabularUDFs follows only bindings reachable from a tabular source in the
-// selected query. Lexer tokens preserve quoted names and comments are already
-// absent; parsed let contexts classify supported definitions when available.
-func usedTabularUDFs(declarations, usages antlr.Tree, tokens []antlr.Token, budget *parseBudget) *tabularUDFUsage {
-	analysis := analyzeKQLDeclarations(declarations, tokens, budget)
+// usedTabularUDFsAnalysis reuses the immutable authored declaration analysis
+// to follow lexical bindings reachable from selected source and scalar roles.
+func usedTabularUDFsAnalysis(analysis *kqlDeclarationAnalysis, usages antlr.Tree, tokens []antlr.Token, budget *parseBudget) *tabularUDFUsage {
 	usage := &tabularUDFUsage{functions: make(map[string]bool), symbols: make(map[string]bool)}
 	visiting := make(map[string]bool)
 	var resolve func(string, bool, *scalarSubqueryScope, *scalarSubqueryScope)
@@ -142,24 +140,25 @@ type scalarSubquerySelection struct {
 }
 
 type scalarSubqueryBinding struct {
-	boundBareResult    bool
-	barePhysicalSource string
-	rhs                []antlr.Token
-	env                *scalarSubqueryScope
-	localEnv           *scalarSubqueryScope
-	body               []antlr.Token
-	bareCall           bool
-	function           bool
-	tabular            bool
-	scalarFormalResult bool
-	formal             bool
-	id                 string
-	declarationToken   int
-	formals            []scalarSubqueryFormal
-	actual             []antlr.Token
-	actualEnv          *scalarSubqueryScope
-	actualLocals       *scalarSubqueryScope
-	captureEnv         *scalarSubqueryScope
+	declarationIncomplete bool
+	boundBareResult       bool
+	barePhysicalSource    string
+	rhs                   []antlr.Token
+	env                   *scalarSubqueryScope
+	localEnv              *scalarSubqueryScope
+	body                  []antlr.Token
+	bareCall              bool
+	function              bool
+	tabular               bool
+	scalarFormalResult    bool
+	formal                bool
+	id                    string
+	declarationToken      int
+	formals               []scalarSubqueryFormal
+	actual                []antlr.Token
+	actualEnv             *scalarSubqueryScope
+	actualLocals          *scalarSubqueryScope
+	captureEnv            *scalarSubqueryScope
 }
 
 func (binding scalarSubqueryBinding) selection() scalarSubquerySelection {
@@ -167,8 +166,10 @@ func (binding scalarSubqueryBinding) selection() scalarSubquerySelection {
 }
 
 type scalarSubqueryFormal struct {
-	name    string
-	tabular bool
+	parameter     IFunctionParameterContext
+	defaultTokens []antlr.Token
+	name          string
+	tabular       bool
 }
 
 type scalarSubqueryScope struct {
@@ -261,7 +262,7 @@ func bindScalarActuals(formals []scalarSubqueryFormal, args [][]antlr.Token, bud
 		if len(arg) == 0 {
 			return nil, false
 		}
-		if len(arg) >= 2 && isKQLNameToken(arg[0]) && arg[1].GetTokenType() == KQLLexerASSIGN {
+		if len(arg) >= 2 && arg[1].GetTokenType() == KQLLexerASSIGN {
 			name := tabularBindingName(arg[0].GetText(), budget)
 			index, ok := formalByName[name]
 			if !ok || assigned[index] || len(arg) == 2 {
@@ -811,7 +812,7 @@ func expressionIsTabular(tokens []antlr.Token, env, locals *scalarSubqueryScope,
 		return true
 	}
 	switch tokens[0].GetTokenType() {
-	case KQLLexerDATATABLE, KQLLexerEXTERNALDATA, KQLLexerUNION, KQLLexerRANGE, KQLLexerPRINT, KQLLexerSEARCH, KQLLexerFIND:
+	case KQLLexerMATERIALIZE, KQLLexerDATATABLE, KQLLexerEXTERNALDATA, KQLLexerUNION, KQLLexerRANGE, KQLLexerPRINT, KQLLexerSEARCH, KQLLexerFIND:
 		return true
 	}
 	if !isKQLNameToken(tokens[0]) && tokens[0].GetTokenType() != KQLLexerCLIENT_PARAMETER {
@@ -1308,7 +1309,7 @@ func returnsScalarFormal(let ILetStatementContext) bool {
 		return false
 	}
 	for _, parameter := range parameters.AllFunctionParameter() {
-		if parameter.Identifier() != nil && parameter.Identifier().GetText() == name {
+		if functionParameterBindingName(parameter, nil) == name {
 			return parameter.TypeSpecifier() != nil && parameter.TabularParameterType() == nil
 		}
 	}

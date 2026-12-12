@@ -14,12 +14,13 @@ import (
 // operator-internal !in remains in Text.
 // Consumers must preserve it or explicitly reject unsupported scalar filters.
 type ScalarPredicate struct {
-	StageID      string `json:"stage_id,omitempty"`
-	InputScopeID string `json:"input_scope_id,omitempty"`
-	Text         string `json:"text"`
-	Negated      bool   `json:"negated,omitempty"`
-	PipeStage    int    `json:"pipe_stage"`
-	Pipeline     int    `json:"pipeline"`
+	EnvironmentID string `json:"environment_id,omitempty"`
+	StageID       string `json:"stage_id,omitempty"`
+	InputScopeID  string `json:"input_scope_id,omitempty"`
+	Text          string `json:"text"`
+	Negated       bool   `json:"negated,omitempty"`
+	PipeStage     int    `json:"pipe_stage"`
+	Pipeline      int    `json:"pipeline"`
 }
 
 type kqlOperand struct {
@@ -202,7 +203,7 @@ func cloneScalarPredicate(scalar *ScalarPredicate, budgets ...*parseBudget) *Sca
 		return nil
 	}
 	budget.reserveOutput(1)
-	budget.reserveMetadataStrings(0, scalar.StageID, scalar.InputScopeID)
+	budget.reserveMetadataStrings(0, scalar.StageID, scalar.InputScopeID, scalar.EnvironmentID)
 	copy := *scalar
 	return &copy
 }

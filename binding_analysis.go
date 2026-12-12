@@ -1,6 +1,7 @@
 package kql
 
 import (
+	"sort"
 	"strconv"
 
 	"github.com/antlr4-go/antlr/v4"
@@ -15,12 +16,13 @@ type kqlDeclarationAnalysis struct {
 	usageStart int
 	scope      *scalarSubqueryScope
 	// Declarations appear in authored token order, including nested local lets.
-	declarations []*scalarSubqueryScope
-	contexts     map[int]antlr.Tree
+	declarations          []*scalarSubqueryScope
+	contexts              map[int]antlr.Tree
+	ambiguousDeclarations map[int]bool
 }
 
 func analyzeKQLDeclarations(tree antlr.Tree, tokens []antlr.Token, budget *parseBudget) *kqlDeclarationAnalysis {
-	analysis := &kqlDeclarationAnalysis{tokens: tokens, contexts: make(map[int]antlr.Tree)}
+	analysis := &kqlDeclarationAnalysis{tokens: tokens, contexts: make(map[int]antlr.Tree), ambiguousDeclarations: make(map[int]bool)}
 	viewDefinitions := make(map[int]bool)
 	astScalarFormal := make(map[int]bool)
 	var parameterScope *scalarSubqueryScope
@@ -91,39 +93,74 @@ func analyzeKQLDeclarations(tree antlr.Tree, tokens []antlr.Token, budget *parse
 	if tree != nil {
 		collectLocalContexts(tree)
 	}
-	var parseBinding func([]antlr.Token, *scalarSubqueryScope, string, *scalarSubqueryScope) scalarSubqueryBinding
-	parseBinding = func(rhs []antlr.Token, env *scalarSubqueryScope, id string, captured *scalarSubqueryScope) scalarSubqueryBinding {
+	var parseBinding func([]antlr.Token, *scalarSubqueryScope, string, *scalarSubqueryScope, int) scalarSubqueryBinding
+	parseBinding = func(rhs []antlr.Token, env *scalarSubqueryScope, id string, captured *scalarSubqueryScope, declarationToken int) scalarSubqueryBinding {
 		budget.reserveMetadata(3, 0)
 		entry := scalarSubqueryBinding{rhs: rhs, env: env, localEnv: captured, captureEnv: captured, id: id}
 		if open, close, bodyClose, candidate := tabularFunctionShape(rhs, budget); candidate {
+			// Earlier unsupported statement syntax may recover past a later authored
+			// declaration. Recover that exact declaration's AST role from the original
+			// stream, rather than inventing formals from token spelling.
+			declaration, hasContext := analysis.contexts[declarationToken].(interface {
+				FunctionParameters() IFunctionParametersContext
+			})
+			if !hasContext || close > open+1 && declaration.FunctionParameters() == nil {
+				if query, ok := tree.(*QueryContext); ok && query.GetParser() != nil {
+					original := query.GetParser().GetTokenStream()
+					saved := original.Index()
+					for i, token := range tokens {
+						if token.GetTokenIndex() != declarationToken || i == 0 || tokens[i-1].GetTokenType() != KQLLexerLET {
+							continue
+						}
+						original.Seek(tokens[i-1].GetTokenIndex())
+						parser := NewKQLParser(original)
+						parser.RemoveErrorListeners()
+						errors := &errorListener{budget: budget}
+						parser.AddErrorListener(errors)
+						recovered := parser.LetStatement()
+						var nameToken antlr.Token
+						if recovered.Identifier() != nil {
+							nameToken = recovered.Identifier().GetStart()
+						} else if recovered.QUOTED_IDENTIFIER() != nil {
+							nameToken = recovered.QUOTED_IDENTIFIER().GetSymbol()
+						}
+						if len(errors.errors) == 0 && nameToken != nil && nameToken.GetTokenIndex() == declarationToken && recovered.GetStop() != nil && recovered.GetStop().GetTokenIndex() == rhs[len(rhs)-1].GetTokenIndex() {
+							analysis.contexts[declarationToken] = recovered
+							viewDefinitions[declarationToken] = recovered.ViewExpression() != nil
+							astScalarFormal[declarationToken] = returnsScalarFormal(recovered)
+							collectLocalContexts(recovered)
+						}
+						break
+					}
+					original.Seek(saved)
+				}
+			}
+			declaration, hasContext = analysis.contexts[declarationToken].(interface {
+				FunctionParameters() IFunctionParametersContext
+			})
+			entry.declarationIncomplete = !hasContext || close > open+1 && declaration.FunctionParameters() == nil || bodyClose != len(rhs)-1
 			entry.function = true
 			entry.bareCall = parametersAllowBareCall(rhs[open+1:close], budget)
 			entry.tabular = provenTabularFunctionBody(rhs, close, bodyClose, budget)
-			paramExpected, depth := true, 0
-			for j := open + 1; j < close; j++ {
-				budget.step()
-				typeOf := rhs[j].GetTokenType()
-				if typeOf == KQLLexerLPAREN || typeOf == KQLLexerLBRACKET || typeOf == KQLLexerLBRACE {
-					depth++
-				}
-				if typeOf == KQLLexerRPAREN || typeOf == KQLLexerRBRACKET || typeOf == KQLLexerRBRACE {
-					depth--
-				}
-				if depth == 0 && typeOf == KQLLexerCOMMA {
-					paramExpected = true
-					continue
-				}
-				if paramExpected && depth == 0 && isKQLNameToken(rhs[j]) {
-					name := tabularBindingName(rhs[j].GetText(), budget)
-					tabularFormal := j+2 < close && rhs[j+1].GetTokenType() == KQLLexerCOLON && rhs[j+2].GetTokenType() == KQLLexerLPAREN
-					budget.reserveMetadata(1, len(name))
-					budget.reserveMetadataStrings(1, name)
-					entry.formals = append(entry.formals, scalarSubqueryFormal{name: name, tabular: tabularFormal})
-					formal := scalarSubqueryBinding{formal: true, tabular: tabularFormal}
-					entry.localEnv = &scalarSubqueryScope{parent: entry.localEnv, name: name, binding: formal}
-					paramExpected = false
+			if declaration, ok := analysis.contexts[declarationToken].(interface {
+				FunctionParameters() IFunctionParametersContext
+			}); ok && declaration.FunctionParameters() != nil {
+				for _, parameter := range declaration.FunctionParameters().AllFunctionParameter() {
+					budget.step()
+					if parameter.ASSIGN() != nil && (parameter.Expression() == nil || parameter.Expression().GetStart() == nil || parameter.Expression().GetStop() == nil || parameter.Expression().GetStart().GetTokenIndex() > parameter.Expression().GetStop().GetTokenIndex()) {
+						entry.declarationIncomplete = true
+					}
+					name := functionParameterBindingName(parameter, budget)
+					if name == "" {
+						continue
+					}
+					tabularFormal := parameter.TabularParameterType() != nil
+					budget.reserveMetadataStrings(2, name)
+					entry.formals = append(entry.formals, scalarSubqueryFormal{name: name, tabular: tabularFormal, parameter: parameter, defaultTokens: analysis.contextTokens(parameter.Expression(), budget)})
+					entry.localEnv = &scalarSubqueryScope{parent: entry.localEnv, name: name, binding: scalarSubqueryBinding{formal: true, tabular: tabularFormal}}
 				}
 			}
+
 			bodyStart, bodyEnd := close+2, bodyClose
 			if bodyClose == close+1 && bodyClose < len(rhs) && rhs[bodyClose].GetTokenType() == KQLLexerCLIENT_PARAMETER {
 				// The lexer coalesces a compact single-name body (`{Q}`) into one
@@ -133,12 +170,18 @@ func analyzeKQLDeclarations(tree antlr.Tree, tokens []antlr.Token, budget *parse
 			}
 			if bodyClose >= bodyStart {
 				body := rhs[bodyStart:bodyEnd]
+				localNames := make(map[string]int)
 				for i := 0; i < len(body); {
 					budget.step()
 					if body[i].GetTokenType() != KQLLexerLET || i+2 >= len(body) || body[i+2].GetTokenType() != KQLLexerASSIGN {
 						break
 					}
 					localName := tabularBindingName(body[i+1].GetText(), budget)
+					if prior, ok := localNames[localName]; ok {
+						analysis.ambiguousDeclarations[prior] = true
+						analysis.ambiguousDeclarations[body[i+1].GetTokenIndex()] = true
+					}
+					localNames[localName] = body[i+1].GetTokenIndex()
 					localStart := i + 3
 					localEnd := findLetRHSBoundary(body, localStart, budget)
 					if localEnd < localStart {
@@ -151,7 +194,7 @@ func analyzeKQLDeclarations(tree antlr.Tree, tokens []antlr.Token, budget *parse
 					budget.reserveMetadata(1, 0)
 					declarationIndex := len(analysis.declarations)
 					analysis.declarations = append(analysis.declarations, nil)
-					local := parseBinding(body[localStart:localEnd], env, localID, entry.localEnv)
+					local := parseBinding(body[localStart:localEnd], env, localID, entry.localEnv, body[i+1].GetTokenIndex())
 					local.declarationToken = body[i+1].GetTokenIndex()
 					local.tabular = local.tabular || (local.function && viewDefinitions[local.declarationToken])
 					entry.localEnv = &scalarSubqueryScope{parent: entry.localEnv, name: localName, binding: local}
@@ -173,6 +216,9 @@ func analyzeKQLDeclarations(tree antlr.Tree, tokens []antlr.Token, budget *parse
 					bodyStart = end + 1
 				}
 				entry.body = body[bodyStart:]
+				if n := len(entry.body); n > 0 && entry.body[n-1].GetTokenType() == KQLLexerSEMICOLON {
+					entry.body = entry.body[:n-1]
+				}
 				entry.tabular = expressionIsTabular(entry.body, env, entry.localEnv, budget)
 				if len(entry.body) == 1 && (isKQLNameToken(entry.body[0]) || entry.body[0].GetTokenType() == KQLLexerCLIENT_PARAMETER) {
 					bodyName := scalarBodyName(entry.body[0], budget)
@@ -204,6 +250,7 @@ func analyzeKQLDeclarations(tree antlr.Tree, tokens []antlr.Token, budget *parse
 		}
 		return entry
 	}
+	topNames := make(map[string]int)
 	scalarSubqueryBindings := parameterScope
 	usageStart := len(tokens)
 	for i := 0; i < len(tokens); {
@@ -227,6 +274,11 @@ func analyzeKQLDeclarations(tree antlr.Tree, tokens []antlr.Token, budget *parse
 			break
 		}
 		name := tabularBindingName(tokens[i+1].GetText(), budget)
+		if prior, ok := topNames[name]; ok {
+			analysis.ambiguousDeclarations[prior] = true
+			analysis.ambiguousDeclarations[tokens[i+1].GetTokenIndex()] = true
+		}
+		topNames[name] = tokens[i+1].GetTokenIndex()
 		rhsStart := i + 3
 		rhsEnd := findLetRHSBoundary(tokens, rhsStart, budget)
 		if rhsEnd < rhsStart {
@@ -238,7 +290,7 @@ func analyzeKQLDeclarations(tree antlr.Tree, tokens []antlr.Token, budget *parse
 		budget.reserveMetadata(1, 0)
 		declarationIndex := len(analysis.declarations)
 		analysis.declarations = append(analysis.declarations, nil)
-		entry := parseBinding(tokens[rhsStart:rhsEnd], scalarSubqueryBindings, entryID, nil)
+		entry := parseBinding(tokens[rhsStart:rhsEnd], scalarSubqueryBindings, entryID, nil, tokens[i+1].GetTokenIndex())
 		entry.declarationToken = tokens[i+1].GetTokenIndex()
 		entry.tabular = entry.tabular || (entry.function && viewDefinitions[entry.declarationToken])
 		if entry.scalarFormalResult && entry.function {
@@ -258,4 +310,24 @@ func analyzeKQLDeclarations(tree antlr.Tree, tokens []antlr.Token, budget *parse
 	}
 	analysis.scope, analysis.usageStart = scalarSubqueryBindings, usageStart
 	return analysis
+}
+
+func (a *kqlDeclarationAnalysis) contextTokens(ctx antlr.ParserRuleContext, budget *parseBudget) []antlr.Token {
+	if ctx == nil || ctx.GetStart() == nil || ctx.GetStop() == nil {
+		return nil
+	}
+	lo, hi := ctx.GetStart().GetTokenIndex(), ctx.GetStop().GetTokenIndex()
+	start := sort.Search(len(a.tokens), func(i int) bool { budget.step(); return a.tokens[i].GetTokenIndex() >= lo })
+	end := sort.Search(len(a.tokens), func(i int) bool { budget.step(); return a.tokens[i].GetTokenIndex() > hi })
+	return a.tokens[start:end]
+}
+
+func functionParameterBindingName(parameter IFunctionParameterContext, budget *parseBudget) string {
+	if parameter.Identifier() != nil {
+		return tabularBindingName(parameter.Identifier().GetText(), budget)
+	}
+	if parameter.QUOTED_IDENTIFIER() != nil {
+		return tabularBindingName(parameter.QUOTED_IDENTIFIER().GetText(), budget)
+	}
+	return ""
 }

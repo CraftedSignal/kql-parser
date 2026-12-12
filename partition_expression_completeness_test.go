@@ -28,7 +28,15 @@ func TestPartitionScopedFiltersMakeBooleanExpressionIncomplete(t *testing.T) {
 	for _, query := range queries {
 		t.Run(query, func(t *testing.T) {
 			parsed := ExtractConditions(query)
-			if !parsed.ExpressionIncomplete || parsed.Expression != nil || !containsString(parsed.Warnings, partitionExpressionNote) {
+			warnings := parsed.Warnings
+			if strings.HasPrefix(query, "let A =") {
+				warnings = legacyScopedWarnings(t, parsed, "A")
+				body := legacyOwnedBody(t, parsed, "A")
+				if body.Dataflow == nil || body.Dataflow.Complete || len(body.PartitionPredicateScopes) != 1 {
+					t.Fatalf("partition body ownership lost: %+v", body)
+				}
+			}
+			if !parsed.ExpressionIncomplete || parsed.Expression != nil || !containsString(warnings, partitionExpressionNote) {
 				t.Fatalf("ExtractConditions expression=%+v incomplete=%t warnings=%v errors=%v", parsed.Expression, parsed.ExpressionIncomplete, parsed.Warnings, parsed.Errors)
 			}
 			if parsed.Dataflow != nil && parsed.Dataflow.Complete && !strings.HasPrefix(query, "let ") || len(parsed.Aggregations) != 0 {
@@ -46,7 +54,11 @@ func TestPartitionScopedFiltersMakeBooleanExpressionIncomplete(t *testing.T) {
 				t.Fatalf("partition stage did not remain opaque: %+v", parsed.Dataflow.Stages)
 			}
 			semantic := AnalyzeQuery(query)
-			if !semantic.ExpressionIncomplete || semantic.Expression != nil || !containsString(semantic.Warnings, partitionExpressionNote) {
+			warnings = semantic.Warnings
+			if strings.HasPrefix(query, "let A =") {
+				warnings = legacyScopedWarnings(t, semantic, "A")
+			}
+			if !semantic.ExpressionIncomplete || semantic.Expression != nil || !containsString(warnings, partitionExpressionNote) {
 				t.Fatalf("AnalyzeQuery expression=%+v incomplete=%t warnings=%v errors=%v", semantic.Expression, semantic.ExpressionIncomplete, semantic.Warnings, semantic.Errors)
 			}
 			data, err := json.Marshal(semantic)

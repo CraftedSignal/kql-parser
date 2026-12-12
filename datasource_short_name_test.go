@@ -96,11 +96,11 @@ func TestDataSourcesShortNamesNestedAliases(t *testing.T) {
 	for _, query := range []string{`let T=SourceA; Logs | join (T | where X==1) on Id`, `let ['T']=SourceA; Logs | join (['T'] | where X==1) on Id`} {
 		for _, r := range []*ParseResult{ExtractConditions(query), ExtractConditionsContext(context.Background(), query)} {
 			assertShortSourceParseRoundTrip(t, r)
-			assertDatasourceCaseLevels(t, r, [][]string{{"SourceA", "Logs"}, nil})
+			assertDatasourceCaseLevels(t, r, [][]string{{"SourceA", "Logs"}, {"SourceA"}})
 		}
 		for _, r := range []*SemanticQuery{AnalyzeQuery(query), AnalyzeQueryContext(context.Background(), query)} {
 			assertShortSourceSemanticRoundTrip(t, r)
-			assertSemanticDatasourceCaseLevels(t, r, [][]string{{"SourceA", "Logs"}, nil})
+			assertSemanticDatasourceCaseLevels(t, r, [][]string{{"SourceA", "Logs"}, {"SourceA"}})
 		}
 	}
 }

@@ -22,16 +22,36 @@ func TestReachableLetFilterScansDoNotDoubleChargeTokens(t *testing.T) {
 
 func TestReachableLetFilterScansStillHonorBudgets(t *testing.T) {
 	query := nearTokenLimitReachableLetQuery(200)
-	t.Run("token limit", func(t *testing.T) {
+	t.Run("canonical tokens avoid duplicate scans", func(t *testing.T) {
 		limits := defaultParseLimits()
 		limits.maxTokens = 1000
-		parsed := extractConditionsContext(context.Background(), query, limits)
-		if len(parsed.Errors) == 0 || !strings.Contains(parsed.Errors[0], "token count") || len(parsed.Conditions) != 0 {
-			t.Fatalf("actual referenced-let token stream escaped token limit: %+v", parsed)
+		for _, result := range []*ParseResult{extractConditionsContext(context.Background(), query, limits), legacyParseResult(t, analyzeQueryContext(context.Background(), query, limits))} {
+			if len(result.Errors) != 0 || result.BindingGraph == nil || len(result.BindingGraph.Invocations) != 1 || len(result.Conditions) != 1 || result.Conditions[0].Field != "Z" {
+				t.Fatalf("canonical token reuse lost reachable ownership: %+v", result)
+			}
+			body := result.BindingGraph.Invocations[0].Body
+			if body == nil || len(body.Conditions) != 200 || body.Expression == nil || body.ExpressionIncomplete {
+				t.Fatalf("token reuse dropped owned predicates: %+v", body)
+			}
 		}
-		semantic := analyzeQueryContext(context.Background(), query, limits)
-		if len(semantic.Errors) == 0 || !strings.Contains(semantic.Errors[0], "token count") || len(semantic.Conditions) != 0 {
-			t.Fatalf("analysis escaped actual referenced-let token limit: %+v", semantic)
+	})
+	t.Run("token limit", func(t *testing.T) {
+		// Canonical declaration tokens replace the old independent legacy
+		// re-lex. Two reached evaluations each emit an 802-token body; the
+		// selected root and join child emit 14 tokens, sharing a 1618 allowance.
+		repeated := strings.Replace(query, "; A | where Z == 1", "; A|join (A) on K|where Z==1", 1)
+		for _, allowance := range []int{1618, 1617} {
+			limits := defaultParseLimits()
+			limits.maxTokens = allowance
+			parsed := extractConditionsContext(context.Background(), repeated, limits)
+			semantic := analyzeQueryContext(context.Background(), repeated, limits)
+			if allowance == 1618 {
+				if len(parsed.Errors) != 0 || parsed.BindingGraph == nil || len(parsed.BindingGraph.Invocations) != 2 || len(parsed.Conditions) != 1 || len(semantic.Errors) != 0 || semantic.BindingGraph == nil || len(semantic.BindingGraph.Invocations) != 2 || len(semantic.Conditions) != 1 {
+					t.Fatalf("exact reached-child token allowance rejected: parse=%+v semantic=%+v", parsed, semantic)
+				}
+			} else if len(parsed.Errors) == 0 || !strings.Contains(parsed.Errors[0], "token count") || len(parsed.Conditions) != 0 || parsed.Dataflow != nil || parsed.BindingGraph != nil || len(semantic.Errors) == 0 || !strings.Contains(semantic.Errors[0], "token count") || len(semantic.Conditions) != 0 || semantic.Dataflow != nil || semantic.BindingGraph != nil {
+				t.Fatalf("one-less reached-child allowance escaped: parse=%+v semantic=%+v", parsed, semantic)
+			}
 		}
 	})
 	t.Run("work limit", func(t *testing.T) {

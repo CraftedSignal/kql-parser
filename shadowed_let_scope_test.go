@@ -3,6 +3,7 @@ package kql
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"testing"
 )
@@ -115,6 +116,19 @@ func TestPortablePredicatesUseVisibleShadowedLetBinding(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			parsed := ExtractConditions(test.query)
+			if owners, ok := shadowedOwnedExpectations(test.name); ok {
+				for _, value := range []any{parsed, AnalyzeQuery(test.query)} {
+					assertShadowedOwnedBindings(t, value, owners, test.incomplete)
+					if test.name == "forward dependency fails closed without later candidate leakage" {
+						root := legacyParseResult(t, value)
+						body := legacyOwnedBody(t, value, "B")
+						if !reflect.DeepEqual(root.DataSources, []string{"T", "A"}) || !reflect.DeepEqual(body.DataSources, []string{"A"}) || len(body.Pipelines) != 1 || body.Pipelines[0].Source != "A" || len(body.Dataflow.Scopes) != 2 || body.Dataflow.Scopes[0].Mode != "input" || body.Dataflow.Scopes[0].Source != "A" {
+							t.Fatalf("forward physical A was rebound or dropped: root=%+v body=%+v", root, body)
+						}
+					}
+				}
+				return
+			}
 			if got := conditionFields(parsed.Conditions); !reflect.DeepEqual(got, test.wantFields) {
 				t.Fatalf("ExtractConditions fields = %q, want %q; errors=%v", got, test.wantFields, parsed.Errors)
 			}
@@ -184,4 +198,127 @@ func hasUnownedLetCandidate(conditions []Condition) bool {
 		}
 	}
 	return false
+}
+
+type shadowedOwnedExpectation struct {
+	name, expression, field, value string
+	pipeline                       int
+	incomplete, complete           bool
+	target                         int // -1 has no imported binding result
+}
+
+func shadowedOwnedExpectations(name string) ([]shadowedOwnedExpectation, bool) {
+	switch name {
+	case "dependency binds before later redefinition":
+		return []shadowedOwnedExpectation{{"B", "A|where Y==2", "Y", "2", 0, true, true, 1}, {"A", "T|where X==1", "X", "1", 0, false, true, -1}}, true
+	case "dependency binds after redefinition":
+		return []shadowedOwnedExpectation{{"B", "A|where Y==2", "Y", "2", 0, false, true, 1}, {"A", "U", "", "", 0, false, true, -1}}, true
+	case "transitive dependency keeps definition-time binding":
+		return []shadowedOwnedExpectation{{"C", "B|where Z==3", "Z", "3", 0, true, true, 1}, {"B", "A|where Y==2", "Y", "2", 0, true, true, 2}, {"A", "T|where X==1", "X", "1", 0, false, true, -1}}, true
+	case "forward dependency fails closed without later candidate leakage":
+		return []shadowedOwnedExpectation{{"B", "A|where Y==2", "Y", "2", 0, false, true, -1}}, true
+	case "used union body follows referenced tabular let":
+		return []shadowedOwnedExpectation{{"A", "union (D), U", "", "", 0, true, false, 1}, {"D", "T|where X==1", "X", "1", 0, false, true, -1}}, true
+	case "union dependency uses visible shadowed binding":
+		return []shadowedOwnedExpectation{{"A", "union (D), V", "", "", 0, false, false, 1}, {"D", "U", "", "", 0, false, true, -1}}, true
+	case "union body filter remains an incomplete candidate":
+		return []shadowedOwnedExpectation{{"A", "union (T|where X==1), U", "X", "1", 1, true, false, -1}}, true
+	}
+	return nil, false
+}
+
+func assertShadowedOwnedBindings(t *testing.T, value any, want []shadowedOwnedExpectation, incomplete bool) {
+	t.Helper()
+	root := legacyParseResult(t, value)
+	if root.BindingGraph == nil || len(root.BindingGraph.Invocations) != len(want) || len(root.Errors) != 0 || len(root.Conditions) != 0 || root.Expression != nil || root.ExpressionIncomplete != incomplete || len(root.ExpressionFragments) != 0 {
+		t.Fatalf("root lost authored scoped ownership: %+v", root)
+	}
+	if incomplete && !containsString(root.Warnings, legacyScopedBindingNote) {
+		t.Fatalf("root missing scoped binding warning: %v", root.Warnings)
+	}
+	complete := true
+	for i, expected := range want {
+		call := root.BindingGraph.Invocations[i]
+		var declaration *BindingDeclaration
+		for n := range root.BindingGraph.Declarations {
+			d := &root.BindingGraph.Declarations[n]
+			if d.ID == call.DeclarationID {
+				declaration = d
+			}
+		}
+		if declaration == nil || declaration.Name != expected.name || declaration.Expression != expected.expression || call.Kind != "let" || call.Complete != expected.complete || call.Body == nil || call.Body.BindingGraph != nil {
+			t.Fatalf("owner %d resolved wrong authored declaration: call=%+v declaration=%+v want=%+v", i, call, declaration, expected)
+		}
+		if i == 0 && call.ParentID != "" || i > 0 && call.ParentID != root.BindingGraph.Invocations[i-1].ID {
+			t.Fatalf("owner %d lost evaluation ancestry: %+v", i, call)
+		}
+		body := call.Body
+		if len(body.Errors) != 0 || body.Dataflow == nil || body.Dataflow.Complete != expected.complete || body.ExpressionIncomplete != expected.incomplete {
+			t.Fatalf("owner %d lost flow/Boolean certainty: %+v", i, body)
+		}
+		if !expected.complete {
+			complete = false
+			found := false
+			for _, d := range body.Dataflow.Diagnostics {
+				if d.Code == "unsupported_stage_dataflow" && d.Message == "unrepresented union output" {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatalf("owner %d missing exact opaque union reason: %+v", i, body.Dataflow)
+			}
+		}
+		if expected.field == "" {
+			if len(body.Conditions) != 0 {
+				t.Fatalf("unexpected owner %d predicates: %+v", i, body.Conditions)
+			}
+		} else {
+			if len(body.Conditions) != 1 {
+				t.Fatalf("owner %d predicate count: %+v", i, body.Conditions)
+			}
+			c := body.Conditions[0]
+			if c.Field != expected.field || c.Operator != "==" || c.Value != expected.value || c.RHS == nil || c.RHS.Kind != OperandNumber || c.Pipeline != expected.pipeline || c.StageID == "" || c.InputScopeID == "" || c.FieldBinding == nil {
+				t.Fatalf("owner %d predicate changed: %+v", i, c)
+			}
+			if expected.incomplete {
+				if body.Expression != nil || len(body.ExpressionFragments) != 1 {
+					t.Fatalf("owner %d lost scoped fragment: %+v", i, body)
+				}
+			} else if body.Expression == nil || len(body.ExpressionFragments) != 0 {
+				t.Fatalf("owner %d lost complete local predicate: %+v", i, body)
+			}
+		}
+		targets := 0
+		for _, scope := range body.Dataflow.Scopes {
+			if scope.Target != nil {
+				targets++
+				if expected.target < 0 {
+					t.Fatalf("owner %d acquired later declaration: %+v", i, scope)
+				}
+				target := root.BindingGraph.Invocations[expected.target]
+				path := fmt.Sprintf("/binding_graph/invocations/%d/body", expected.target)
+				if scope.Mode != "reference" || scope.InvocationID != target.ID || scope.Target.QueryPath != path || scope.Target.ScopeID != target.Body.Dataflow.OutputScopeID {
+					t.Fatalf("owner %d definition-time target changed: %+v", i, scope)
+				}
+			}
+		}
+		if expected.target >= 0 && targets != 1 {
+			t.Fatalf("owner %d expected one imported definition-time result, got %d", i, targets)
+		}
+	}
+	if root.BindingGraph.Complete != complete || root.Dataflow == nil || root.Dataflow.Complete != complete {
+		t.Fatalf("root did not propagate exact owner completeness: %+v", root)
+	}
+	// Verify the same exact owner/declaration graph survives the public JSON shape.
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restored ParseResult
+	if err = json.Unmarshal(data, &restored); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(root.BindingGraph, restored.BindingGraph) || !reflect.DeepEqual(root.ExpressionFragments, restored.ExpressionFragments) {
+		t.Fatal("JSON lost shadowed binding ownership")
+	}
 }

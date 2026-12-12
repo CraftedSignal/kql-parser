@@ -50,7 +50,8 @@ func TestPortablePredicatesPreserveFieldCase(t *testing.T) {
 func TestPortableLetPreservesFieldCase(t *testing.T) {
 	got := ExtractConditions(`let x = T | where A == 'x' and a == 'x'; x`)
 	fields := map[string]bool{}
-	for _, condition := range got.Conditions {
+	body := legacyOwnedBody(t, got, "x")
+	for _, condition := range body.Conditions {
 		fields[condition.Field] = true
 	}
 	if !fields["A"] || !fields["a"] {
@@ -66,10 +67,10 @@ func TestPortableLetPreservesTypedPredicatesAcrossAPIs(t *testing.T) {
 	}
 	for _, query := range queries {
 		for api, conditions := range map[string][]Condition{
-			"extract":         ExtractConditions(query).Conditions,
-			"extract context": ExtractConditionsContext(context.Background(), query).Conditions,
-			"analyze":         AnalyzeQuery(query).Conditions,
-			"analyze context": AnalyzeQueryContext(context.Background(), query).Conditions,
+			"extract":         legacyOwnedBody(t, ExtractConditions(query), "L").Conditions,
+			"extract context": legacyOwnedBody(t, ExtractConditionsContext(context.Background(), query), "L").Conditions,
+			"analyze":         legacyOwnedBody(t, AnalyzeQuery(query), "L").Conditions,
+			"analyze context": legacyOwnedBody(t, AnalyzeQueryContext(context.Background(), query), "L").Conditions,
 		} {
 			if len(conditions) != 2 {
 				t.Errorf("%s: distinct predicates lost for %q: %+v", api, query, conditions)

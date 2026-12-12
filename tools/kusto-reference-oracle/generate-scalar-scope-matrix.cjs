@@ -62,9 +62,7 @@ const quotedFunctionCalls = [
       "T"
     ],
     "reference_prefix": "let T=datatable(v:long)[1]; let U=datatable(v:long)[2]; ",
-    "expected_errors": [
-      "unsupported tabular user-defined function dataflow for F: source and predicate ownership inside query-defined tabular functions is not represented"
-    ]
+    "expected_errors": []
   },
   {
     "name": "ascii",
@@ -73,9 +71,7 @@ const quotedFunctionCalls = [
       "T"
     ],
     "reference_prefix": "let T=datatable(v:long)[1]; let U=datatable(v:long)[2]; ",
-    "expected_errors": [
-      "unsupported tabular user-defined function dataflow for F: source and predicate ownership inside query-defined tabular functions is not represented"
-    ]
+    "expected_errors": []
   },
   {
     "name": "builtin",
@@ -84,9 +80,7 @@ const quotedFunctionCalls = [
       "T"
     ],
     "reference_prefix": "let T=datatable(v:long)[1]; let U=datatable(v:long)[2]; ",
-    "expected_errors": [
-      "unsupported tabular user-defined function dataflow for toscalar: source and predicate ownership inside query-defined tabular functions is not represented"
-    ]
+    "expected_errors": []
   },
   {
     "name": "keyword",
@@ -95,9 +89,7 @@ const quotedFunctionCalls = [
       "T"
     ],
     "reference_prefix": "let T=datatable(v:long)[1]; let U=datatable(v:long)[2]; ",
-    "expected_errors": [
-      "unsupported tabular user-defined function dataflow for where: source and predicate ownership inside query-defined tabular functions is not represented"
-    ]
+    "expected_errors": []
   },
   {
     "name": "space",
@@ -106,9 +98,7 @@ const quotedFunctionCalls = [
       "T"
     ],
     "reference_prefix": "let T=datatable(v:long)[1]; let U=datatable(v:long)[2]; ",
-    "expected_errors": [
-      "unsupported tabular user-defined function dataflow for outer f: source and predicate ownership inside query-defined tabular functions is not represented"
-    ]
+    "expected_errors": []
   },
   {
     "name": "dot",
@@ -117,9 +107,7 @@ const quotedFunctionCalls = [
       "T"
     ],
     "reference_prefix": "let T=datatable(v:long)[1]; let U=datatable(v:long)[2]; ",
-    "expected_errors": [
-      "unsupported tabular user-defined function dataflow for outer.f: source and predicate ownership inside query-defined tabular functions is not represented"
-    ]
+    "expected_errors": []
   },
   {
     "name": "unicode",
@@ -128,9 +116,7 @@ const quotedFunctionCalls = [
       "T"
     ],
     "reference_prefix": "let T=datatable(v:long)[1]; let U=datatable(v:long)[2]; ",
-    "expected_errors": [
-      "unsupported tabular user-defined function dataflow for 函数: source and predicate ownership inside query-defined tabular functions is not represented"
-    ]
+    "expected_errors": []
   },
   {
     "name": "ascii-escaped-declarations",
@@ -139,9 +125,7 @@ const quotedFunctionCalls = [
       "T"
     ],
     "reference_prefix": "let T=datatable(v:long)[1]; let U=datatable(v:long)[2]; ",
-    "expected_errors": [
-      "unsupported tabular user-defined function dataflow for F: source and predicate ownership inside query-defined tabular functions is not represented"
-    ]
+    "expected_errors": []
   },
   {
     "name": "unicode-escaped-declarations",
@@ -150,9 +134,7 @@ const quotedFunctionCalls = [
       "T"
     ],
     "reference_prefix": "let T=datatable(v:long)[1]; let U=datatable(v:long)[2]; ",
-    "expected_errors": [
-      "unsupported tabular user-defined function dataflow for Fé: source and predicate ownership inside query-defined tabular functions is not represented"
-    ]
+    "expected_errors": []
   },
   {
     "name": "unicode-escaped-references",
@@ -161,9 +143,7 @@ const quotedFunctionCalls = [
       "T"
     ],
     "reference_prefix": "let T=datatable(v:long)[1]; let U=datatable(v:long)[2]; ",
-    "expected_errors": [
-      "unsupported tabular user-defined function dataflow for Fé: source and predicate ownership inside query-defined tabular functions is not represented"
-    ]
+    "expected_errors": []
   }
 ];
 function generateFixture() {

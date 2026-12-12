@@ -87,7 +87,7 @@ func TestDataSourcesInheritedLetIdentityUsesExactCase(t *testing.T) {
 		} {
 			source, physical := variant.source, variant.physical
 			parent := []string{"SourceA", "Logs"}
-			var child []string
+			child := []string{"SourceA"}
 			if physical {
 				parent = append(parent, "local")
 				child = []string{"local"}
@@ -96,18 +96,20 @@ func TestDataSourcesInheritedLetIdentityUsesExactCase(t *testing.T) {
 		}
 	}
 	cases = append(cases, fixture{`let ['Local.Name']=SourceA; Logs | join (['local.name'] | where X==1) on Id`, [][]string{{"SourceA", "Logs", "local.name"}, {"local.name"}}})
-	cases = append(cases, fixture{`let ['Local.Name']=SourceA; Logs | join (['Local.Name'] | where X==1) on Id`, [][]string{{"SourceA", "Logs"}, nil}})
+	cases = append(cases, fixture{`let ['Local.Name']=SourceA; Logs | join (['Local.Name'] | where X==1) on Id`, [][]string{{"SourceA", "Logs"}, {"SourceA"}}})
 	for _, source := range []string{`database("db").Local`, `database("DB").Local`, `table("Local")`, `database("db").['Local']`} {
 		cases = append(cases, fixture{`let ['Local']=SourceA; Logs | join (` + source + ` | where X==1) on Id`, [][]string{{"SourceA", "Logs", "Local"}, {"Local"}}})
 	}
 	for _, source := range []string{`local`, `Local`} {
 		parent := []string{"SourceA", "Logs", "Intermediate"}
 		child := []string{"Intermediate"}
-		var inner []string
+		inner := []string{"SourceA"}
 		if source == "local" {
 			parent = append(parent, "local")
 			child = append(child, "local")
 			inner = []string{"local"}
+		} else {
+			child = append(child, "SourceA")
 		}
 		cases = append(cases, fixture{`let ['Local']=SourceA; Logs | join (Intermediate | join (` + source + ` | where X==1) on Id) on Id`, [][]string{parent, child, inner}})
 	}

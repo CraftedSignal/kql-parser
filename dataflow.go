@@ -22,14 +22,18 @@ type QueryDataflow struct {
 }
 
 type FieldScope struct {
-	ID            string   `json:"id"`
-	Pipeline      int      `json:"pipeline"`
-	Mode          string   `json:"mode"`
-	ParentID      string   `json:"parent_id,omitempty"`
-	Source        string   `json:"source,omitempty"`
-	SourceKind    string   `json:"source_kind,omitempty"` // "let" identifies a declaration-local dependency; "as" an unresolved lexical pipeline alias.
-	BindingIDs    []string `json:"binding_ids,omitempty"`
-	RemovedFields []string `json:"removed_fields,omitempty"`
+	Target          *ScopeReference `json:"target,omitempty"`
+	InvocationID    string          `json:"invocation_id,omitempty"`
+	FormalOrdinal   *int            `json:"formal_ordinal,omitempty"`
+	ParameterFields []BindingColumn `json:"parameter_fields,omitempty"`
+	ID              string          `json:"id"`
+	Pipeline        int             `json:"pipeline"`
+	Mode            string          `json:"mode"`
+	ParentID        string          `json:"parent_id,omitempty"`
+	Source          string          `json:"source,omitempty"`
+	SourceKind      string          `json:"source_kind,omitempty"` // "let" identifies a declaration-local dependency; "as" an unresolved lexical pipeline alias.
+	BindingIDs      []string        `json:"binding_ids,omitempty"`
+	RemovedFields   []string        `json:"removed_fields,omitempty"`
 }
 
 type ScopeReference struct {
@@ -38,6 +42,7 @@ type ScopeReference struct {
 }
 
 type DataflowStage struct {
+	InvocationID  string           `json:"invocation_id,omitempty"`
 	ID            string           `json:"id"`
 	Pipeline      int              `json:"pipeline"`
 	PipeStage     int              `json:"pipe_stage"`
@@ -60,9 +65,10 @@ type FieldBinding struct {
 }
 
 type FieldBindingRef struct {
-	ScopeID   string `json:"scope_id"`
-	Kind      string `json:"kind"`
-	BindingID string `json:"binding_id,omitempty"`
+	BindingQueryPath string `json:"binding_query_path,omitempty"`
+	ScopeID          string `json:"scope_id"`
+	Kind             string `json:"kind"`
+	BindingID        string `json:"binding_id,omitempty"`
 }
 
 type DataflowDiagnostic struct {
@@ -103,6 +109,10 @@ type kqlDataflowBuilder struct {
 func buildKQLDataflow(tree antlr.Tree, owners *kqlSourceOwners, extractor *conditionExtractor, budget *parseBudget) *QueryDataflow {
 	budget.reserveMetadata(1, 0)
 	b := &kqlDataflowBuilder{flow: &QueryDataflow{Complete: true}, extractor: extractor, owners: owners, budget: budget, current: make(map[int]string), opaqueInputs: make(map[int]bool), aliasInputs: make(map[int]bool), stageByPosition: make(map[dataflowOperatorInfo]int), stageBySearch: make(map[ISearchOperatorContext]int), stageByOwner: make(map[int]int), tombstones: make(map[int]bool), ownerPipeline: make(map[int]int), lastPipeStage: make(map[int]int), bindingSources: make(map[string]string)}
+	if extractor.bindingContext != nil {
+		budget.reserveWork(1)
+		extractor.bindingContext.session.flows[extractor.bindingContext.path] = b.flow
+	}
 	for pipeline := range extractor.sourceAliasPipelines {
 		budget.step()
 		budget.reserveMetadata(1, 0)
@@ -131,6 +141,9 @@ func buildKQLDataflow(tree antlr.Tree, owners *kqlSourceOwners, extractor *condi
 					budget.reserveMetadata(1, 0)
 					b.aliasInputs[pipeline] = true
 				}
+				if query.TabularSource() != nil {
+					b.bindingInput(query.TabularSource(), pipeline)
+				}
 				if b.generatedSource(query.TabularSource(), pipeline) {
 					budget.reserveMetadata(1, 0)
 					b.opaqueInputs[pipeline] = true
@@ -153,8 +166,8 @@ func buildKQLDataflow(tree antlr.Tree, owners *kqlSourceOwners, extractor *condi
 			}
 			walk(child)
 		}
-		if source, ok := node.(*TabularSourceContext); ok && source.TabularExpression() != nil && len(source.AllPostfixOperator()) == 0 {
-			child, childOK := source.TabularExpression().(*TabularExpressionContext)
+		if source, ok := node.(*TabularSourceContext); ok && localSourceExpression(source) != nil && len(source.AllPostfixOperator()) == 0 {
+			child, childOK := localSourceExpression(source).(*TabularExpressionContext)
 			parent, parentOK := source.GetParent().(*TabularExpressionContext)
 			if !childOK || !parentOK {
 				sourceAbort("unresolved local source owner")
@@ -238,6 +251,16 @@ func buildKQLDataflow(tree antlr.Tree, owners *kqlSourceOwners, extractor *condi
 	b.annotate(extractor.conditions)
 	b.annotateLeaves()
 	return b.flow
+}
+
+func localSourceExpression(source ITabularSourceContext) ITabularExpressionContext {
+	if source.TabularExpression() != nil {
+		return source.TabularExpression()
+	}
+	if source.MaterializeExpression() != nil {
+		return source.MaterializeExpression().TabularExpression()
+	}
+	return nil
 }
 
 func (b *kqlDataflowBuilder) leadingSearch(ctx *SearchOperatorContext) {
@@ -456,6 +479,9 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 	input := b.inputScope(info.Pipeline)
 	b.budget.reserveMetadataStrings(1, input)
 	stage := DataflowStage{ID: fmt.Sprintf("t%d", len(b.flow.Stages)), Pipeline: info.Pipeline, PipeStage: info.PipeStage, Command: occurrence.Command, Source: source, Inputs: []ScopeReference{{ScopeID: input}}}
+	if b.invokeStage(ctx, stage, info, occurrenceID) {
+		return
+	}
 	if ctx.JoinOperator() != nil && ctx.JoinOperator().TabularExpression() != nil {
 		for i := range b.extractor.joins {
 			join := b.extractor.joins[i]
@@ -982,22 +1008,31 @@ func isKQLRetainCommand(command string) bool {
 
 func (b *kqlDataflowBuilder) lookupValue(scopeID, field string) FieldBindingRef {
 	ref := FieldBindingRef{ScopeID: scopeID, Kind: "unknown"}
+	flow := b.flow
+	path := ""
+	if b.extractor != nil && b.extractor.bindingContext != nil {
+		path = b.extractor.bindingContext.path
+	}
+	originPath := path
 	for current := scopeID; current != ""; {
 		b.budget.step()
 		index, err := strconv.Atoi(strings.TrimPrefix(current, "s"))
-		if err != nil || index < 0 || index >= len(b.flow.Scopes) {
+		if err != nil || index < 0 || index >= len(flow.Scopes) {
 			sourceAbort("dangling scope during lookup")
 		}
-		scope := b.flow.Scopes[index]
+		scope := flow.Scopes[index]
 		for _, id := range scope.BindingIDs {
 			b.budget.step()
 			index, err := strconv.Atoi(strings.TrimPrefix(id, "b"))
-			if err != nil || index < 0 || index >= len(b.flow.Bindings) {
+			if err != nil || index < 0 || index >= len(flow.Bindings) {
 				sourceAbort("dangling binding during lookup")
 			}
-			if b.flow.Bindings[index].Field == field {
+			if flow.Bindings[index].Field == field {
 				ref.Kind = "binding"
 				ref.BindingID = id
+				if path != originPath {
+					ref.BindingQueryPath = path
+				}
 				return ref
 			}
 		}
@@ -1007,6 +1042,38 @@ func (b *kqlDataflowBuilder) lookupValue(scopeID, field string) FieldBindingRef 
 				ref.Kind = "absent"
 				return ref
 			}
+		}
+		if scope.Mode == "parameter" || scope.Mode == "reference" {
+			context := b.extractor.bindingContext
+			if scope.Mode == "parameter" && context.activeInvocation(scope.InvocationID) {
+				visible := false
+				for _, column := range scope.ParameterFields {
+					b.budget.step()
+					if column.Name == field {
+						visible = true
+						break
+					}
+				}
+				if !visible {
+					ref.Kind = "absent"
+					return ref
+				}
+			}
+			if scope.Target == nil {
+				return ref
+			}
+			nextPath := scope.Target.QueryPath
+			if nextPath == "" {
+				nextPath = path
+			}
+			next := context.session.flows[nextPath]
+			if next == nil {
+				return ref
+			}
+			flow = next
+			path = nextPath
+			current = scope.Target.ScopeID
+			continue
 		}
 		switch scope.Mode {
 		case "input":
@@ -1028,8 +1095,22 @@ func (b *kqlDataflowBuilder) lookupValue(scopeID, field string) FieldBindingRef 
 
 func (b *kqlDataflowBuilder) lookup(scopeID, field string) *FieldBindingRef {
 	ref := b.lookupValue(scopeID, field)
-	b.budget.reserveMetadataStrings(1, ref.ScopeID, ref.Kind, ref.BindingID)
+	b.budget.reserveMetadataStrings(1, ref.ScopeID, ref.Kind, ref.BindingID, ref.BindingQueryPath)
 	return &ref
+}
+
+func (b *kqlDataflowBuilder) lookupBindingInput(binding FieldBinding, owner *QueryDataflow, path string) FieldBindingRef {
+	if owner == b.flow {
+		return b.lookupValue(binding.InputScopeID, binding.Field)
+	}
+	proxy := *b
+	proxy.flow = owner
+	extractor := *b.extractor
+	context := *extractor.bindingContext
+	context.path = path
+	extractor.bindingContext = &context
+	proxy.extractor = &extractor
+	return proxy.lookupValue(binding.InputScopeID, binding.Field)
 }
 
 func (b *kqlDataflowBuilder) annotate(conditions []Condition) {
@@ -1050,10 +1131,14 @@ func (b *kqlDataflowBuilder) annotate(conditions []Condition) {
 		b.annotateOperand(condition.RHS, condition.InputScopeID, &stage)
 		if condition.FieldBinding.Kind == "binding" {
 			index, _ := strconv.Atoi(strings.TrimPrefix(condition.FieldBinding.BindingID, "b"))
-			binding := b.flow.Bindings[index]
-			condition.IsComputed = binding.Kind != "passthrough" || b.lookupValue(binding.InputScopeID, binding.Field).Kind == "binding"
+			bindingFlow := b.flow
+			if condition.FieldBinding.BindingQueryPath != "" {
+				bindingFlow = b.extractor.bindingContext.session.flows[condition.FieldBinding.BindingQueryPath]
+			}
+			binding := bindingFlow.Bindings[index]
+			condition.IsComputed = binding.Kind != "passthrough" || b.lookupBindingInput(binding, bindingFlow, condition.FieldBinding.BindingQueryPath).Kind == "binding"
 			if condition.IsComputed {
-				if sourceField, found := b.bindingSources[binding.ID]; found {
+				if sourceField, found := b.bindingSources[binding.ID]; found && bindingFlow == b.flow {
 					condition.SourceField = sourceField
 				} else {
 					condition.SourceField = sourceFieldForBinding(binding.Expression)
@@ -1181,7 +1266,11 @@ func fieldBindingIdentity(ref *FieldBindingRef) string {
 		return "0"
 	}
 	field := func(s string) string { return strconv.Itoa(len(s)) + ":" + s }
-	return "1" + field(ref.ScopeID) + field(ref.Kind) + field(ref.BindingID)
+	identity := "1" + field(ref.ScopeID) + field(ref.Kind) + field(ref.BindingID)
+	if ref.BindingQueryPath != "" {
+		identity += field(ref.BindingQueryPath)
+	}
+	return identity
 }
 
 func cloneFieldBindingRef(ref *FieldBindingRef, budget *parseBudget) *FieldBindingRef {
@@ -1189,7 +1278,7 @@ func cloneFieldBindingRef(ref *FieldBindingRef, budget *parseBudget) *FieldBindi
 	if ref == nil {
 		return nil
 	}
-	budget.reserveMetadataStrings(1, ref.ScopeID, ref.Kind, ref.BindingID)
+	budget.reserveMetadataStrings(1, ref.ScopeID, ref.Kind, ref.BindingID, ref.BindingQueryPath)
 	copy := *ref
 	return &copy
 }
@@ -1207,8 +1296,11 @@ func cloneQueryDataflow(flow *QueryDataflow, budget *parseBudget) *QueryDataflow
 		for i, scope := range flow.Scopes {
 			budget.step()
 			budget.input(scope.Source)
-			budget.reserveMetadataStrings(0, scope.ID, scope.ParentID, scope.Mode, scope.Source, scope.SourceKind)
+			budget.reserveMetadataStrings(0, scope.ID, scope.ParentID, scope.Mode, scope.Source, scope.SourceKind, scope.InvocationID)
 			copy.Scopes[i] = scope
+			copy.Scopes[i].Target = cloneScopeReference(scope.Target, budget)
+			copy.Scopes[i].FormalOrdinal = cloneFormalOrdinal(scope.FormalOrdinal, budget)
+			copy.Scopes[i].ParameterFields = cloneBindingColumns(scope.ParameterFields, budget)
 			copy.Scopes[i].BindingIDs = cloneDataflowStrings(scope.BindingIDs, budget)
 			copy.Scopes[i].RemovedFields = cloneDataflowStrings(scope.RemovedFields, budget)
 		}
@@ -1219,7 +1311,7 @@ func cloneQueryDataflow(flow *QueryDataflow, budget *parseBudget) *QueryDataflow
 		for i, stage := range flow.Stages {
 			budget.step()
 			budget.input(stage.Source)
-			budget.reserveMetadataStrings(0, stage.ID, stage.Command, stage.Source, stage.Effect, stage.OutputScopeID)
+			budget.reserveMetadataStrings(0, stage.ID, stage.Command, stage.Source, stage.Effect, stage.OutputScopeID, stage.InvocationID)
 			copy.Stages[i] = stage
 			copy.Stages[i].BindingIDs = cloneDataflowStrings(stage.BindingIDs, budget)
 			if len(stage.Inputs) > 0 {
@@ -1268,17 +1360,31 @@ func cloneDataflowStrings(values []string, budget *parseBudget) []string {
 // finalizeDataflow checks the published graph after recursive child results
 // exist. An invalid link is an extraction failure, never an incomplete graph.
 func finalizeDataflow(result *ParseResult, budget *parseBudget) {
-	if result == nil || result.Dataflow == nil {
+	if result == nil || result.Dataflow == nil && result.BindingGraph == nil {
 		return
 	}
+	index := validateInvocationDataflow(result, budget)
 	seenResults := map[*ParseResult]bool{}
 	var check func(*ParseResult)
 	check = func(current *ParseResult) {
 		budget.step()
-		if current == nil || current.Dataflow == nil || seenResults[current] {
+		if current == nil {
+			return
+		}
+		if seenResults[current] {
 			sourceAbort("invalid or cyclic child dataflow")
 		}
 		seenResults[current] = true
+		if current.Dataflow == nil {
+			for _, join := range current.Joins {
+				budget.step()
+				if join.Subsearch != nil {
+					check(join.Subsearch)
+				}
+			}
+			delete(seenResults, current)
+			return
+		}
 		flow := current.Dataflow
 		scopes := make(map[string]FieldScope, len(flow.Scopes))
 		stages := make(map[string]DataflowStage, len(flow.Stages))
@@ -1286,7 +1392,7 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 		bindings := make(map[string]FieldBinding, len(flow.Bindings))
 		for _, scope := range flow.Scopes {
 			budget.step()
-			if scope.ID == "" || scopes[scope.ID].ID != "" || scope.Mode != "input" && scope.Mode != "inherit" && scope.Mode != "closed" && scope.Mode != "opaque" {
+			if scope.ID == "" || scopes[scope.ID].ID != "" || scope.Mode != "input" && scope.Mode != "inherit" && scope.Mode != "closed" && scope.Mode != "opaque" && scope.Mode != "reference" && scope.Mode != "parameter" {
 				sourceAbort("invalid or duplicate field scope")
 			}
 			scopes[scope.ID] = scope
@@ -1334,11 +1440,28 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 			}
 			switch ref.Kind {
 			case "binding":
-				if _, ok := bindings[ref.BindingID]; !ok || ref.BindingID == "" {
+				_, found := bindings[ref.BindingID]
+				if ref.BindingQueryPath != "" {
+					target := index.resolve(current, ref.BindingQueryPath)
+					if !index.bindingReachable(current, ref) {
+						sourceAbort("foreign binding is outside read lineage")
+					}
+					found = false
+					if target.Dataflow != nil {
+						for _, binding := range target.Dataflow.Bindings {
+							budget.step()
+							if binding.ID == ref.BindingID {
+								found = true
+								break
+							}
+						}
+					}
+				}
+				if !found || ref.BindingID == "" {
 					sourceAbort("field reference binding is missing")
 				}
 			case "input", "absent", "unknown":
-				if ref.BindingID != "" {
+				if ref.BindingID != "" || ref.BindingQueryPath != "" {
 					sourceAbort("unbound field reference has binding ID")
 				}
 			default:
@@ -1488,19 +1611,7 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 					}
 					continue
 				}
-				target := current
-				parts := strings.Split(input.QueryPath, "/")
-				if len(parts)%2 != 0 {
-					sourceAbort("invalid child query path")
-				}
-				for i := 0; i < len(parts); i += 2 {
-					budget.step()
-					index, err := strconv.Atoi(parts[i+1])
-					if err != nil || index < 0 || parts[i] != "joins" || index >= len(target.Joins) || target.Joins[index].Subsearch == nil {
-						sourceAbort("unresolved child query path")
-					}
-					target = target.Joins[index].Subsearch
-				}
+				target := index.resolve(current, input.QueryPath)
 				if target.Dataflow == nil || target.Dataflow.OutputScopeID != input.ScopeID {
 					sourceAbort("child output scope is missing")
 				}
@@ -1554,4 +1665,18 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 		delete(seenResults, current)
 	}
 	check(result)
+	if result.BindingGraph != nil {
+		for _, invocation := range result.BindingGraph.Invocations {
+			budget.step()
+			if invocation.Body != nil {
+				check(invocation.Body)
+			}
+			for _, argument := range invocation.Arguments {
+				budget.step()
+				if argument.Query != nil {
+					check(argument.Query)
+				}
+			}
+		}
+	}
 }

@@ -25,11 +25,17 @@ func TestPortableFallbackScansReferencedMaterializeLets(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			result := ExtractConditions(tc.query)
-			if !containsConditionField(result.Conditions, "X") {
-				t.Fatalf("materialize let predicate was silently omitted: conditions=%+v errors=%v", result.Conditions, result.Errors)
+			owned := tc.name != "union source"
+			if owned {
+				if result.BindingGraph == nil || len(result.BindingGraph.Invocations) == 0 || len(result.Errors) > 0 || containsConditionField(result.Conditions, "X") || !result.ExpressionIncomplete || result.Expression != nil {
+					t.Fatalf("materialize predicate needs an owned body and withheld whole-query formula: %+v", result)
+				}
+			} else if !containsConditionField(result.Conditions, "X") || !containsString(result.Errors, portableLetPredicateScopeNote) {
+				t.Fatalf("unrepresented union input lost conservative candidate/diagnostic: %+v", result)
 			}
-			if !containsString(result.Errors, portableLetPredicateScopeNote) {
-				t.Fatalf("materialize predicate lacks explicit unowned-scope diagnostic: %v", result.Errors)
+			candidates := invocationOwnedConditions(result)
+			if !containsConditionField(candidates, "X") {
+				t.Fatalf("materialize body predicate was omitted: %+v", result)
 			}
 			if !containsString(result.DataSources, "T") {
 				t.Fatalf("materialize tabular source was omitted: %+v", result.DataSources)
@@ -42,21 +48,25 @@ func TestPortableFallbackScansReferencedMaterializeLets(t *testing.T) {
 			if err := json.Unmarshal(encoded, &decoded); err != nil {
 				t.Fatal(err)
 			}
-			if !containsString(decoded.Errors, portableLetPredicateScopeNote) || !containsConditionField(decoded.Conditions, "X") {
-				t.Fatalf("materialize candidate/uncertainty dropped by JSON: %+v", decoded)
+			if !containsConditionField(invocationOwnedConditions(&decoded), "X") || owned && (decoded.BindingGraph == nil || decoded.Expression != nil || !decoded.ExpressionIncomplete) {
+				t.Fatalf("materialize ownership dropped by JSON: %+v", decoded)
 			}
 			semantic := AnalyzeQuery(tc.query)
-			if !containsString(semantic.Errors, portableLetPredicateScopeNote) {
-				t.Fatalf("materialize scope uncertainty dropped by AnalyzeQuery: %+v", semantic)
+			if owned && (semantic.BindingGraph == nil || semantic.Expression != nil || !semantic.ExpressionIncomplete) || !owned && !containsString(semantic.Errors, portableLetPredicateScopeNote) {
+				t.Fatalf("materialize ownership dropped by AnalyzeQuery: %+v", semantic)
 			}
-			for _, condition := range result.Conditions {
-				if condition.Field == "X" && (condition.Pipeline != -1 || condition.StageID != "" || condition.InputScopeID != "") {
-					t.Fatalf("materialize predicate got invented ownership: %+v", condition)
+			for _, condition := range candidates {
+				if condition.Field == "X" && owned && (condition.StageID == "" || condition.InputScopeID == "") {
+					t.Fatalf("materialize body predicate lacks authored ownership: %+v", condition)
+				}
+				if condition.Field == "X" && !owned && (condition.Pipeline != -1 || condition.StageID != "" || condition.InputScopeID != "") {
+					t.Fatalf("unrepresented predicate got invented ownership: %+v", condition)
 				}
 				if condition.Field == "Fake" || condition.Field == "Z" {
-					t.Fatalf("comment/string text fabricated a predicate: %+v", result.Conditions)
+					t.Fatalf("comment/string text fabricated a predicate: %+v", condition)
 				}
 			}
+
 		})
 	}
 }
@@ -96,4 +106,23 @@ func TestMaterializeWrapperScanUsesSharedBudgetAndCancellation(t *testing.T) {
 		}
 	}()
 	flattenMaterializeCalls(`materialize(T | where X == 1)`, canceled)
+}
+
+func invocationOwnedConditions(result *ParseResult) []Condition {
+	if result == nil {
+		return nil
+	}
+	out := append([]Condition(nil), result.Conditions...)
+	for _, join := range result.Joins {
+		out = append(out, invocationOwnedConditions(join.Subsearch)...)
+	}
+	if result.BindingGraph != nil {
+		for _, inv := range result.BindingGraph.Invocations {
+			out = append(out, invocationOwnedConditions(inv.Body)...)
+			for _, arg := range inv.Arguments {
+				out = append(out, invocationOwnedConditions(arg.Query)...)
+			}
+		}
+	}
+	return out
 }

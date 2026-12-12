@@ -62,10 +62,21 @@ func TestFindInputFiltersWithholdCompleteExpression(t *testing.T) {
 				}
 			}
 
-			if !p.ExpressionIncomplete || p.Expression != nil || len(p.ExpressionFragments) == 0 || !containsConditionField(p.Conditions, "B") || !containsString(p.Warnings, findInputExpressionIncompleteNote) {
+			pWarnings, sWarnings := p.Warnings, s.Warnings
+			if query == `let X = find in ((T | where A==1)) where C==3; X | where B==2` {
+				pWarnings = legacyScopedWarnings(t, p, "X")
+				sWarnings = legacyScopedWarnings(t, s, "X")
+				for _, value := range []any{p, s} {
+					body := legacyOwnedBody(t, value, "X")
+					if !body.ExpressionIncomplete || body.Expression != nil || !containsConditionField(body.Conditions, "C") || containsConditionField(legacyParseResult(t, value).Conditions, "C") {
+						t.Fatalf("find body ownership lost: %+v", body)
+					}
+				}
+			}
+			if !p.ExpressionIncomplete || p.Expression != nil || len(p.ExpressionFragments) == 0 || !containsConditionField(p.Conditions, "B") || !containsString(pWarnings, findInputExpressionIncompleteNote) {
 				t.Fatalf("extract falsely complete or dropped outer predicate: %+v", p)
 			}
-			if !s.ExpressionIncomplete || s.Expression != nil || len(s.ExpressionFragments) == 0 || !containsConditionField(s.Conditions, "B") || !containsString(s.Warnings, findInputExpressionIncompleteNote) {
+			if !s.ExpressionIncomplete || s.Expression != nil || len(s.ExpressionFragments) == 0 || !containsConditionField(s.Conditions, "B") || !containsString(sWarnings, findInputExpressionIncompleteNote) {
 				t.Fatalf("analyze falsely complete or dropped outer predicate: %+v", s)
 			}
 		})

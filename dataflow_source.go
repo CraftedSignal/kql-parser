@@ -61,6 +61,7 @@ type kqlSourceOwners struct {
 }
 
 type kqlExtractionSource struct {
+	Binding             *kqlBindingContext
 	DeclarationSource   *letSourceOccurrence // Exact authored leading source exemption; never inherited by children.
 	DeclarationNames    map[string]bool      // Optional local-analysis guard; immutable, request-owned.
 	OmitLetDeclarations bool
@@ -996,7 +997,7 @@ func appendNestedKQLInventory(src *kqlMappedSource, query string, span kqlByteSp
 			// operators, but cannot reuse their output as the accessor output.
 			if pipe < 0 && parentStage == 0 && isKQLFullyParenthesized(query, body, budget) {
 				scan(body.Start, body.End)
-			} else if bodyStart := skipKQLSourceTrivia(query, body.Start, body.End, budget); bodyStart < body.End && query[bodyStart] == '(' {
+			} else if bodyStart := skipKQLSourceTrivia(query, body.Start, body.End, budget); bodyStart < body.End && (query[bodyStart] == '(' || body.End-bodyStart > len("materialize") && strings.EqualFold(query[bodyStart:bodyStart+len("materialize")], "materialize") && strings.HasPrefix(strings.TrimSpace(query[bodyStart+len("materialize"):body.End]), "(")) {
 				sourceEnd := body.End
 				if pipe >= 0 {
 					sourceEnd = pipe

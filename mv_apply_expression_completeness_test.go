@@ -3,6 +3,7 @@ package kql
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -43,7 +44,7 @@ func TestMvApplySubqueryFiltersMakeWholeQueryExpressionIncomplete(t *testing.T) 
 				"extract": ExtractConditions(test.query),
 				"context": ExtractConditionsContext(context.Background(), test.query),
 			} {
-				assertMvApplyIncomplete(t, name, parsed.Expression != nil, parsed.ExpressionIncomplete, len(parsed.ExpressionFragments), parsed.Conditions, parsed.Warnings, test.want)
+				assertMvApplyIncomplete(t, name, parsed.Expression != nil, parsed.ExpressionIncomplete, len(parsed.ExpressionFragments), parsed.Conditions, legacyMvApplyWarnings(t, parsed, test.name), test.want)
 				if containsConditionField(parsed.Conditions, "x") || containsConditionField(parsed.Conditions, "Id") {
 					t.Fatalf("%s fabricated a condition from the removed subquery: %+v", name, parsed.Conditions)
 				}
@@ -55,13 +56,13 @@ func TestMvApplySubqueryFiltersMakeWholeQueryExpressionIncomplete(t *testing.T) 
 				if err := json.Unmarshal(encoded, &restored); err != nil {
 					t.Fatal(err)
 				}
-				assertMvApplyIncomplete(t, name+" JSON", restored.Expression != nil, restored.ExpressionIncomplete, len(restored.ExpressionFragments), restored.Conditions, restored.Warnings, test.want)
+				assertMvApplyIncomplete(t, name+" JSON", restored.Expression != nil, restored.ExpressionIncomplete, len(restored.ExpressionFragments), restored.Conditions, legacyMvApplyWarnings(t, restored, test.name), test.want)
 			}
 			for name, semantic := range map[string]*SemanticQuery{
 				"analyze": AnalyzeQuery(test.query),
 				"context": AnalyzeQueryContext(context.Background(), test.query),
 			} {
-				assertMvApplyIncomplete(t, name, semantic.Expression != nil, semantic.ExpressionIncomplete, len(semantic.ExpressionFragments), semantic.Conditions, semantic.Warnings, test.want)
+				assertMvApplyIncomplete(t, name, semantic.Expression != nil, semantic.ExpressionIncomplete, len(semantic.ExpressionFragments), semantic.Conditions, legacyMvApplyWarnings(t, semantic, test.name), test.want)
 				encoded, err := json.Marshal(semantic)
 				if err != nil {
 					t.Fatal(err)
@@ -70,7 +71,7 @@ func TestMvApplySubqueryFiltersMakeWholeQueryExpressionIncomplete(t *testing.T) 
 				if err := json.Unmarshal(encoded, &restored); err != nil {
 					t.Fatal(err)
 				}
-				assertMvApplyIncomplete(t, name+" JSON", restored.Expression != nil, restored.ExpressionIncomplete, len(restored.ExpressionFragments), restored.Conditions, restored.Warnings, test.want)
+				assertMvApplyIncomplete(t, name+" JSON", restored.Expression != nil, restored.ExpressionIncomplete, len(restored.ExpressionFragments), restored.Conditions, legacyMvApplyWarnings(t, restored, test.name), test.want)
 			}
 		})
 	}
@@ -140,4 +141,16 @@ func TestMvApplyCompletenessHonorsCancellationAndWorkBudget(t *testing.T) {
 	if result := analyzeQueryContext(context.Background(), query, limits); !containsString(result.Errors, "parser limit exceeded: work budget") || result.ExpressionIncomplete || len(result.Conditions) != 0 {
 		t.Fatalf("work-limited analysis returned partial output: %+v", result)
 	}
+}
+
+func legacyMvApplyWarnings(t *testing.T, value any, name string) []string {
+	t.Helper()
+	if strings.HasPrefix(name, "reachable let") {
+		body := legacyOwnedBody(t, value, "A")
+		if body.Dataflow == nil || body.Dataflow.Complete || len(body.MvApplyPredicateScopes) != 1 {
+			t.Fatalf("mv-apply body ownership lost: %+v", body)
+		}
+		return legacyScopedWarnings(t, value, "A")
+	}
+	return legacyParseResult(t, value).Warnings
 }

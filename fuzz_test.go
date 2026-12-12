@@ -8,6 +8,10 @@ import (
 // FuzzKQLParser is a crash/panic fuzz test for the KQL parser.
 // It verifies that ExtractConditions never panics on arbitrary input.
 func FuzzKQLParser(f *testing.F) {
+	// Invocation frames retain actual rowsets and scoped scalar formals.
+	f.Add(`let F=(X:(v:long),count:long=1){X|where v==count}; F(T)`)
+	f.Add(`let F=(X:(*)){X}; F(F(T | extend extra=1)) | where extra==1`)
+	f.Add(`let F=(X:(v:long),n:long=2){X|where n<v}; T | invoke F(n=3)`)
 	// Simple where clauses
 	f.Add("SecurityEvent | where EventID == 4624")
 	f.Add("SecurityEvent | where Status != \"Success\"")

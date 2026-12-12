@@ -48,7 +48,15 @@ func TestPartitionAdditionalRowFiltersWithholdRootExpression(t *testing.T) {
 				if !containsString(fields, "A") || containsString(fields, "X") || containsString(fields, "V") {
 					t.Errorf("%s scoped filters leaked/lost root: %v", api, fields)
 				}
-				if !containsString(got.Warnings, partitionExpressionNote) {
+				warnings := got.Warnings
+				if strings.HasPrefix(query, "let P =") {
+					warnings = legacyScopedWarnings(t, result, "P")
+					body := legacyOwnedBody(t, result, "P")
+					if body.Dataflow == nil || body.Dataflow.Complete || len(body.Dataflow.Stages) != 1 || body.Dataflow.Stages[0].Command != "partition" || body.Dataflow.Stages[0].Effect != "opaque" {
+						t.Fatalf("partition body ownership lost: %+v", body)
+					}
+				}
+				if !containsString(warnings, partitionExpressionNote) {
 					t.Errorf("%s missing scope warning: %v", api, got.Warnings)
 				}
 				if !strings.HasPrefix(query, "let ") {
