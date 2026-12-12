@@ -15,14 +15,18 @@ type tabularUDFBinding struct {
 }
 
 type tabularUDFUsage struct {
-	functions               map[string]bool
-	symbols                 map[string]bool
-	scalarFunctionDecls     map[int]scalarSubquerySelection
-	scalarSubquery          bool
-	scalarSubqueryAmbiguous bool
-	namedArgumentAmbiguous  bool
-	formalSources           []string
-	formalPatterns          []string
+	functions map[string]bool
+	symbols   map[string]bool
+	scalar    scalarSubqueryReachability
+}
+
+type scalarSubqueryReachability struct {
+	hasSubquery            bool
+	ambiguous              bool
+	declarations           map[int]scalarSubquerySelection
+	formalSources          []string
+	formalPatterns         []string
+	namedArgumentAmbiguous bool
 }
 
 func significantKQLTokens(tokens []antlr.Token, budget *parseBudget) []antlr.Token {
@@ -221,14 +225,10 @@ func usedTabularUDFs(declarations, usages antlr.Tree, tokens []antlr.Token, budg
 	for _, reference := range letRHSBindingReferences(tokens[usageStart:], bindings, budget) {
 		resolve(reference.name, reference.bare)
 	}
-	if len(usage.functions) == 0 {
-		usage.scalarSubquery, usage.scalarSubqueryAmbiguous, usage.scalarFunctionDecls, usage.formalSources, usage.formalPatterns, usage.namedArgumentAmbiguous = reachableScalarSubquery(query, usages, tokens, budget)
-		if !usage.scalarSubquery && len(usage.formalSources) == 0 && len(usage.formalPatterns) == 0 && !usage.namedArgumentAmbiguous {
-			return nil
-		}
-		return usage
+	usage.scalar = reachableScalarSubquery(query, usages, tokens, budget)
+	if len(usage.functions) == 0 && !usage.scalar.hasSubquery && len(usage.scalar.formalSources) == 0 && len(usage.scalar.formalPatterns) == 0 && !usage.scalar.namedArgumentAmbiguous {
+		return nil
 	}
-	usage.scalarSubquery, usage.scalarSubqueryAmbiguous, usage.scalarFunctionDecls, usage.formalSources, usage.formalPatterns, usage.namedArgumentAmbiguous = reachableScalarSubquery(query, usages, tokens, budget)
 	return usage
 }
 
@@ -556,7 +556,7 @@ func scalarInvocationLocals(function scalarSubqueryBinding, bound [][]antlr.Toke
 // reachableScalarSubquery follows local scalar bindings and function calls from
 // the selected query. A reachable tabular toscalar dependency is not represented
 // by the public rowset dataflow model.
-func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.Token, budget *parseBudget) (bool, bool, map[int]scalarSubquerySelection, []string, []string, bool) {
+func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.Token, budget *parseBudget) scalarSubqueryReachability {
 	astTabular := make(map[int]bool)
 	astScalarFormal := make(map[int]bool)
 	var parameterScope *scalarSubqueryScope
@@ -740,7 +740,7 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 		rhsStart := i + 3
 		rhsEnd := findLetRHSBoundary(tokens, rhsStart, budget)
 		if rhsEnd < rhsStart {
-			return false, false, nil, nil, nil, false
+			return scalarSubqueryReachability{}
 		}
 		budget.reserveMetadata(1, len(name)+32)
 		entryID := "let@" + strconv.Itoa(tokens[i+1].GetTokenIndex()) + ":" + name
@@ -761,7 +761,7 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 		break
 	}
 	if usageStart >= len(tokens) {
-		return false, false, nil, nil, nil, false
+		return scalarSubqueryReachability{}
 	}
 	rootReferences := scalarExpressionReferenceTokens(usages, budget)
 
@@ -995,7 +995,14 @@ func reachableScalarSubquery(tree antlr.Tree, usages antlr.Tree, tokens []antlr.
 			collectActualSources(actual, actualEnv, actualLocals)
 		}
 	}
-	return found, possible || rootAmbiguous || ambiguousEncountered, selectedFunctions, formalSources, formalPatterns, namedArgumentAmbiguous
+	return scalarSubqueryReachability{
+		hasSubquery:            found,
+		ambiguous:              possible || rootAmbiguous || ambiguousEncountered,
+		declarations:           selectedFunctions,
+		formalSources:          formalSources,
+		formalPatterns:         formalPatterns,
+		namedArgumentAmbiguous: namedArgumentAmbiguous,
+	}
 }
 
 func hasTabularScalarFormal(formals []scalarSubqueryFormal) bool {
@@ -1781,14 +1788,14 @@ func removeUsedUDFSourceNames(sources []string, usage *tabularUDFUsage, budget *
 }
 
 func scalarFunctionDecls(usage *tabularUDFUsage) map[int]scalarSubquerySelection {
-	if usage == nil || !usage.scalarSubquery {
+	if usage == nil || !usage.scalar.hasSubquery {
 		return nil
 	}
-	return usage.scalarFunctionDecls
+	return usage.scalar.declarations
 }
 
 func tabularUDFDiagnostic(errors []string, usage *tabularUDFUsage, budget *parseBudget) []string {
-	if usage == nil || len(usage.functions) == 0 && !usage.scalarSubquery && !usage.namedArgumentAmbiguous {
+	if usage == nil || len(usage.functions) == 0 && !usage.scalar.hasSubquery && !usage.scalar.namedArgumentAmbiguous {
 		return errors
 	}
 	for _, message := range errors {
@@ -1796,16 +1803,16 @@ func tabularUDFDiagnostic(errors []string, usage *tabularUDFUsage, budget *parse
 			return errors
 		}
 	}
-	if usage.scalarSubquery {
+	if usage.scalar.hasSubquery {
 		message := "unsupported scalar subquery dataflow: reachable toscalar expressions over tabular results are not represented"
-		if usage.scalarSubqueryAmbiguous {
+		if usage.scalar.ambiguous {
 			message = "incomplete scalar subquery dataflow: a scalar let reference may resolve to a toscalar tabular subquery or a row column; the binding is unresolved without schema"
 		}
 		budget.reserveMetadataStrings(1, message)
 		budget.reserveOutput(1)
 		errors = append(errors, message)
 	}
-	if usage.namedArgumentAmbiguous {
+	if usage.scalar.namedArgumentAmbiguous {
 		message := "incomplete named-argument dataflow: a function call with tabular formals has malformed, duplicate, or unknown named arguments"
 		budget.reserveMetadataStrings(1, message)
 		budget.reserveOutput(1)
