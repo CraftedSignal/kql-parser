@@ -7549,7 +7549,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	dataSources, dataSourcePatterns, protectedSourceInventory := extractPortableSourceInventory(query, normalizedQuery, source.LexicalLets, budget, sourceInventoryContext{mapped: mappedSource, tokens: rawStream.GetAllTokens(), selectedTokens: rawTokens, selectors: selectors, scalarFunctionDecls: scalarFunctionDecls(usedTabularFunctions)})
 	dataSources = removeUsedUDFSourceNames(dataSources, usedTabularFunctions, budget)
 	if usedTabularFunctions != nil {
-		for _, source := range usedTabularFunctions.formalSources {
+		for _, source := range usedTabularFunctions.scalar.formalSources {
 			found := false
 			for _, existing := range dataSources {
 				budget.step()
@@ -7564,7 +7564,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 				dataSources = append(dataSources, source)
 			}
 		}
-		for _, pattern := range usedTabularFunctions.formalPatterns {
+		for _, pattern := range usedTabularFunctions.scalar.formalPatterns {
 			found := false
 			for _, existing := range dataSourcePatterns {
 				budget.step()
