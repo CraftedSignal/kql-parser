@@ -65,22 +65,8 @@ func searchPredicateContext(ctx ISearchOperatorContext, budget *parseBudget) (*S
 		}
 		for _, selector := range ctx.AllSearchTableSource() {
 			budget.step()
-			qualifiers := selector.AllSearchQualifier()
-			if len(qualifiers) > 2 {
+			if !validSearchTableSelector(selector, budget) {
 				return nil, "unsupported search table selector"
-			}
-			for index, qualifier := range qualifiers {
-				budget.step()
-				name := qualifier.Identifier().GetText()
-				if name != "database" && name != "cluster" || name == "cluster" && index != 0 || index == 1 && name != "database" {
-					return nil, "unsupported search table selector"
-				}
-			}
-			for _, component := range selector.AllSearchTableComponent() {
-				budget.step()
-				if kqlSourceText(component, budget) != component.GetText() {
-					return nil, "unsupported search table selector"
-				}
 			}
 			budget.reserveOutput(1)
 			search.TableSources = append(search.TableSources, kqlSourceText(selector, budget))
@@ -89,10 +75,42 @@ func searchPredicateContext(ctx ISearchOperatorContext, budget *parseBudget) (*S
 	return search, ""
 }
 
+func validSearchTableSelector(selector ISearchTableSourceContext, budget *parseBudget) bool {
+	qualifiers := selector.AllSearchQualifier()
+	if len(qualifiers) > 2 {
+		return false
+	}
+	for index, qualifier := range qualifiers {
+		budget.step()
+		name := qualifier.Identifier().GetText()
+		if name != "database" && name != "cluster" || name == "cluster" && index != 0 || index == 1 && name != "database" {
+			return false
+		}
+	}
+	for _, component := range selector.AllSearchTableComponent() {
+		budget.step()
+		if kqlSourceText(component, budget) != component.GetText() {
+			return false
+		}
+	}
+	return true
+}
+
 func validateKQLSearches(tree antlr.Tree, budget *parseBudget) (int, string) {
 	budget.step()
 	count := 0
 	outerSearch := false
+	if source, ok := tree.(ITabularSourceContext); ok && source.GetStart().GetTokenType() == KQLParserUNION && source.UnionOperator() == nil {
+		for parent := source.GetParent(); parent != nil; parent = parent.GetParent() {
+			budget.step()
+			if _, withinSearch := parent.(ISearchPredicateContext); withinSearch {
+				return 0, "malformed search union source"
+			}
+		}
+	}
+	if union, ok := tree.(IUnionTableContext); ok && union.SearchTableSource() != nil && !validSearchTableSelector(union.SearchTableSource(), budget) {
+		return 0, "unsupported search table selector"
+	}
 	if search, ok := tree.(ISearchOperatorContext); ok {
 		_, diagnostic := searchPredicateContext(search, budget)
 		if diagnostic != "" {
