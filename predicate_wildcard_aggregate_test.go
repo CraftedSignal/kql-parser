@@ -3,6 +3,7 @@ package kql
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"testing"
 )
 
@@ -19,7 +20,7 @@ func TestPredicateWildcardAggregateSymbolic(t *testing.T) {
 	a, d := flow.Stages[0], flow.Stages[1]
 	group, output := flow.Bindings[0], flow.Bindings[1]
 	result := r.Aggregations[0].Result
-	if a.Source != `summarize arg_max(Time, *) by User` || a.Effect != "aggregate" || d.Source != "distinct User" || d.Effect != "project" || d.Inputs[0].ScopeID != a.OutputScopeID || group.Field != "User" || group.Kind != "group" || group.StageID != a.ID || group.InputScopeID != a.Inputs[0].ScopeID || group.Ordinal != 0 || output.Field != "User" || output.Kind != "passthrough" || output.StageID != d.ID || output.InputScopeID != a.OutputScopeID || result == nil || result.Expression != `arg_max(Time, *)` || len(result.Outputs) != 0 || r.Aggregations[0].BindingID != "" {
+	if a.Source != `summarize arg_max(Time, *) by User` || a.Effect != "aggregate" || d.Source != "distinct User" || d.Effect != "project" || d.Inputs[0].ScopeID != a.OutputScopeID || group.Expression != "User" || group.Field != "User" || group.Kind != "group" || group.StageID != a.ID || group.InputScopeID != a.Inputs[0].ScopeID || group.Ordinal != 0 || output.Field != "User" || output.Kind != "passthrough" || output.StageID != d.ID || output.InputScopeID != a.OutputScopeID || flow.Scopes[1].Mode != "opaque" || !flow.Scopes[1].SchemaUnknown || !reflect.DeepEqual(flow.Scopes[1].BindingIDs, []string{group.ID}) || flow.Scopes[2].Mode != "closed" || !reflect.DeepEqual(flow.Scopes[2].BindingIDs, []string{output.ID}) || output.Ordinal != 0 || result == nil || !result.Complete || !result.SchemaUnknown || result.WildcardInputScopeID != a.Inputs[0].ScopeID || result.Expression != `arg_max(Time, *)` || len(result.Outputs) != 0 || r.Aggregations[0].BindingID != "" {
 		t.Fatalf("symbolic ownership: %#v", r)
 	}
 	b, _ := json.Marshal(r)
@@ -40,7 +41,7 @@ func TestPredicateWildcardAggregateSymbolic(t *testing.T) {
 	if err := json.Unmarshal(b, &got); err != nil {
 		t.Fatal(err)
 	}
-	if !got.Aggregations[0].Result.Complete || !got.Aggregations[0].Result.SchemaUnknown || got.Aggregations[0].Result.WildcardInputScopeID == "" {
+	if !got.Aggregations[0].Result.Complete || !got.Aggregations[0].Result.SchemaUnknown || got.Aggregations[0].Result.WildcardInputScopeID != a.Inputs[0].ScopeID || !got.Dataflow.Scopes[1].SchemaUnknown {
 		t.Fatalf("symbolic wildcard missing: %s", b)
 	}
 }

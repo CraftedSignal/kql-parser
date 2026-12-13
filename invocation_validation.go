@@ -223,11 +223,11 @@ func validateBindingIdentities(g *QueryBindingGraph, x *invocationDataflowIndex,
 					if inv.Complete && (inv.Body == nil || inv.Body.Dataflow == nil || inv.Body.Dataflow.OutputScopeID == "") {
 						sourceAbort("complete scalar tabular input lacks output")
 					}
+					budget.reserveWork(len(path) + len(scalar.StageID) + len(scalar.Text) + 3)
 					owner := path + "#" + scalar.StageID + "#" + scalar.Text
 					if previous := predicateLinks[inv.ID]; previous != "" && previous != owner {
 						sourceAbort("scalar tabular input reused across predicates")
 					}
-					budget.reserveWork(len(owner) + 1)
 					predicateLinks[inv.ID] = owner
 				}
 			}

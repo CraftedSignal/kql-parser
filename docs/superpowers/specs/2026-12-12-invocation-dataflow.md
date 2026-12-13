@@ -229,3 +229,5 @@ A complete symbolic `arg_max(column, *) by column` result records its wildcard
 input scope and `schema_unknown`; its output scope preserves proven group
 bindings but does not enumerate wildcard columns. An explicit downstream distinct
 can close its output around a known group binding.
+
+Predicate invocation construction authenticates each occurrence using its authored source span, stage and query owner. The public validator does not retain scalar occurrence spans and therefore cannot distinguish forged reuse between identical scalar text at the same stage. A schema-unknown reference target can also remain explicitly unresolved; no lexical binding is inferred in that case.

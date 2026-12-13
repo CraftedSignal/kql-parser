@@ -1656,6 +1656,7 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 						sourceAbort("invalid symbolic aggregate result")
 					}
 					for ordinal, id := range scope.BindingIDs {
+						budget.step()
 						if stage.BindingIDs[ordinal] != id {
 							sourceAbort("invalid symbolic binding order")
 						}
@@ -1716,6 +1717,7 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 			if scope.SchemaUnknown {
 				found := false
 				for _, a := range current.Aggregations {
+					budget.step()
 					if a.Result != nil && a.Result.SchemaUnknown && a.StageID != "" && stages[a.StageID].OutputScopeID == scope.ID {
 						found = true
 					}

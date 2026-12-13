@@ -21,7 +21,7 @@
     "fuzz_failure_test.go": "5e5571cea7728bed2259bdf1e58c181e73df3a7f4503c43cd49963608b4115c6",
     "fuzz_test.go": "a1e126d315c8d61b18a88cdd5cc2398dbe67073b06ddc2a7d710ddb4e44895f9",
     "let_opaque_dependency_test.go": "2d29ac0add8af0da5b8c10dd376eb23862163495e896b72bf9691558c4f25b9b",
-    "docs/superpowers/specs/2026-12-12-invocation-dataflow.md": "8819d97dc06b54274a4245b983df56fea8de17568d5b9b4752271242c7b3268d",
+    "docs/superpowers/specs/2026-12-12-invocation-dataflow.md": "35147c4f96b85869ab60c0dc5cf6de33187ad3d8fa05cd138c9b710f2c49db8d",
     "invocation_api_contract_test.go": "59015f1ff9853f0c5251c634d765ad5e3af529ac9516518a6174271e196571a9",
     "bare_operand_ownership_test.go": "33fa3268d8bcb160eb3c10fd822aa10d4939f64280a70879960a8042b0fdc2ad",
     "invocation_integration_test.go": "730ef4b924e0744f8c2d4c985e821b8569db25ab9d6dfd969e842b94222c7d46",
@@ -56,9 +56,9 @@
     "property_postfix_api_test.go": "a3a863c2189ba24b9d4cc298ba9aec052d45a36c02f5023df6ea9914a82d46b4",
     "property_postfix_source_test.go": "70708dbe7c4b82af122f5284371477b4bdd53535940ea955938458218a03223f",
     "reference_identifiers.go": "417f6c1be10d33f937463452185eacc9d09ef47ce6df5577c1d05d41e7a092a3",
-    "predicate_binding_api_test.go": "328c260555bbe8f9344190ca41856017f4cace5d0a28dcd6d08450660e080d89",
-    "predicate_binding_test.go": "02b5e245c8fbe03973ca267e43e35548937b963530f2358e441cb2b451ef5543",
-    "predicate_wildcard_aggregate_test.go": "9a643bc186f158943e1f687e77295b884421efaedf349b74c98904e1500c1742",
+    "predicate_binding_api_test.go": "ad1adc8921558329687ea456ba1e2139abcd0454abd7b3a6867a62c5f565dc59",
+    "predicate_binding_test.go": "abf69d2cf1cb8e6109dc41e415d8f09d51e2fa48d31432fa0ac5dae126a7d1f8",
+    "predicate_wildcard_aggregate_test.go": "bffa909c9de70358b7ba46fa81af85baa96e2e83157c9c9911c977327e84b1e8",
     "expression.go": "1fe2656df60d022dafe41860f66efffae96fe53ed1eb591437a80ccae73c0763"
   },
   "capabilities": [

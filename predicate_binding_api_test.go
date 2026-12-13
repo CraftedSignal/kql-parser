@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -161,6 +162,54 @@ func TestPredicateBindingOriginals(t *testing.T) {
 					matched := false
 					for i, want := range expectedPredicateUses[c.index] {
 						if inv.SourceSpan.StartByte == want.start && inv.SourceSpan.EndByte == want.end && decl.Name == want.name && inv.Kind == "let" && decl.Tabular && len(inv.Body) > 0 && string(inv.Body) != "null" {
+							// These owners and paths follow the authored Scan declarations and where clauses.
+							owner, position, stage, source, width := "", "scalar", 1, "where "+want.text, 0
+							if c.index == 978 {
+								stage = 3
+								source += "\n\n// MIT" + "RE ATT&CK"
+							}
+							if c.index >= 770 && c.index != 978 {
+								owners := []string{"ScanEmailAttachments", "ScanEmailURLs", "ScanEmailURLs", "ScanEndpointFiles", "ScanEndpointFiles", "ScanEndpointFiles", "ScanEndpointNetwork1", "ScanEndpointNetwork1", "ScanEndpointNetwork2"}
+								positions := []string{"scalar", "or/0", "or/1", "or/0", "or/1", "or/2", "or/0", "or/1", "scalar"}
+								stages := []int{1, 1, 1, 2, 2, 2, 2, 2, 4}
+								if c.index == 843 {
+									owners = []string{"ScanEmailAttachments", "ScanEndpointFiles"}
+									positions = []string{"scalar", "scalar"}
+									stages = []int{1, 2}
+								}
+								owner, position, stage = owners[i], positions[i], stages[i]
+								if c.index != 843 {
+									sources := []string{"where SHA256 has_any(OSINTSHA256)", "where UrlDomain has_any(OSINTDOMAIN) or Url has_any(OSINTURL)", "where UrlDomain has_any(OSINTDOMAIN) or Url has_any(OSINTURL)", "where MD5 has_any(OSINTMD5) or SHA1 has_any(OSINTSHA1) or SHA256 has_any(OSINTSHA256)", "where MD5 has_any(OSINTMD5) or SHA1 has_any(OSINTSHA1) or SHA256 has_any(OSINTSHA256)", "where MD5 has_any(OSINTMD5) or SHA1 has_any(OSINTSHA1) or SHA256 has_any(OSINTSHA256)", "where RemoteIP has_any (OSINTIP) or RemoteUrl has_any (OSINTDOMAIN)", "where RemoteIP has_any (OSINTIP) or RemoteUrl has_any (OSINTDOMAIN)", "where HttpHost has_any(OSINTDOMAIN)"}
+									widths := []int{0, 2, 2, 3, 3, 3, 2, 2, 0}
+									source, width = sources[i], widths[i]
+								}
+							}
+							ownerBody := v
+							if owner == "" {
+								if inv.ParentID != "" {
+									t.Fatalf("root occurrence has parent %q", inv.ParentID)
+								}
+							} else {
+								foundOwner := false
+								for _, parent := range envelope.Graph.Invocations {
+									if parent.ID == inv.ParentID && declarations[parent.DeclarationID].Name == owner {
+										if err = json.Unmarshal(parent.Body, &ownerBody); err != nil {
+											t.Fatal(err)
+										}
+										foundOwner = true
+										break
+									}
+								}
+								if !foundOwner {
+									t.Fatalf("expected parent %s for %s", owner, inv.ID)
+								}
+							}
+							if !authoredScalarAt(ownerBody, inv.ID, want.text, position, stage, source, width) {
+								t.Fatalf("owner or Boolean position %s %s: %s", owner, position, want.text)
+							}
+							if scalarTexts[inv.ID] != want.text {
+								t.Fatalf("scalar source: got %q want %q", scalarTexts[inv.ID], want.text)
+							}
 							if matches[i] {
 								t.Fatalf("reused source occurrence %+v", want)
 							}
@@ -182,8 +231,9 @@ func TestPredicateBindingOriginals(t *testing.T) {
 						}
 						fields := []string{"RiskLevel", "BlastRadius", "RiskState"}
 						values := []string{"High", "High", "AtRisk"}
+						operators := []string{"has", "has", "=="}
 						for i, condition := range body.Conditions {
-							if condition.Field != fields[i] || condition.Value != values[i] || condition.PipeStage != i || condition.StageID != body.Dataflow.Stages[i].ID || condition.InputScopeID != body.Dataflow.Stages[i].Inputs[0].ScopeID || condition.Negated {
+							if condition.Field != fields[i] || condition.Operator != operators[i] || condition.Value != values[i] || condition.PipeStage != i || condition.StageID != body.Dataflow.Stages[i].ID || condition.InputScopeID != body.Dataflow.Stages[i].Inputs[0].ScopeID || condition.Negated {
 								t.Fatalf("RiskUsers predicate: %+v", condition)
 							}
 						}
@@ -206,9 +256,18 @@ func TestPredicateBindingOriginals(t *testing.T) {
 						if body.Expression == nil || body.Expression.Operator != BooleanAnd || len(body.Expression.Children) != 3 {
 							t.Fatalf("RiskUsers Boolean: %+v", body.Expression)
 						}
-						for _, leaf := range body.Expression.Children {
-							if leaf.Operator != BooleanCondition {
+						var semanticBody struct {
+							Expression *SemanticExpression `json:"expression"`
+						}
+						if err = json.Unmarshal(inv.Body, &semanticBody); err != nil {
+							t.Fatal(err)
+						}
+						for i, leaf := range body.Expression.Children {
+							if leaf.Operator != BooleanCondition || (!strings.HasPrefix(name, "semantic") && leaf.ConditionIndex != i) {
 								t.Fatalf("RiskUsers Boolean leaf: %+v", leaf)
+							}
+							if strings.HasPrefix(name, "semantic") && (semanticBody.Expression == nil || len(semanticBody.Expression.Children) != 3 || semanticBody.Expression.Children[i].Condition == nil || !reflect.DeepEqual(*semanticBody.Expression.Children[i].Condition, body.Conditions[i])) {
+								t.Fatalf("semantic leaf mismatch: %+v", semanticBody.Expression)
 							}
 						}
 						expectedStages := []string{`where RiskLevel has_any(OauthRiskLevel)`, `where BlastRadius has_any(OauthBlastRadius)`, `where RiskState == "AtRisk"`, `summarize arg_max(TimeGenerated, *) by AccountUPN`, `distinct AccountUPN`}
@@ -255,6 +314,10 @@ func TestPredicateBindingOriginals(t *testing.T) {
 						if body.Dataflow == nil || len(body.Dataflow.Stages) != 2 || body.Dataflow.Stages[0].Source != `where TimeGenerated > ago(timerange)` || body.Dataflow.Stages[1].Source != `distinct DataType` || len(body.DataSources) != 1 || body.DataSources[0] != "Usage" {
 							t.Fatalf("validTables body: %s", inv.Body)
 						}
+						if body.Expression == nil || body.Expression.Operator != BooleanScalar || body.Expression.Scalar == nil || body.Expression.Scalar.Text != "TimeGenerated > ago(timerange)" || body.Expression.Scalar.EnvironmentID == "" || body.Expression.Scalar.StageID != body.Dataflow.Stages[0].ID || body.Expression.Scalar.InputScopeID != body.Dataflow.Stages[0].Inputs[0].ScopeID || len(body.Dataflow.Bindings) != 1 || body.Dataflow.Bindings[0].Field != "DataType" || body.Dataflow.Bindings[0].StageID != body.Dataflow.Stages[1].ID || body.Dataflow.Bindings[0].InputScopeID != body.Dataflow.Stages[0].OutputScopeID || body.Dataflow.Bindings[0].Ordinal != 0 {
+							t.Fatalf("validTables time or distinct owner: %s", inv.Body)
+						}
+
 					}
 
 				}
@@ -266,3 +329,65 @@ func TestPredicateBindingOriginals(t *testing.T) {
 		}
 	}
 }
+
+// authoredScalarAt verifies the occurrence within its containing result's Boolean tree.
+func authoredScalarAt(body any, id, text, wantPath string, stage int, source string, width int) bool {
+	m, ok := body.(map[string]any)
+	if !ok {
+		return false
+	}
+	var visit func(any, string) bool
+	visit = func(x any, path string) bool {
+		n, ok := x.(map[string]any)
+		if !ok {
+			return false
+		}
+		op, _ := n["operator"].(string)
+		if op == "or" && width > 0 && len(asAnySlice(n["children"])) != width {
+			return false
+		}
+		if op == "scalar" {
+			scalar, _ := n["scalar"].(map[string]any)
+			flow, _ := m["dataflow"].(map[string]any)
+			stages := asAnySlice(flow["stages"])
+			if stage >= len(stages) {
+				return false
+			}
+			st, _ := stages[stage].(map[string]any)
+			inputs := asAnySlice(st["inputs"])
+			if len(inputs) != 1 {
+				return false
+			}
+			input, _ := inputs[0].(map[string]any)
+			if st["source"] != source || scalar["text"] != text || scalar["stage_id"] != st["id"] || scalar["input_scope_id"] != input["scope_id"] || scalar["environment_id"] == "" {
+				return false
+			}
+			for _, raw := range asAnySlice(scalar["tabular_inputs"]) {
+				link, _ := raw.(map[string]any)
+				if link["invocation_id"] == id {
+					return path == wantPath || path == "" && wantPath == "scalar"
+				}
+			}
+		}
+		for i, child := range asAnySlice(n["children"]) {
+			next := fmt.Sprintf("%s/%d", op, i)
+			if path != "" {
+				next = path + "/" + next
+			}
+			if visit(child, next) {
+				return true
+			}
+		}
+		return false
+	}
+	if visit(m["expression"], "") {
+		return true
+	}
+	for _, f := range asAnySlice(m["expression_fragments"]) {
+		if visit(f, "") {
+			return true
+		}
+	}
+	return false
+}
+func asAnySlice(v any) []any { a, _ := v.([]any); return a }

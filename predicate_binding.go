@@ -109,8 +109,8 @@ func (b *kqlDataflowBuilder) attachPredicateBindingInputs() {
 		b.budget.reserveMetadataStrings(0, id, resolution)
 		link := ScalarTabularInput{InvocationID: id, Resolution: resolution}
 		if resolution == "schema_dependent" {
-			link.ColumnAlternative = &FieldBindingRef{ScopeID: candidate.leaf.Scalar.InputScopeID, Kind: "unknown"}
 			b.budget.reserveMetadata(1, 0)
+			link.ColumnAlternative = &FieldBindingRef{ScopeID: candidate.leaf.Scalar.InputScopeID, Kind: "unknown"}
 		}
 		candidate.leaf.Scalar.TabularInputs = append(candidate.leaf.Scalar.TabularInputs, link)
 	}

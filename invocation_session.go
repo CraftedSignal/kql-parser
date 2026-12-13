@@ -649,8 +649,8 @@ func (c *kqlBindingContext) evaluate(tokens []antlr.Token, implicit *ScopeRefere
 					name := value.Binding
 					delete(unresolved, name)
 					inv.Complete = false
+					b.reserveMetadata(1, len("unresolved_captured_binding")+len("captured scalar binding ")+len(name)+len(" depends on unknown row schema"))
 					message := "captured scalar binding " + name + " depends on unknown row schema"
-					b.reserveMetadataStrings(1, "unresolved_captured_binding", message)
 					inv.Diagnostics = append(inv.Diagnostics, DataflowDiagnostic{Code: "unresolved_captured_binding", Message: message})
 				}
 				for i := range value.Items {

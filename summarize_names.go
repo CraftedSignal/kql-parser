@@ -349,8 +349,19 @@ func (b *kqlDataflowBuilder) planWildcardGroup(summary ISummarizeOperatorContext
 	if call.ArgumentList() == nil {
 		return false, 0, nil
 	}
-	args := call.ArgumentList().AllArgument()
-	if len(args) != 2 || args[0].ASSIGN() != nil || args[0].Expression() == nil || args[1].ASSIGN() != nil || !standaloneAggregateWildcard(args[1], b.budget) {
+	var args [2]IArgumentContext
+	count := 0
+	for _, child := range call.ArgumentList().GetChildren() {
+		b.budget.step()
+		if arg, ok := child.(IArgumentContext); ok {
+			if count == len(args) {
+				return false, 0, nil
+			}
+			args[count] = arg
+			count++
+		}
+	}
+	if count != 2 || args[0].ASSIGN() != nil || args[0].Expression() == nil || args[1].ASSIGN() != nil || !standaloneAggregateWildcard(args[1], b.budget) {
 		return false, 0, nil
 	}
 	name, ok := b.summarizeGroupReferenceName(args[0].Expression())

@@ -144,3 +144,37 @@ func TestPredicateBindingUnicodeAndCommentSource(t *testing.T) {
 		t.Fatalf("authored span: %+v", span)
 	}
 }
+
+func TestPredicateBindingMetadataBudgetBoundaryIsAtomic(t *testing.T) {
+	queries := []string{
+		`let R = T | project X; Events | where Name has_any(R)`,
+		`Events | summarize arg_max(Time, *) by User | distinct User`,
+		`let P = dynamic(["High", "Medium"]); let R = T | where Level has_any(P) | summarize arg_max(Time, *) by User | distinct User; Events | where Name has_any(R)`,
+	}
+	for _, q := range queries {
+		t.Run(q, func(t *testing.T) {
+			limits := defaultParseLimits()
+			low, high := 0, limits.maxMetadataBytes
+			for high-low > 1 {
+				mid := low + (high-low)/2
+				limits.maxMetadataBytes = mid
+				result := extractConditionsContext(context.Background(), q, limits)
+				if len(result.Errors) == 0 {
+					high = mid
+				} else {
+					low = mid
+				}
+			}
+			limits.maxMetadataBytes = low
+			failed := extractConditionsContext(context.Background(), q, limits)
+			if len(failed.Errors) == 0 || failed.Dataflow != nil || len(failed.Conditions) != 0 || failed.Expression != nil {
+				t.Fatalf("metadata abort exposed partial output: %+v", failed)
+			}
+			limits.maxMetadataBytes = high
+			passed := extractConditionsContext(context.Background(), q, limits)
+			if len(passed.Errors) != 0 || passed.Dataflow == nil {
+				t.Fatalf("exact metadata boundary did not complete: %+v", passed)
+			}
+		})
+	}
+}
