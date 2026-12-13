@@ -53,7 +53,7 @@
     "wildcard_multiplication_api_test.go": "cc677a07f2a7926605bdb6a4c812887a58a38d34efdcfceed7087cd8f9e933f4",
     "search_inline_union_source_test.go": "df425fb8b44d0887464377dc345e0f353c7a645874c63ee72f9556d2f1f92b8d",
     "search_inline_union_api_test.go": "24b05be45be30b84e433452006b123214b39a45df1ead375d11a92f59f7166b3",
-    "property_postfix_api_test.go": "13bc71c34f69c6dbfa51abc110ed8af15cbe86ad018f93ccaa5ab84f74dbbc70",
+    "property_postfix_api_test.go": "7d510482ff040f7925ac9ca5be2df3a87a69ffbffa0303d7057d48bc05b4fad6",
     "property_postfix_source_test.go": "70708dbe7c4b82af122f5284371477b4bdd53535940ea955938458218a03223f",
     "reference_identifiers.go": "417f6c1be10d33f937463452185eacc9d09ef47ce6df5577c1d05d41e7a092a3"
   },

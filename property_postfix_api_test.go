@@ -51,18 +51,21 @@ func TestPropertyPostfixOriginalAllAPIs(t *testing.T) {
 					t.Fatal(err)
 				}
 				var got struct {
-					Errors     []string        `json:"errors"`
-					Incomplete bool            `json:"expression_incomplete"`
-					Expression json.RawMessage `json:"expression"`
-					Sources    []string        `json:"data_sources"`
-					Patterns   []string        `json:"data_source_patterns"`
-					Conditions []Condition     `json:"conditions"`
-					Flow       *QueryDataflow  `json:"dataflow"`
+					Errors       []string        `json:"errors"`
+					Incomplete   bool            `json:"expression_incomplete"`
+					Expression   json.RawMessage `json:"expression"`
+					Sources      []string        `json:"data_sources"`
+					Patterns     []string        `json:"data_source_patterns"`
+					Conditions   []Condition     `json:"conditions"`
+					Flow         *QueryDataflow  `json:"dataflow"`
+					Projected    []string        `json:"projected_fields"`
+					Groups       []string        `json:"group_by_fields"`
+					Aggregations []Aggregation   `json:"aggregations"`
 				}
 				if err = json.Unmarshal(b, &got); err != nil {
 					t.Fatal(err)
 				}
-				if len(got.Errors) != 0 || c.index != 978 && got.Incomplete || len(got.Expression) == 0 || len(got.Conditions) != c.conditions || !reflect.DeepEqual(got.Sources, c.sources) || len(got.Patterns) != 0 || got.Flow == nil {
+				if len(got.Errors) != 0 || got.Incomplete || len(got.Expression) == 0 || len(got.Conditions) != c.conditions || !reflect.DeepEqual(got.Sources, c.sources) || len(got.Patterns) != 0 || got.Flow == nil {
 					t.Fatalf("original structure: %s", b)
 				}
 				var commands []string
@@ -196,25 +199,24 @@ func TestPropertyPostfixOriginalAllAPIs(t *testing.T) {
 						t.Fatalf("typed RHS: %+v", condition.RHS)
 					}
 				}
-				for _, stage := range got.Flow.Stages {
-					if stage.Pipeline == 0 && !strings.Contains(q, stage.Source) {
-						t.Fatalf("stage source not authored: %+v", stage)
+				expectedStageSources := map[int][]string{
+					85:  {"where OperationNameValue =~ \"Microsoft.Network/networkSecurityGroups/write\"\n    and ActivityStatusValue == \"Accept\"", "extend SecurityRules_ = todynamic(parse_json(tostring(parse_json(tostring(Properties_d.responseBody)).properties)).securityRules)", "mv-expand SecurityRules_", "extend SourceAddressPrefix_ = tostring(parse_json(tostring(parse_json(tostring(SecurityRules_)).properties)).sourceAddressPrefix)", "extend SourceAddressPrefixes_ = tostring(parse_json(tostring(parse_json(tostring(SecurityRules_)).properties)).sourceAddressPrefixes)", "extend Access = tostring(parse_json(tostring(parse_json(tostring(SecurityRules_)).properties)).access)", "extend Port = tostring(parse_json(tostring(parse_json(tostring(SecurityRules_)).properties)).destinationPortRange)", "where SourceAddressPrefix_ == '*' or SourceAddressPrefixes_ == '' or SourceAddressPrefixes_ == '0.0.0.0/0'", "where Access == \"Allow\"", "extend NsgName = split(_ResourceId, '/')[8]", "extend NsgRule = split(_ResourceId, '/')[10]", "project TimeGenerated, \n          NsgName, \n          NsgRule, \n          ResourceGroup, \n          SourceAddressPrefix_, \n          SourceAddressPrefixes_,\n\t\t  Port,\n          Caller,\n          CallerIpAddress"},
+					86:  {"where OperationNameValue =~ \"Microsoft.Network/networkSecurityGroups/securityRules/write\"", "where ActivityStatusValue == \"Accept\"", "extend SourceAddressPrefix_ = tostring(parse_json(tostring(parse_json(tostring(Properties_d.responseBody)).properties)).sourceAddressPrefix)", "extend SourceAddressPrefixes_ = tostring(parse_json(tostring(parse_json(tostring(Properties_d.requestbody)).properties)).sourceAddressPrefixes)", "extend Access = tostring(parse_json(tostring(parse_json(tostring(parse_json(Properties).responseBody)).properties)).access)", "extend Port = tostring(parse_json(tostring(parse_json(tostring(parse_json(Properties).responseBody)).properties)).destinationPortRange)", "where SourceAddressPrefix_ == '*'\n    or SourceAddressPrefixes_ == ''\n    or SourceAddressPrefixes_ == '0.0.0.0/0'", "where Access == \"Allow\"", "extend NsgName = split(_ResourceId, '/')[8]", "extend NsgRule = split(_ResourceId, '/')[10]", "project TimeGenerated, \n    NsgName, \n    NsgRule, \n    ResourceGroup, \n    SourceAddressPrefix_, \n    SourceAddressPrefixes_,\n    Port,\n    Caller,\n    CallerIpAddress"},
+					725: {"where TargetNodeCategories[0] == \"AI\"", "where SourceNodeCategories[1] == \"security_finding\"", "extend FindingDate = parse_json(EdgeProperties)[\"rawData\"][\"publishedDate\"]", "extend SecurityRiskLevel = parse_json(EdgeProperties)[\"rawData\"][\"risk\"][\"riskLevel\"]", "project FindingDate, SecurityRiskLevel, TargetNodeName, SourceNodeName"},
+					881: {"where Timestamp > ago(1d)", "where ActionType == @\"CopilotInteraction\"", "extend UserID = tostring(RawEventData.UserId)", "extend CopilotData = todynamic(RawEventData.CopilotEventData)", "extend CopilotPlugin = tostring(CopilotData.AISystemPlugin[0].Id)", "where CopilotPlugin == \"EnterpriseSearch\"", "where parse_json(CopilotData)[\"Messages\"][0][\"isPrompt\"] == 'true'", "extend AccountUPN = UserID", "summarize PromptCount=count() by AccountUPN", "where PromptCount > MonitorThreshold"},
+					978: {"where ActionType == @\"Add app role assignment grant to user.\"", "extend OauthApp = parse_json(RawEventData)[\"Target\"][3][\"ID\"]", "extend UPN = parse_json(RawEventData)[\"UserId\"]", "where UPN has_any(RiskUsers)\n\n// MIT" + "RE ATT&CK"},
+				}
+				if len(got.Flow.Stages) != len(expectedStageSources[c.index]) {
+					t.Fatalf("stage count: %+v", got.Flow.Stages)
+				}
+				for i, stage := range got.Flow.Stages {
+					if stage.Source != expectedStageSources[c.index][i] {
+						t.Fatalf("stage %d source got=%q want=%q", i, stage.Source, expectedStageSources[c.index][i])
 					}
 				}
-				boundFields := map[int]map[string]string{85: {"SourceAddressPrefix_": "SourceAddressPrefix_", "SourceAddressPrefixes_": "SourceAddressPrefixes_", "Access": "Access"}, 86: {"SourceAddressPrefix_": "SourceAddressPrefix_", "SourceAddressPrefixes_": "SourceAddressPrefixes_", "Access": "Access"}, 881: {"CopilotPlugin": "CopilotPlugin", "PromptCount": "PromptCount"}}
-				for _, condition := range got.Conditions {
-					if field := boundFields[c.index][condition.Field]; field != "" {
-						found := false
-						for _, binding := range got.Flow.Bindings {
-							if binding.Field == field && condition.FieldBinding != nil && condition.FieldBinding.BindingID == binding.ID {
-								found = true
-								break
-							}
-						}
-						if !found {
-							t.Fatalf("binding ownership %+v", condition)
-						}
-					}
+				projections := map[int][]string{85: {"TimeGenerated", "NsgName", "NsgRule", "ResourceGroup", "SourceAddressPrefix_", "SourceAddressPrefixes_", "Port", "Caller", "CallerIpAddress"}, 86: {"TimeGenerated", "NsgName", "NsgRule", "ResourceGroup", "SourceAddressPrefix_", "SourceAddressPrefixes_", "Port", "Caller", "CallerIpAddress"}, 725: {"FindingDate", "SecurityRiskLevel", "TargetNodeName", "SourceNodeName"}}
+				if want := projections[c.index]; want != nil && !reflect.DeepEqual(got.Projected, want) {
+					t.Fatalf("projected got=%v want=%v", got.Projected, want)
 				}
 				for _, condition := range got.Conditions {
 					if condition.PipeStage >= len(got.Flow.Stages) || condition.StageID != got.Flow.Stages[condition.PipeStage].ID || condition.InputScopeID != got.Flow.Stages[condition.PipeStage].Inputs[0].ScopeID || condition.FieldBinding == nil || condition.FieldBinding.ScopeID != condition.InputScopeID || condition.RHS == nil {
@@ -222,16 +224,50 @@ func TestPropertyPostfixOriginalAllAPIs(t *testing.T) {
 					}
 				}
 				requiredBindings := map[int]map[string]string{85: {"SecurityRules_": `todynamic(parse_json(tostring(parse_json(tostring(Properties_d.responseBody)).properties)).securityRules)`, "SourceAddressPrefix_": `tostring(parse_json(tostring(parse_json(tostring(SecurityRules_)).properties)).sourceAddressPrefix)`, "SourceAddressPrefixes_": `tostring(parse_json(tostring(parse_json(tostring(SecurityRules_)).properties)).sourceAddressPrefixes)`, "Access": `tostring(parse_json(tostring(parse_json(tostring(SecurityRules_)).properties)).access)`, "Port": `tostring(parse_json(tostring(parse_json(tostring(SecurityRules_)).properties)).destinationPortRange)`, "NsgName": `split(_ResourceId, '/')[8]`, "NsgRule": `split(_ResourceId, '/')[10]`}, 86: {"SourceAddressPrefix_": `tostring(parse_json(tostring(parse_json(tostring(Properties_d.responseBody)).properties)).sourceAddressPrefix)`, "SourceAddressPrefixes_": `tostring(parse_json(tostring(parse_json(tostring(Properties_d.requestbody)).properties)).sourceAddressPrefixes)`, "Access": `tostring(parse_json(tostring(parse_json(tostring(parse_json(Properties).responseBody)).properties)).access)`, "Port": `tostring(parse_json(tostring(parse_json(tostring(parse_json(Properties).responseBody)).properties)).destinationPortRange)`, "NsgName": `split(_ResourceId, '/')[8]`, "NsgRule": `split(_ResourceId, '/')[10]`}, 725: {"FindingDate": `parse_json(EdgeProperties)["rawData"]["publishedDate"]`, "SecurityRiskLevel": `parse_json(EdgeProperties)["rawData"]["risk"]["riskLevel"]`}, 881: {"UserID": `tostring(RawEventData.UserId)`, "CopilotData": `todynamic(RawEventData.CopilotEventData)`, "CopilotPlugin": `tostring(CopilotData.AISystemPlugin[0].Id)`, "AccountUPN": `UserID`, "PromptCount": `count()`}, 978: {"OauthApp": `parse_json(RawEventData)["Target"][3]["ID"]`, "UPN": `parse_json(RawEventData)["UserId"]`}}
+				bindingStages := map[int]map[string]int{85: {"SecurityRules_": 1, "SourceAddressPrefix_": 3, "SourceAddressPrefixes_": 4, "Access": 5, "Port": 6, "NsgName": 9, "NsgRule": 10}, 86: {"SourceAddressPrefix_": 2, "SourceAddressPrefixes_": 3, "Access": 4, "Port": 5, "NsgName": 8, "NsgRule": 9}, 725: {"FindingDate": 2, "SecurityRiskLevel": 3}, 881: {"UserID": 2, "CopilotData": 3, "CopilotPlugin": 4, "AccountUPN": 7, "PromptCount": 8}, 978: {"OauthApp": 1, "UPN": 2}}
+				defining := map[string]FieldBinding{}
 				for field, text := range requiredBindings[c.index] {
-					found := false
+					stage := got.Flow.Stages[bindingStages[c.index][field]]
+					var matches []FieldBinding
 					for _, binding := range got.Flow.Bindings {
-						if binding.Field == field && binding.Expression == text {
-							found = true
-							break
+						if binding.Field == field && binding.Expression == text && binding.StageID == stage.ID && binding.Ordinal == 0 {
+							matches = append(matches, binding)
 						}
 					}
-					if !found {
-						t.Fatalf("missing binding %s=%s", field, text)
+					if len(matches) != 1 {
+						t.Fatalf("binding %s=%s at %s: %+v", field, text, stage.ID, matches)
+					}
+					binding := matches[0]
+					if binding.ID == "" || binding.InputScopeID != stage.Inputs[0].ScopeID || len(stage.BindingIDs) == 0 || stage.BindingIDs[0] != binding.ID {
+						t.Fatalf("binding stage owner: %+v stage=%+v", binding, stage)
+					}
+					defining[field] = binding
+				}
+				boundFields := map[int][]string{85: {"SourceAddressPrefix_", "SourceAddressPrefixes_", "Access"}, 86: {"SourceAddressPrefix_", "SourceAddressPrefixes_", "Access"}, 881: {"CopilotPlugin", "PromptCount"}}
+				for _, condition := range got.Conditions {
+					for _, field := range boundFields[c.index] {
+						if condition.Field == field && (condition.FieldBinding == nil || condition.FieldBinding.BindingID != defining[field].ID) {
+							t.Fatalf("wrong binding for %+v", condition)
+						}
+					}
+				}
+				if c.index == 881 {
+					stage := got.Flow.Stages[8]
+					if !reflect.DeepEqual(got.Groups, []string{"AccountUPN"}) || len(got.Aggregations) != 1 {
+						t.Fatalf("aggregate/groups: %+v %v", got.Aggregations, got.Groups)
+					}
+					aggregate := got.Aggregations[0]
+					if aggregate.Function != "count" || aggregate.Column != "PromptCount" || aggregate.PipeStage != 8 || aggregate.StageID != stage.ID || aggregate.BindingID != defining["PromptCount"].ID || stage.OutputScopeID != got.Flow.Stages[9].Inputs[0].ScopeID {
+						t.Fatalf("aggregate ownership: %+v", aggregate)
+					}
+					var groups []FieldBinding
+					for _, binding := range got.Flow.Bindings {
+						if binding.StageID == stage.ID && binding.Field == "AccountUPN" && binding.Expression == "AccountUPN" && binding.Ordinal == 1 && binding.Kind == "group" {
+							groups = append(groups, binding)
+						}
+					}
+					if len(groups) != 1 || groups[0].ID == defining["PromptCount"].ID || len(stage.BindingIDs) != 2 || stage.BindingIDs[0] != defining["PromptCount"].ID || stage.BindingIDs[1] != groups[0].ID || groups[0].InputScopeID != stage.Inputs[0].ScopeID {
+						t.Fatalf("group binding: %+v stage=%+v", groups, stage)
 					}
 				}
 
