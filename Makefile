@@ -1,6 +1,13 @@
-.PHONY: all test lint fmt generate clean
+.DEFAULT_GOAL := build
+
+.PHONY: all build test lint fmt generate clean
 
 all: test
+
+build:
+	GOWORK=off go build -mod=readonly ./...
+	# Select the existing parser dependency too so multiple-package builds discard output.
+	cd cmd/generated-corpus && GOWORK=off go build -mod=readonly ./... github.com/craftedsignal/kql-parser
 
 test:
 	go test -v -race ./...
