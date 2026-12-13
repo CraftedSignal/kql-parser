@@ -350,7 +350,7 @@ func checkJoinScope(t *testing.T, node map[string]any, want []joinExpectedPredic
 		}
 	}
 	aggs, _ := node["aggregations"].([]any)
-	if realCount != (len(aggs) == 1) {
+	if (realCount && len(aggs) != 1) || (!realCount && len(aggs) != 0) {
 		t.Errorf("aggregations=%v, real count=%v", aggs, realCount)
 	}
 	if realCount {
@@ -444,10 +444,12 @@ func TestSummarizeLeadingLetOwnershipAndParity(t *testing.T) {
 	for _, query := range []string{`let R=U | summarize by x; T | join (R) on x`, `let R=U | summarize by x; T | where root==1`, `let R=U | summarize by x; T | join (V | where child==2 | summarize by x) on x`} {
 		budget, cancel := newParseBudget(context.Background(), defaultParseLimits())
 		metadata := newKQLNormalizationMetadata(query, budget)
-		tracked := normalizeBudgetedMetadata(query, false, budget, metadata)
+		metadata.mapped = newKQLMappedSource(query, budget)
+		tracked := normalizeBudgetedMetadata(metadata.mapped.Text, false, budget, metadata)
 		cancel()
-		if plain := normalizeQuery(query); tracked != plain {
-			t.Errorf("canonical tracked=%q plain=%q", tracked, plain)
+		plain := normalizeQuery(query)
+		if metadata.mapped == nil || metadata.mapped.Text != tracked || tracked != plain {
+			t.Errorf("canonical mapped=%v tracked=%q plain=%q", metadata.mapped, tracked, plain)
 		}
 		for _, value := range allQueryAPIs(query) {
 			root := joinNode(t, value)
