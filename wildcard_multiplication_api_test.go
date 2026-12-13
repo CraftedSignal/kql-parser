@@ -72,6 +72,27 @@ func TestWildcardMultiplicationOriginalAllAPIs(t *testing.T) {
 				t.Fatalf("conditions: %+v", got.Conditions)
 			}
 			c0, c1 := got.Conditions[0], got.Conditions[1]
+			for i, raw := range got.Expression.Children {
+				var leaf struct {
+					Operator       BooleanOperator   `json:"operator"`
+					ConditionIndex *int              `json:"condition_index"`
+					Condition      *Condition        `json:"condition"`
+					Children       []json.RawMessage `json:"children"`
+				}
+				if err = json.Unmarshal(raw, &leaf); err != nil {
+					t.Fatal(err)
+				}
+				if leaf.Operator != BooleanCondition || len(leaf.Children) != 0 {
+					t.Fatalf("boolean leaf %d: %+v", i, leaf)
+				}
+				if leaf.ConditionIndex != nil {
+					if *leaf.ConditionIndex != i || leaf.Condition != nil {
+						t.Fatalf("boolean index %d: %+v", i, leaf)
+					}
+				} else if leaf.Condition == nil || !reflect.DeepEqual(*leaf.Condition, got.Conditions[i]) {
+					t.Fatalf("boolean condition %d: %+v", i, leaf)
+				}
+			}
 			if c0.Field != "Category" || c0.Operator != "==" || c0.Value != "ResourceUsageStats" || c0.Negated || c0.PipeStage != 0 || c0.Pipeline != 0 || c0.RHS == nil || c0.RHS.Kind != OperandString || c0.RHS.Source != `"ResourceUsageStats"` {
 				t.Fatalf("first predicate: %+v", c0)
 			}
@@ -91,6 +112,37 @@ func TestWildcardMultiplicationOriginalAllAPIs(t *testing.T) {
 			if a.Function != "arg_max" || a.Field != "TimeGenerated" || a.PipeStage != 1 || a.Pipeline != 0 || a.Result == nil || !a.Result.Complete || a.Result.Expression != `arg_max(TimeGenerated, todouble(storage_space_used_mb_s) *100 / todouble (reserved_storage_mb_s))` || len(a.Result.Outputs) != 2 {
 				t.Fatalf("aggregate: %+v", a)
 			}
+			if a.Result.Outputs[0].BindingID == a.Result.Outputs[1].BindingID {
+				t.Fatal("tuple outputs share a binding")
+			}
+			first, aggregate, following := got.Flow.Stages[0], got.Flow.Stages[1], got.Flow.Stages[2]
+			if len(first.Inputs) != 1 || len(aggregate.Inputs) != 1 || len(following.Inputs) != 1 || first.OutputScopeID != aggregate.Inputs[0].ScopeID || aggregate.OutputScopeID != following.Inputs[0].ScopeID || a.StageID != aggregate.ID {
+				t.Fatalf("stage scope edges: %+v", got.Flow.Stages)
+			}
+			inputFound := false
+			for _, scope := range got.Flow.Scopes {
+				if scope.ID == first.Inputs[0].ScopeID && scope.Mode == "input" && scope.Source == "AzureDiagnostics" {
+					inputFound = true
+				}
+			}
+			if len(aggregate.BindingIDs) < 2 || aggregate.BindingIDs[0] != a.Result.Outputs[0].BindingID || aggregate.BindingIDs[1] != a.Result.Outputs[1].BindingID {
+				t.Fatalf("ordered stage bindings: %+v", aggregate.BindingIDs)
+			}
+			outputFound := false
+			for _, scope := range got.Flow.Scopes {
+				if scope.ID == aggregate.OutputScopeID && scope.Mode == "closed" && len(scope.BindingIDs) >= 2 && scope.BindingIDs[0] == a.Result.Outputs[0].BindingID && scope.BindingIDs[1] == a.Result.Outputs[1].BindingID {
+					outputFound = true
+				}
+			}
+			if !outputFound {
+				t.Fatalf("aggregate output scope: %+v", got.Flow.Scopes)
+			}
+			if !inputFound || c0.StageID != first.ID || c0.InputScopeID != first.Inputs[0].ScopeID || c0.FieldBinding == nil || c0.FieldBinding.Kind != "input" || c0.FieldBinding.ScopeID != first.Inputs[0].ScopeID || c0.FieldBinding.BindingID != "" {
+				t.Fatalf("first predicate ownership: %+v", c0)
+			}
+			if c1.StageID != following.ID || c1.InputScopeID != following.Inputs[0].ScopeID || c1.FieldBinding == nil || c1.FieldBinding.Kind != "binding" || c1.FieldBinding.ScopeID != aggregate.OutputScopeID {
+				t.Fatalf("second predicate scope: %+v", c1)
+			}
 			for i, col := range []string{"TimeGenerated", "calculated_storage_percentage"} {
 				o := a.Result.Outputs[i]
 				if o.Ordinal != i || o.Column != col || o.BindingID == "" {
@@ -98,7 +150,7 @@ func TestWildcardMultiplicationOriginalAllAPIs(t *testing.T) {
 				}
 				found := false
 				for _, b := range got.Flow.Bindings {
-					if b.ID == o.BindingID && b.Field == col && b.StageID == a.StageID && b.Kind == "aggregate" {
+					if b.ID == o.BindingID && b.Field == col && b.StageID == a.StageID && b.Kind == "aggregate" && b.InputScopeID == aggregate.Inputs[0].ScopeID {
 						found = true
 					}
 				}

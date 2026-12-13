@@ -49,8 +49,8 @@
     "testdata/kusto_distinct_contract.json": "86c37de3109cb1cabd0edfe54eadb9063582cad9852155578acf6db083a87860",
     ".github/workflows/test.yml": "2026bf5001c3afbfbd084e1b089afb88d0c3088fb2d08fb8cff97ffdc2a06a12",
     "join_child_summarize_source_test.go": "a992a36a3ef6ab5e3b831ae30990c597ea86ddd83b302bdc785cedeef6f788d1",
-    "wildcard_multiplication_normalization_test.go": "f1e3c64896a7da06d903048a0471e3660fe43b56841eab4ccf58e7ff7a405aab",
-    "wildcard_multiplication_api_test.go": "4d62cd33fcf77345a2d8817a7e6ea2cdeb89211fa57a912f12699ffbe484823d"
+    "wildcard_multiplication_normalization_test.go": "483a661fb74e4aad84475530cd4a3b8553b2bed2db1a0309e7c42360e5164f1c",
+    "wildcard_multiplication_api_test.go": "cc677a07f2a7926605bdb6a4c812887a58a38d34efdcfceed7087cd8f9e933f4"
   },
   "capabilities": [
     {

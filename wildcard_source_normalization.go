@@ -28,6 +28,16 @@ const (
 	wildcardBoth = wildcardAttached | wildcardStandalone
 )
 
+// skipWildcardLineComment keeps the terminator as trivia for its caller.
+func skipWildcardLineComment(text string, start int, budget *parseBudget) int {
+	end := len(text)
+	if n := strings.IndexAny(text[start+2:], "\r\n"); n >= 0 {
+		end = start + 2 + n
+	}
+	chargeCommentTrivia(budget, end-start)
+	return end
+}
+
 // lexWildcardRoles is a conservative structural tokenizer, not a syntax
 // validator. Opaque material blocks selector recognition; comments and quoted
 // atoms are never interpreted as roles or editable stars.
@@ -40,21 +50,15 @@ func lexWildcardRoles(text string, budget *parseBudget) ([]wildcardRoleToken, bo
 	for i := 0; i < len(text); {
 		budget.step()
 		start := i
-		if strings.ContainsRune(" \t\r\n", rune(text[i])) {
-			for i < len(text) && strings.ContainsRune(" \t\r\n", rune(text[i])) {
+		if strings.ContainsRune(" \t\r\n\f", rune(text[i])) {
+			for i < len(text) && strings.ContainsRune(" \t\r\n\f", rune(text[i])) {
 				i++
 			}
 			chargeCommentTrivia(budget, i-start)
 			continue
 		}
 		if strings.HasPrefix(text[i:], "//") {
-			n := strings.IndexAny(text[i+2:], "\r\n")
-			if n < 0 {
-				i = len(text)
-			} else {
-				i += 2 + n
-			}
-			chargeCommentTrivia(budget, i-start)
+			i = skipWildcardLineComment(text, i, budget)
 			continue
 		}
 		if strings.HasPrefix(text[i:], "/*") {
@@ -84,6 +88,10 @@ func lexWildcardRoles(text string, budget *parseBudget) ([]wildcardRoleToken, bo
 			i++
 			closed := false
 			for i < len(text) {
+				if strings.HasPrefix(text[i:], "//") {
+					i = skipWildcardLineComment(text, i, budget)
+					continue
+				}
 				if isStringLiteralStart(text, i) {
 					end := stringLiteralEnd(text, i)
 					if end < 0 {

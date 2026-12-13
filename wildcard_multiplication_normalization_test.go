@@ -159,3 +159,67 @@ func TestWildcardNormalizationMixedPlanAndModes(t *testing.T) {
 		t.Fatalf("inventory/predicate: %+v", p)
 	}
 }
+
+func TestWildcardNormalizationCompoundTriviaAndWhitespace(t *testing.T) {
+	for _, tc := range []struct{ name, query, want, source string }{
+		{"closer", "union ['A' // ]\n 'B'], K* | where x==1", "union ['A' // ]\n 'B'], K | where x==1", "AB"},
+		{"quote", "union ['A' // \"\n 'B'], K* | where x==1", "union ['A' // \"\n 'B'], K | where x==1", "AB"},
+		{"line comment block markers", "union ['A' // /* ] \" */\r\n 'B'], K* | where x==1", "union ['A' // /* ] \" */\r\n 'B'], K | where x==1", "AB"},
+		{"carriage return", "union ['A' // ]\r 'B'], K* | where x==1", "union ['A' // ]\r 'B'], K | where x==1", "AB"},
+		{"compound", "union ['A' 'B'], K* | where x==1", "union ['A' 'B'], K | where x==1", "AB"},
+		{"compound formfeed", "union ['A'\f'B'], K* | where x==1", "union ['A'\f'B'], K | where x==1", "AB"},
+		{"literal block markers", "union ['Å/* ] */' 'B'], K* | where x==1", "union ['Å/* ] */' 'B'], K | where x==1", "Å/* ] */B"},
+		{"outer block comment", "union K* /* // ] \" */, Other | where x==1", "union K /* // ] \" */, Other | where x==1", "Other"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			budget, cancel := newParseBudget(context.Background(), defaultParseLimits())
+			defer cancel()
+			src := newKQLMappedSource(tc.query, budget)
+			recorder := &kqlSourceRecorder{Source: src, Budget: budget}
+			if got := stripTableWildcards(tc.query, recorder); got != tc.want || recorder.Source.Text != tc.want || recorder.Source.Original != tc.query {
+				t.Fatalf("mapped got=%q source=%q want=%q", got, recorder.Source.Text, tc.want)
+			}
+			positions := tableWildcardDeletionOffsets(tc.query, nil)
+			star := strings.Index(tc.query, "K*") + 1
+			if len(positions) != 1 || !positions[star] {
+				t.Fatalf("offsets=%v want byte %d", positions, star)
+			}
+			sem := AnalyzeQueryWithDeclarations(tc.query)
+			if len(sem.Errors) > 0 || !reflect.DeepEqual(sem.DataSources, []string{tc.source}) || !reflect.DeepEqual(sem.DataSourcePatterns, []string{"K*"}) || len(sem.Conditions) != 1 || sem.Conditions[0].Field != "x" || sem.ExpressionIncomplete {
+				t.Fatalf("semantic result: %+v", sem)
+			}
+			p := ExtractConditions(tc.query)
+			if len(p.Errors) > 0 || !reflect.DeepEqual(p.DataSources, []string{tc.source}) || !reflect.DeepEqual(p.DataSourcePatterns, []string{"K*"}) || len(p.Conditions) != 1 || p.Conditions[0].Field != "x" || p.Conditions[0].Operator != "==" || p.Conditions[0].Value != "1" || p.Conditions[0].RHS == nil || p.Conditions[0].RHS.Kind != OperandNumber || p.Conditions[0].RHS.Source != "1" || p.Conditions[0].Negated || p.ExpressionIncomplete {
+				t.Fatalf("public result: %+v", p)
+			}
+		})
+	}
+	for _, space := range []string{" ", "\t", "\r", "\n", "\f", " \f"} {
+		q := "union K*," + space + "Other | where x==1"
+		want := "union K," + space + "Other | where x==1"
+		if got := stripTableWildcards(q); got != want {
+			t.Errorf("whitespace %q: got %q want %q", space, got, want)
+		}
+		b, cancel := newParseBudget(context.Background(), defaultParseLimits())
+		src := newKQLMappedSource(q, b)
+		recorder := &kqlSourceRecorder{Source: src, Budget: b}
+		if got := stripTableWildcards(q, recorder); got != want || recorder.Source.Text != want || recorder.Source.Original != q {
+			t.Errorf("mapped whitespace %q: got %q", space, got)
+		}
+		cancel()
+		p := ExtractConditions(q)
+		if len(p.Errors) > 0 || !reflect.DeepEqual(p.DataSources, []string{"Other"}) || !reflect.DeepEqual(p.DataSourcePatterns, []string{"K*"}) {
+			t.Errorf("whitespace %q: %+v", space, p)
+		}
+	}
+}
+
+func TestWildcardNormalizationCompoundCommentUnterminated(t *testing.T) {
+	q := `union ['A' // ] " /* K*,Other`
+	if got := stripTableWildcards(q); got != q {
+		t.Fatalf("unterminated compound changed: %q", got)
+	}
+	if len(ExtractConditions(q).Errors) == 0 {
+		t.Fatal("unterminated compound accepted")
+	}
+}
