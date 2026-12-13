@@ -2262,15 +2262,10 @@ func normalizeSummarizeBy(query string, recorders ...*kqlSourceRecorder) string 
 	b.WriteString(query[lastCopied:])
 	if len(recorders) > 0 && recorders[0] != nil && recorders[0].Source.Text == query {
 		recorder := recorders[0]
-		edits := make([]kqlSourceEdit, 0, len(insertions))
 		for _, at := range insertions {
-			owner := kqlOccurrenceAt(recorder.Source, at, recorder.Budget)
-			edits = append(edits, kqlSourceEdit{Start: at, End: at, Parts: []kqlSourcePart{{Text: "count() ", OccurrenceID: owner}}, Rewrite: "normalizeSummarizeBy"})
+			recordKQLInsertion(recorder, at, "count() ", "normalizeSummarizeBy")
 		}
-		*recorder.Source = *applyKQLSourceEdits(recorder.Source, edits, recorder.Budget)
-		if recorder.Source.Text != b.String() {
-			sourceAbort("summarize-by edit output mismatch")
-		}
+		finishKQLRecorded(query, b.String(), recorder)
 	}
 	return b.String()
 }
