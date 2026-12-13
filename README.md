@@ -1049,6 +1049,10 @@ make generate
 
 ## Contributing
 
+Bare `make` and `make build` compile both the root and generated-corpus Go
+modules without running tests. Bare `make` previously ran the root race suite;
+use explicit `make test` or `make all` to retain that test behavior.
+
 Contributions are welcome! Please ensure:
 
 1. All tests pass: `make test`
