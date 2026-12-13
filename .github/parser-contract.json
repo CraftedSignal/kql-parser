@@ -50,7 +50,9 @@
     ".github/workflows/test.yml": "2026bf5001c3afbfbd084e1b089afb88d0c3088fb2d08fb8cff97ffdc2a06a12",
     "join_child_summarize_source_test.go": "a992a36a3ef6ab5e3b831ae30990c597ea86ddd83b302bdc785cedeef6f788d1",
     "wildcard_multiplication_normalization_test.go": "483a661fb74e4aad84475530cd4a3b8553b2bed2db1a0309e7c42360e5164f1c",
-    "wildcard_multiplication_api_test.go": "cc677a07f2a7926605bdb6a4c812887a58a38d34efdcfceed7087cd8f9e933f4"
+    "wildcard_multiplication_api_test.go": "cc677a07f2a7926605bdb6a4c812887a58a38d34efdcfceed7087cd8f9e933f4",
+    "search_inline_union_source_test.go": "df425fb8b44d0887464377dc345e0f353c7a645874c63ee72f9556d2f1f92b8d",
+    "search_inline_union_api_test.go": "24b05be45be30b84e433452006b123214b39a45df1ead375d11a92f59f7166b3"
   },
   "capabilities": [
     {
@@ -73,6 +75,11 @@
           "path": "wildcard_multiplication_api_test.go",
           "symbol": "TestWildcardMultiplicationOriginalAllAPIs",
           "what_it_asserts": "Eight public APIs and typed JSON retain both authored predicates, source and stage order, aggregate outputs, and downstream tuple binding for the original arithmetic query."
+        },
+        {
+          "path": "search_inline_union_api_test.go",
+          "symbol": "TestSearchInlineUnionOriginalAllAPIs",
+          "what_it_asserts": "Six source-hashed original searches across eight APIs preserve the whole opaque search text, scope and ordered summarize aggregation without flattening inner filters."
         }
       ],
       "evidence_strength": [
@@ -264,6 +271,11 @@
           "path": "reachable_let_token_budget_regression_test.go",
           "symbol": "TestReachableLetFilterScansStillHonorBudgets",
           "what_it_asserts": "Canonical token reuse retains all200 body predicates within1000 tokens; two reached evaluations share a real1618-token allowance and one-less rejection with no partial graph/flow. Work limits and cancellation remain enforced."
+        },
+        {
+          "path": "search_inline_union_source_test.go",
+          "symbol": "TestSearchInlineUnionCommentBudget",
+          "what_it_asserts": "Existing and inline-union nested search shapes both reject a 35000-byte comment with the shared work budget and no authoritative expression."
         }
       ],
       "evidence_strength": [

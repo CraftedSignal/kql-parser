@@ -5,6 +5,7 @@ options { tokenVocab=KQLLexer; }
 @structmembers {
 entityGroupExpressionDepth int
 dynamicCallDepth int
+searchPredicateDepth int
 }
 
 @members {
@@ -336,6 +337,7 @@ tabularExpression
 
 tabularSource
     : searchOperator
+    | {p.searchPredicateDepth > 0}? unionOperator
     | (tableName | functionCall | LPAREN tabularExpression RPAREN) ({p.GetTokenStream().LA(1) == KQLParserDOT}? postfixOperator)*
     | RANGE identifier FROM expression TO expression STEP expression
     | PRINT printArgList
@@ -438,7 +440,9 @@ searchOperator
 
 // Opaque search predicates have search-local column terms and adjacent strings.
 // Ordinary where/expression rules deliberately do not accept column:term syntax.
-searchPredicate : searchOrExpression ;
+searchPredicate
+@init { p.searchPredicateDepth++; defer func() { p.searchPredicateDepth-- }() }
+    : searchOrExpression ;
 searchOrExpression : searchAndExpression (OR searchAndExpression)* ;
 searchAndExpression : searchNotExpression (AND searchNotExpression)* ;
 searchNotExpression : NOT searchNotExpression | searchAtom ;
@@ -761,7 +765,8 @@ unionTables
     ;
 
 unionTable
-    : LPAREN tabularExpression RPAREN
+    : {p.searchPredicateDepth > 0}? searchTableSource
+    | LPAREN tabularExpression RPAREN
     | tableName ({p.GetTokenStream().LA(1) == KQLParserDOT}? postfixOperator)*
     | WITH_SOURCE
     ;

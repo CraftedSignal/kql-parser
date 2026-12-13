@@ -139,7 +139,7 @@ func hasUnionBranchFilters(tree antlr.Tree, budget *parseBudget) bool {
 	visit = func(node antlr.Tree) bool {
 		budget.step()
 		switch node.(type) {
-		case IJoinOperatorContext, ILookupOperatorContext:
+		case IJoinOperatorContext, ILookupOperatorContext, ISearchOperatorContext:
 			return false
 		}
 		if expression, ok := node.(ITabularExpressionContext); ok {
