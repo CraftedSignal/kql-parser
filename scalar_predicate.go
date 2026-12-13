@@ -185,14 +185,28 @@ func kqlComparisonOperands(ctx IComparisonExpressionContext, budgets ...*parseBu
 }
 
 func kqlSourceText(ctx antlr.ParserRuleContext, budgets ...*parseBudget) string {
-	budget := suppliedBudget(budgets)
+	text, _ := kqlSourceTextWithStatus(ctx, suppliedBudget(budgets))
+	return text
+}
+
+// kqlSourceTextWithStatus reports a source-backed invalid interval separately
+// from absent tokens, missing streams and otherwise empty text.
+func kqlSourceTextWithStatus(ctx antlr.ParserRuleContext, budget *parseBudget) (string, bool) {
 	budget.step()
+	if ctx == nil {
+		return "", false
+	}
 
 	start, stop := ctx.GetStart(), ctx.GetStop()
 	if start == nil || stop == nil || start.GetInputStream() == nil {
-		return ctx.GetText()
+		return ctx.GetText(), false
 	}
-	return start.GetInputStream().GetText(start.GetStart(), stop.GetStop())
+	stream := start.GetInputStream()
+	first, last := start.GetStart(), stop.GetStop()
+	if first < 0 || last < first || first >= stream.Size() || last >= stream.Size() {
+		return "", true
+	}
+	return stream.GetText(first, last), false
 }
 
 func cloneScalarPredicate(scalar *ScalarPredicate, budgets ...*parseBudget) *ScalarPredicate {

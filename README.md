@@ -877,8 +877,12 @@ This follows Kusto's [quoted identifier rules](https://learn.microsoft.com/en-us
 and [project-away semantics](https://learn.microsoft.com/en-us/kusto/query/project-away-operator).
 Quoted selectors retain their authored stage source and remain separate from
 unquoted wildcard patterns; quoted-name suffix forms such as `['Prefix']*`
-are not admitted. Unquoted wildcard removal and `project-keep`/`distinct`
-continue to use the existing conservative opaque dataflow representation.
+are not admitted. For a provably closed input, `project-away` and `project-keep` resolve exact
+names and admitted unquoted wildcard selectors to existing columns, preserving
+retained binding identity and order. The new selector path remains opaque for unmatched selectors, unsupported
+patterns, or inputs without a proven closed schema. Exact-only `project-away`
+retains its legacy behavior on open and closed inputs, including unmatched
+literal names; `distinct` remains opaque.
 The exported `project-reorder` quoted-token accessor and parse-tree shape are
 unchanged; quoted list selectors add accessors without replacing existing ones.
 

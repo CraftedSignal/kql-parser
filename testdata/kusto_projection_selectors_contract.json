@@ -1,0 +1,195 @@
+{
+  "reference_package": "@kusto/language-service-next",
+  "reference_version": "12.4.1",
+  "contract": "Independently authored static diagnostics and ordered schemas, not row execution.",
+  "sources": [
+    "https://learn.microsoft.com/en-us/kusto/query/project-away-operator",
+    "https://learn.microsoft.com/en-us/kusto/query/project-keep-operator"
+  ],
+  "cases": [
+    {
+      "name": "keep prefix",
+      "query": "datatable(Apple:string, App:string, apple:string, Keep:string, Deep:string, ['App*']:string) [] | project-keep App*",
+      "intent": "keep prefix",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "Apple:string",
+        "App:string",
+        "App*:string"
+      ]
+    },
+    {
+      "name": "keep suffix",
+      "query": "datatable(Apple:string, App:string, apple:string, Keep:string, Deep:string, ['App*']:string) [] | project-keep *eep",
+      "intent": "keep suffix",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "Keep:string",
+        "Deep:string"
+      ]
+    },
+    {
+      "name": "keep infix",
+      "query": "datatable(Apple:string, App:string, apple:string, Keep:string, Deep:string, ['App*']:string) [] | project-keep A*e",
+      "intent": "keep infix",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "Apple:string"
+      ]
+    },
+    {
+      "name": "keep all",
+      "query": "datatable(Apple:string, App:string, apple:string, Keep:string, Deep:string, ['App*']:string) [] | project-keep *",
+      "intent": "keep all",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "Apple:string",
+        "App:string",
+        "apple:string",
+        "Keep:string",
+        "Deep:string",
+        "App*:string"
+      ]
+    },
+    {
+      "name": "keep quoted star",
+      "query": "datatable(Apple:string, App:string, apple:string, Keep:string, Deep:string, ['App*']:string) [] | project-keep ['App*']",
+      "intent": "keep quoted star",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "App*:string"
+      ]
+    },
+    {
+      "name": "away prefix",
+      "query": "datatable(Apple:string, App:string, apple:string, Keep:string, Deep:string, ['App*']:string) [] | project-away App*",
+      "intent": "away prefix",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "apple:string",
+        "Keep:string",
+        "Deep:string"
+      ]
+    },
+    {
+      "name": "away suffix",
+      "query": "datatable(Apple:string, App:string, apple:string, Keep:string, Deep:string, ['App*']:string) [] | project-away *eep",
+      "intent": "away suffix",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "Apple:string",
+        "App:string",
+        "apple:string",
+        "App*:string"
+      ]
+    },
+    {
+      "name": "away all",
+      "query": "datatable(Apple:string, App:string, apple:string, Keep:string, Deep:string, ['App*']:string) [] | project-away *",
+      "intent": "away all",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": []
+    },
+    {
+      "name": "away overlapping patterns",
+      "query": "datatable(Apple:string, App:string, apple:string, Keep:string, Deep:string, ['App*']:string) [] | project-away App*, A*e",
+      "intent": "away overlapping patterns",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "apple:string",
+        "Keep:string",
+        "Deep:string"
+      ]
+    },
+    {
+      "name": "keep unmatched",
+      "query": "datatable(Apple:string, App:string, apple:string, Keep:string, Deep:string, ['App*']:string) [] | project-keep App*, NoMatch*",
+      "intent": "keep unmatched",
+      "syntax_diagnostics": [],
+      "diagnostics": [
+        "KS109",
+        "KS142"
+      ]
+    },
+    {
+      "name": "away unmatched",
+      "query": "datatable(Apple:string, App:string, apple:string, Keep:string, Deep:string, ['App*']:string) [] | project-away App*, NoMatch*",
+      "intent": "away unmatched",
+      "syntax_diagnostics": [],
+      "diagnostics": [
+        "KS109",
+        "KS142"
+      ]
+    },
+    {
+      "name": "formal away App*",
+      "query": "let f=(T:(Apple:long)){T | project-away App*}; datatable(Apple:long, AppExtra:long, Keep:long)[1,2,3] | invoke f()",
+      "intent": "formal visibility and carried actual",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "Keep:long"
+      ]
+    },
+    {
+      "name": "formal keep App*",
+      "query": "let f=(T:(Apple:long)){T | project-keep App*}; datatable(Apple:long, AppExtra:long, Keep:long)[1,2,3] | invoke f()",
+      "intent": "formal visibility and carried actual",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "Apple:long",
+        "AppExtra:long"
+      ]
+    },
+    {
+      "name": "formal away *",
+      "query": "let f=(T:(Apple:long)){T | project-away *}; datatable(Apple:long, AppExtra:long, Keep:long)[1,2,3] | invoke f()",
+      "intent": "formal visibility and carried actual",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": []
+    },
+    {
+      "name": "formal keep *",
+      "query": "let f=(T:(Apple:long)){T | project-keep *}; datatable(Apple:long, AppExtra:long, Keep:long)[1,2,3] | invoke f()",
+      "intent": "formal visibility and carried actual",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "Apple:long",
+        "AppExtra:long",
+        "Keep:long"
+      ]
+    },
+    {
+      "name": "formal away Keep*",
+      "query": "let f=(T:(Apple:long)){T | project-away Keep*}; datatable(Apple:long, AppExtra:long, Keep:long)[1,2,3] | invoke f()",
+      "intent": "formal visibility and carried actual",
+      "syntax_diagnostics": [],
+      "diagnostics": [
+        "KS109",
+        "KS142"
+      ]
+    },
+    {
+      "name": "formal keep Keep*",
+      "query": "let f=(T:(Apple:long)){T | project-keep Keep*}; datatable(Apple:long, AppExtra:long, Keep:long)[1,2,3] | invoke f()",
+      "intent": "formal visibility and carried actual",
+      "syntax_diagnostics": [],
+      "diagnostics": [
+        "KS109",
+        "KS142"
+      ]
+    }
+  ]
+}

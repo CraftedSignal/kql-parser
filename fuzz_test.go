@@ -8,6 +8,8 @@ import (
 // FuzzKQLParser is a crash/panic fuzz test for the KQL parser.
 // It checks extraction and declaration-enabled semantic conversion on arbitrary input.
 func FuzzKQLParser(f *testing.F) {
+	f.Add(`T | project Apple=a, Keep=b | project-away App* | where Keep==1`)
+	f.Add(`let F=(T:(Apple:long)){T | project-keep App*}; F(datatable(Apple:long, AppExtra:long, Keep:long)[1,2,3]) | where AppExtra==2`)
 	// Constructor columns are source-owned, with no physical input lineage.
 	f.Add(`datatable(['é space']:string, ['点.名']:long)['a',1] | where ['点.名']==1`)
 	f.Add(`print EventID=4688 | where EventID==4688`)

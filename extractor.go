@@ -4677,9 +4677,9 @@ func stripTableWildcards(query string, recorders ...*kqlSourceRecorder) string {
 
 	for i := 0; i < len(query); i++ {
 		if code[i] == '*' {
-			// Reorder selectors are native wildcard syntax, not union table
+			// Projection selectors are native wildcard syntax, not union table
 			// patterns. Preserve their authored occurrence for typed validation.
-			if recorder != nil && recorder.Source.Text == query && projectReorderOwnsOffset(recorder.Source, i, recorder.Budget) {
+			if recorder != nil && recorder.Source.Text == query && projectionSelectorOwnsOffset(recorder.Source, i, recorder.Budget) {
 				continue
 			}
 			shouldRemove := false
@@ -7377,7 +7377,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 				return &ParseResult{Conditions: []Condition{}, Errors: []string{"invalid bare table source: expected a nonempty authored table name"}}
 			}
 		}
-		allowGenericKeyword := source.Mapped == nil && (len(lexerErrors.errors) != 0 || len(parserErrors.errors) != 0 ||
+		allowGenericKeyword := source.Mapped == nil && (extractor.typed == nil || !extractor.typed.invalidSourceInterval) && (len(lexerErrors.errors) != 0 || len(parserErrors.errors) != 0 ||
 			(!hasStructuredKQLQuery(tree, budget) && len(letStatements) == 0 && !hasGeneratedRootSource(tree, extractor, budget) && !rootBareTable))
 		rootQuery := query[skipLetStatements(query):]
 		normalizedRootQuery := normalizedQuery[skipLetStatements(normalizedQuery):]

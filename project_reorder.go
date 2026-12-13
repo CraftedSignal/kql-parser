@@ -152,13 +152,13 @@ func validateKQLProjectReorderTree(node antlr.Tree, owners *kqlSourceOwners, bud
 
 // Reuse the mapped operator inventory instead of searching source interiors.
 // The eventual typed validator still rejects malformed/recovered occurrences.
-func projectReorderOwnsOffset(source *kqlMappedSource, offset int, budget *parseBudget) bool {
+func projectionSelectorOwnsOffset(source *kqlMappedSource, offset int, budget *parseBudget) bool {
 	id := kqlOccurrenceAt(source, offset, budget)
 	for id >= 0 && id < len(source.Occurrences) {
 		budget.step()
 		occurrence := source.Occurrences[id]
 		if occurrence.Kind == "stage" {
-			return occurrence.Command == "project-reorder"
+			return occurrence.Command == "project-reorder" || occurrence.Command == "project-away" || occurrence.Command == "project-keep"
 		}
 		id = occurrence.ParentID
 	}
