@@ -40,7 +40,7 @@
     "join_provenance.go": "977c4becb5b6e36885edf93e7ae496fbea0246cce137896d3c439ef6fc5a691e",
     "projection_selectors_test.go": "f539c204be3e89a8cc2c0d7d962ef6dbcbecfbce6660bf47a7edb159e0ed0442",
     "projection_selectors_api_test.go": "a7f60edb7bd9d5f19331a63d88e8bbb42d8aa86841dfd5cc6251bcf2e383e338",
-    "testdata/kusto_projection_selectors_contract.json": "4b82038f9a5c2bab4816f4994f7153f6b158a1b75d516a47390fd40235441690"
+    "testdata/kusto_projection_selectors_contract.json": "910d8b394b3994ad04773c2efb1b77025c0ca49aa590f3569e16255706e157c1"
   },
   "capabilities": [
     {
