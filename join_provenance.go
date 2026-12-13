@@ -107,7 +107,7 @@ func newJoinScopeProof(flow *QueryDataflow, budget *eventProofBudget) *joinScope
 				if output.Mode != "closed" || len(output.RemovedFields) > 0 {
 					return nil
 				}
-			case "project-away":
+			case "project-away", "project-keep":
 				if output.Mode != "inherit" || len(output.BindingIDs) > 0 {
 					return nil
 				}

@@ -3,12 +3,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const fixture = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../testdata/kusto_constructor_contract.json'), 'utf8'));
+const projection = process.argv[2] === '--projection-selectors';
+assert.ok(process.argv.length === 2 || (process.argv.length === 3 && projection), 'unknown fixture mode');
+const fixture = JSON.parse(fs.readFileSync(path.resolve(__dirname, projection ? '../../testdata/kusto_projection_selectors_contract.json' : '../../testdata/kusto_constructor_contract.json'), 'utf8'));
 const metadataPath = require.resolve('@kusto/language-service-next/package.json');
 const metadata = JSON.parse(fs.readFileSync(metadataPath, 'utf8'));
 assert.equal(fixture.reference_package, metadata.name);
 assert.equal(fixture.reference_version, metadata.version);
-assert.equal(fixture.cases.length, 16, 'bounded constructor matrix must not be empty or stale');
+assert.equal(fixture.cases.length, projection ? 17 : 16, 'bounded matrix must not be empty or stale');
 for (const file of ['bridge.js', 'Kusto.Language.Bridge.js']) {
   const name = path.join(path.dirname(metadataPath), file);
   vm.runInThisContext(fs.readFileSync(name, 'utf8'), { filename: name });
@@ -38,4 +40,4 @@ for (const test of fixture.cases) {
   }
 }
 if (failures) process.exitCode = 1;
-else console.log(`Microsoft Kusto constructor contract matches all ${fixture.cases.length} static diagnostic/schema controls (${metadata.name} ${metadata.version}).`);
+else console.log(`Microsoft Kusto ${projection ? "projection selectors" : "constructor"} contract matches all ${fixture.cases.length} static diagnostic/schema controls (${metadata.name} ${metadata.version}).`);

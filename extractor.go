@@ -4677,9 +4677,9 @@ func stripTableWildcards(query string, recorders ...*kqlSourceRecorder) string {
 
 	for i := 0; i < len(query); i++ {
 		if code[i] == '*' {
-			// Reorder selectors are native wildcard syntax, not union table
+			// Projection selectors are native wildcard syntax, not union table
 			// patterns. Preserve their authored occurrence for typed validation.
-			if recorder != nil && recorder.Source.Text == query && projectReorderOwnsOffset(recorder.Source, i, recorder.Budget) {
+			if recorder != nil && recorder.Source.Text == query && projectionSelectorOwnsOffset(recorder.Source, i, recorder.Budget) {
 				continue
 			}
 			shouldRemove := false

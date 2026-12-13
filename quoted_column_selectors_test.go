@@ -87,6 +87,10 @@ func assertQuotedSelectorModel(t *testing.T, r *ParseResult, command, source, na
 		if len(r.Conditions) != 1 || r.Conditions[0].Field != "Keep" || r.Conditions[0].FieldBinding == nil || r.Conditions[0].FieldBinding.Kind != "binding" {
 			t.Fatalf("unaffected binding lost: %+v", r.Conditions)
 		}
+	} else if command == "project-keep" {
+		if !r.Dataflow.Complete || selected.Effect != "project" || len(r.Conditions) != 1 || r.Conditions[0].FieldBinding == nil || r.Conditions[0].FieldBinding.Kind != "binding" {
+			t.Fatalf("keep binding lost: %+v", r)
+		}
 	} else if r.Dataflow.Complete || selected.Effect != "opaque" || len(r.Dataflow.Diagnostics) == 0 {
 		t.Fatalf("opaque %s falsely certified: %+v", command, r.Dataflow)
 	}
@@ -110,7 +114,7 @@ func TestQuotedColumnSelectorsNestedAndMixed(t *testing.T) {
 	for _, command := range []string{"project-keep", "distinct"} {
 		q := `Logs | join (T | project Key, ['A B']=src | ` + command + ` Key,['A B']) on Key`
 		r := ExtractConditions(q)
-		if len(r.Errors) > 0 || len(r.Joins) != 1 || len(r.Joins[0].ExposedFields) > 0 {
+		if len(r.Errors) > 0 || len(r.Joins) != 1 || (command == "distinct" && len(r.Joins[0].ExposedFields) > 0) || (command == "project-keep" && !reflect.DeepEqual(r.Joins[0].ExposedFields, []string{"A B", "Key"})) {
 			t.Fatalf("opaque nested %s: %+v", command, r)
 		}
 	}
@@ -131,8 +135,8 @@ func TestQuotedColumnSelectorsBoundaries(t *testing.T) {
 	}
 	for _, q := range []string{`T | project A,Keep | project-away A* | where Keep==1`} {
 		r := ExtractConditions(q)
-		if len(r.Errors) > 0 || r.Dataflow == nil || r.Dataflow.Complete {
-			t.Fatalf("wildcard conservatism changed: %+v", r)
+		if len(r.Errors) > 0 || r.Dataflow == nil || !r.Dataflow.Complete {
+			t.Fatalf("closed wildcard removal failed: %+v", r)
 		}
 	}
 	literal := ExtractConditions(`T | project A,Keep | project-away ['A*'] | where Keep==1`)

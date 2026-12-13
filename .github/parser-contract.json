@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "f9914be1dd61c1159c3be0e673ac6a603bd1f95346216d28426f0d9c3e700d12",
+    "README.md": "fb255b00b5ced717f2c556d2ed606c6ebb36a09214589bd98718967f7e3c3ddd",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -32,12 +32,15 @@
     "docs/superpowers/specs/2026-12-12-constructor-lineage.md": "bfe48dee706df708e9af243671719e0cb302f791a81684e3e44dccfdf947ea1b",
     "constructor_api_contract_test.go": "d29903b0a0dd086cf0b7e1920d74a5681125011fa2762aa2ae2ac5008bd1a562",
     "constructor_lineage_test.go": "c85263853171abc80e7e6afbea1d0e574d2cfbe2ccdd384b58bed350ca9a0921",
-    "tools/kusto-reference-oracle/check-constructor-contract.cjs": "3e5d5621033cf550739f1b0e9cf5e474eac367fa6b7d75da17dec6d9358c84dd",
+    "tools/kusto-reference-oracle/check-constructor-contract.cjs": "1982dccda7e67a749bfcaa355c9f6b72f25d10102d2463fa04fb13461c57a69e",
     "testdata/kusto_constructor_contract.json": "1787705febb4745180974eef242268c8ce18f35997efd474809e725b6197aa56",
     "robustness_recovery_test.go": "ec2b0f609621ef1c7ea6adde39ce0731a3431cf4339a9fd63208612390cca50d",
     "large_corpus_test.go": "9247b1cf30d798d5af5936f1f1e03b9f9257f2cee08caa0c77a412fe091cd380",
     "join_alias_recovery_test.go": "9282b4959628ee63c5bc7e7f6755175f3c383c17594d252a2d426d7c0e57d54b",
-    "join_provenance.go": "08d76c9be0dae31d8c0a4be8eb384708f731c53845224cfc8ae0d5fb8703b5b2"
+    "join_provenance.go": "977c4becb5b6e36885edf93e7ae496fbea0246cce137896d3c439ef6fc5a691e",
+    "projection_selectors_test.go": "769656bceafc55c760c0023ee49f710774d0a4126947d23d4f70c3069a8224d0",
+    "projection_selectors_api_test.go": "9ac6f28663e975cb8feabc139de3b26ac417b6a2a2cd88654cd8f0d3074cdf19",
+    "testdata/kusto_projection_selectors_contract.json": "4a6d5c5b5494e07e858abcbceb830987bb671a8e9f1b0e94bf1a3722be604828"
   },
   "capabilities": [
     {
@@ -291,6 +294,34 @@
         "robustness"
       ],
       "remaining_gap": "Reference acceptance does not prove execution equivalence; generated scope shapes remain finite. Arbitrary-input robustness checks top-level reserved diagnostics, not all nested diagnostics or all internal best-effort helpers. Private alias decoder controls cover one selective recovery policy; public injected panic controls exercise context setup, not semantic conversion internals. No public-input alias decoder failure is established."
+    },
+    {
+      "id": "kql.closed-projection-selectors",
+      "contract": "On provably closed scopes, supported project-away and project-keep selectors preserve original binding lineage while removing selected names or their complement. Unknown inputs and unmatched new-path selectors stay opaque; exact-only project-away retains legacy behavior.",
+      "declared_status": "partial",
+      "doc_ref": "README.md",
+      "evidence": [
+        {
+          "path": "projection_selectors_test.go",
+          "symbol": "TestProjectionSelectorFiniteClosed",
+          "what_it_asserts": "Finite wildcard cases check expected removal, opaque unmatched selection, and serialized dataflow across public APIs."
+        },
+        {
+          "path": "projection_selectors_test.go",
+          "symbol": "TestProjectionSelectorFormalVisibilityAndCarriedColumns",
+          "what_it_asserts": "Checks formal selector visibility against separately carried actual columns."
+        },
+        {
+          "path": "testdata/kusto_projection_selectors_contract.json",
+          "symbol": "cases",
+          "what_it_asserts": "Static Microsoft SDK diagnostic and ordered schema controls, not row execution."
+        }
+      ],
+      "evidence_strength": [
+        "semantic",
+        "shape"
+      ],
+      "remaining_gap": "Open or opaque schemas, unsupported wildcard forms, and general backend row execution are not represented."
     }
   ],
   "fuzz_targets": [

@@ -507,7 +507,7 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 		stage.Effect = "project"
 	case ctx.ProjectRenameOperator() != nil:
 		stage.Effect = "rename"
-	case ctx.ProjectAwayOperator() != nil:
+	case ctx.ProjectAwayOperator() != nil || ctx.ProjectKeepOperator() != nil:
 		stage.Effect = "project"
 	case ctx.ProjectReorderOperator() != nil:
 		// Validated typed reorder preserves the field environment only.
@@ -588,34 +588,18 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 				}
 			}
 		} else if away := ctx.ProjectAwayOperator(); away != nil {
-			if away.IdentifierOrWildcardList() == nil {
+			var ok bool
+			removed, ok = b.planProjectionSelectors(input, away.IdentifierOrWildcardList(), false)
+			if !ok {
 				stage.Effect = "opaque"
-				break
 			}
-			// Keep rule and quoted-terminal selectors in authored order. A
-			// quoted name is exact identity, not an unquoted wildcard pattern.
-			for _, child := range away.IdentifierOrWildcardList().GetChildren() {
-				b.budget.step()
-				if item, ok := child.(IIdentifierOrWildcardContext); ok {
-					name := item.GetText()
-					if strings.ContainsAny(name, "*?") {
-						stage.Effect = "opaque"
-						break
-					}
-					removed = append(removed, b.authoredIdentifier(item))
-				} else if quoted, ok := child.(antlr.TerminalNode); ok && quoted.GetSymbol().GetTokenType() == KQLParserQUOTED_IDENTIFIER {
-					source, found := b.owners.authoredToken(quoted.GetSymbol(), b.budget)
-					if !found {
-						sourceAbort("quoted removal lacks authored source")
-					}
-					name, valid := decodedColumnName(source, b.budget)
-					if !valid || name == "" {
-						stage.Effect = "opaque"
-						break
-					}
-					removed = appendTemporary(removed, b.budget, name)
-				}
+		} else if keep := ctx.ProjectKeepOperator(); keep != nil {
+			var ok bool
+			removed, ok = b.planProjectionSelectors(input, keep.IdentifierOrWildcardList(), true)
+			if !ok {
+				stage.Effect = "opaque"
 			}
+
 		}
 	case "rename":
 		if ctx.ProjectRenameOperator().RenameList() == nil {
