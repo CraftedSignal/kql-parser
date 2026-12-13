@@ -1354,9 +1354,10 @@ func convertBracketAccessProtected(query string, protection *typedProtection, bu
 	// Cache the preceding syntax position when skipping comments, so accessor
 	// trivia is handled in one pass without rescanning comment bodies.
 	commentEnd, commentPrevious := -1, -1
+	lastCompletedBracketEnd := -1
 	previousSyntax := func(at int) int {
 		previous := at - 1
-		for previous >= 0 && strings.ContainsRune(" \t\r\n", rune(query[previous])) {
+		for previous >= 0 && strings.ContainsRune(" \t\r\n\f", rune(query[previous])) {
 			budget.step()
 			previous--
 		}
@@ -1433,14 +1434,13 @@ func convertBracketAccessProtected(query string, protection *typedProtection, bu
 		if c == '[' && i+1 < len(query) {
 			// Check if preceded by an identifier (property access) or standalone (column reference)
 			precededByIdent := i > 0 && (isIdentChar(query[i-1]) || query[i-1] == ')' || query[i-1] == '\'' || query[i-1] == '"')
+			previous := previousSyntax(i)
+			precededByIdent = precededByIdent || lastCompletedBracketEnd >= 0 && previous == lastCompletedBracketEnd-1
 
 			if !precededByIdent {
-				budget := suppliedBudget(nil)
-				if recorder != nil {
-					budget = recorder.Budget
-				}
 				if end, _, valid := columnNameSpan(query, i, budget); valid {
 					result.WriteString(query[i:end])
+					lastCompletedBracketEnd = end
 					i = end
 					continue
 				}
@@ -1478,6 +1478,7 @@ func convertBracketAccessProtected(query string, protection *typedProtection, bu
 							recorder.Replace(i, bracketEnd, replacement, "")
 						}
 						i = bracketEnd
+						lastCompletedBracketEnd = bracketEnd
 						continue
 					}
 					// Key has special characters (like $) - sanitize it
@@ -1518,6 +1519,7 @@ func convertBracketAccessProtected(query string, protection *typedProtection, bu
 						recorder.Replace(i, bracketEnd, replacement, "")
 					}
 					i = bracketEnd
+					lastCompletedBracketEnd = bracketEnd
 					continue
 				}
 			}
@@ -1561,6 +1563,9 @@ func convertBracketAccessProtected(query string, protection *typedProtection, bu
 						recorder.Replace(i, end+1, replacement, "")
 					}
 					i = end + 1
+					if precededByIdent {
+						lastCompletedBracketEnd = i
+					}
 					continue
 				}
 			}
@@ -1613,8 +1618,7 @@ func convertBracketAccessProtected(query string, protection *typedProtection, bu
 				// Keep a typed opaque origin for every generated accessor. Never
 				// infer semantics from the public spelling of a placeholder.
 				replacement := "_dyn"
-				previous := previousSyntax(i)
-				accessor := previous >= 0 && (isIdentChar(query[previous]) || query[previous] == ']' || query[previous] == ')' || query[previous] == '\'' || query[previous] == '"')
+				accessor := precededByIdent || previous >= 0 && (isIdentChar(query[previous]) || query[previous] == ')' || query[previous] == '\'' || query[previous] == '"')
 				if accessor {
 					replacement = "." + replacement
 				}
@@ -1626,6 +1630,9 @@ func convertBracketAccessProtected(query string, protection *typedProtection, bu
 					recorder.Replace(i, end, replacement, "")
 				}
 				i = end
+				if accessor {
+					lastCompletedBracketEnd = end
+				}
 				continue
 			}
 		}
@@ -9013,7 +9020,7 @@ func (e *conditionExtractor) aggregateFieldIdentity(tree antlr.Tree, budget *par
 				}
 				for _, op := range ctx.AllPostfixOperator() {
 					budget.step()
-					if op.DOT() == nil || op.Identifier() == nil {
+					if op.DOT() == nil || op.PropertyMemberName() == nil {
 						return ""
 					}
 				}
@@ -9025,7 +9032,7 @@ func (e *conditionExtractor) aggregateFieldIdentity(tree antlr.Tree, budget *par
 				budget.reserveWork(len(first))
 				for _, op := range ctx.AllPostfixOperator() {
 					budget.step()
-					part := e.authoredIdentifier(op.Identifier())
+					part := e.authoredIdentifier(op.PropertyMemberName())
 					// Precharge each copied component and separator before Join.
 					budget.reserveWork(len(part))
 					budget.reserveWork(1)
@@ -9530,7 +9537,7 @@ func (e *conditionExtractor) EnterComparisonExpression(ctx *ComparisonExpression
 		e.budget.step()
 		e.budget.reserveOutput(1)
 		e.expressionLeaves[ctx] = &ConditionExpression{Operator: BooleanScalar, Scalar: &ScalarPredicate{EnvironmentID: e.bindingEnvironment(), Text: kqlSourceText(ctx, e.budget), PipeStage: e.currentStage, Pipeline: e.currentPipeline()}}
-		if e.typed.hasSelectorTrivia(ctx) && e.sourceOwners != nil {
+		if (e.typed.hasSelectorTrivia(ctx) || e.typed.hasBracketReference(ctx)) && e.sourceOwners != nil {
 			authored, ok := e.sourceOwners.authoredContext(ctx, e.budget)
 			if !ok {
 				sourceAbort("selector predicate lacks authored occurrence")

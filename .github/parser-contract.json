@@ -52,7 +52,10 @@
     "wildcard_multiplication_normalization_test.go": "483a661fb74e4aad84475530cd4a3b8553b2bed2db1a0309e7c42360e5164f1c",
     "wildcard_multiplication_api_test.go": "cc677a07f2a7926605bdb6a4c812887a58a38d34efdcfceed7087cd8f9e933f4",
     "search_inline_union_source_test.go": "df425fb8b44d0887464377dc345e0f353c7a645874c63ee72f9556d2f1f92b8d",
-    "search_inline_union_api_test.go": "24b05be45be30b84e433452006b123214b39a45df1ead375d11a92f59f7166b3"
+    "search_inline_union_api_test.go": "24b05be45be30b84e433452006b123214b39a45df1ead375d11a92f59f7166b3",
+    "property_postfix_api_test.go": "13bc71c34f69c6dbfa51abc110ed8af15cbe86ad018f93ccaa5ab84f74dbbc70",
+    "property_postfix_source_test.go": "70708dbe7c4b82af122f5284371477b4bdd53535940ea955938458218a03223f",
+    "reference_identifiers.go": "417f6c1be10d33f937463452185eacc9d09ef47ce6df5577c1d05d41e7a092a3"
   },
   "capabilities": [
     {
@@ -80,6 +83,11 @@
           "path": "search_inline_union_api_test.go",
           "symbol": "TestSearchInlineUnionOriginalAllAPIs",
           "what_it_asserts": "Six source-hashed original searches across eight APIs preserve the whole opaque search text, scope and ordered summarize aggregation without flattening inner filters."
+        },
+        {
+          "path": "property_postfix_api_test.go",
+          "symbol": "TestPropertyPostfixOriginalAllAPIs",
+          "what_it_asserts": "Five source-hashed originals across eight APIs preserve available root predicates, scalar source, ordered stages and authored binding expressions; case 978 child membership dependency remains unresolved."
         }
       ],
       "evidence_strength": [
@@ -276,6 +284,11 @@
           "path": "search_inline_union_source_test.go",
           "symbol": "TestSearchInlineUnionCommentBudget",
           "what_it_asserts": "Existing and inline-union nested search shapes both reject a 35000-byte comment with the shared work budget and no authoritative expression."
+        },
+        {
+          "path": "property_postfix_source_test.go",
+          "symbol": "TestPropertyPostfixChainBounds",
+          "what_it_asserts": "Canceled and tiny-work chained selector extraction returns failure without partial authoritative output."
         }
       ],
       "evidence_strength": [

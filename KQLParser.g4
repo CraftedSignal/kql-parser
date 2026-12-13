@@ -1298,11 +1298,17 @@ postfixExpression
     ;
 
 postfixOperator
-    : DOT identifier
+    : DOT propertyMemberName
     | DOT functionCall
     | LBRACKET expression RBRACKET
     | {p.entityGroupExpressionDepth > 0}? QUOTED_IDENTIFIER
-    | QUESTIONDOT identifier
+    | QUESTIONDOT propertyMemberName
+    ;
+
+propertyMemberName
+    : identifier | LIMIT | GETSCHEMA | ORDER | FACET | FORK | PARTITION | SCAN | SERIALIZE
+    | CONSUME | ALIAS | DECLARE | PATTERN | RESTRICT | ACCESS | NULLS | TYPEOF
+    | PACK | VIEW | OUTPUT | NODES | EDGES | NULL
     ;
 
 primaryExpression

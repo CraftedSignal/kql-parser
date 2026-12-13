@@ -715,6 +715,10 @@ func (v *BaseKQLParserVisitor) VisitPostfixOperator(ctx *PostfixOperatorContext)
 	return v.VisitChildren(ctx)
 }
 
+func (v *BaseKQLParserVisitor) VisitPropertyMemberName(ctx *PropertyMemberNameContext) interface{} {
+	return v.VisitChildren(ctx)
+}
+
 func (v *BaseKQLParserVisitor) VisitPrimaryExpression(ctx *PrimaryExpressionContext) interface{} {
 	return v.VisitChildren(ctx)
 }
