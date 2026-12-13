@@ -13,14 +13,23 @@ import (
 // predicate atom instead. Negated applies an enclosing boolean NOT;
 // operator-internal !in remains in Text.
 // Consumers must preserve it or explicitly reject unsupported scalar filters.
+type ScalarTabularInput struct {
+	InvocationID      string           `json:"invocation_id"`
+	Resolution        string           `json:"resolution"`
+	ColumnAlternative *FieldBindingRef `json:"column_alternative,omitempty"`
+	OperandOrdinal    int              `json:"operand_ordinal"`
+	ColumnOrdinal     int              `json:"column_ordinal"`
+}
+
 type ScalarPredicate struct {
-	EnvironmentID string `json:"environment_id,omitempty"`
-	StageID       string `json:"stage_id,omitempty"`
-	InputScopeID  string `json:"input_scope_id,omitempty"`
-	Text          string `json:"text"`
-	Negated       bool   `json:"negated,omitempty"`
-	PipeStage     int    `json:"pipe_stage"`
-	Pipeline      int    `json:"pipeline"`
+	TabularInputs []ScalarTabularInput `json:"tabular_inputs,omitempty"`
+	EnvironmentID string               `json:"environment_id,omitempty"`
+	StageID       string               `json:"stage_id,omitempty"`
+	InputScopeID  string               `json:"input_scope_id,omitempty"`
+	Text          string               `json:"text"`
+	Negated       bool                 `json:"negated,omitempty"`
+	PipeStage     int                  `json:"pipe_stage"`
+	Pipeline      int                  `json:"pipeline"`
 }
 
 type kqlOperand struct {
@@ -209,6 +218,24 @@ func kqlSourceTextWithStatus(ctx antlr.ParserRuleContext, budget *parseBudget) (
 	return stream.GetText(first, last), false
 }
 
+func equalScalarPredicate(a, b *ScalarPredicate, budget *parseBudget) bool {
+	budget.step()
+	if a == nil || b == nil {
+		return a == b
+	}
+	if a.EnvironmentID != b.EnvironmentID || a.StageID != b.StageID || a.InputScopeID != b.InputScopeID || a.Text != b.Text || a.Negated != b.Negated || a.PipeStage != b.PipeStage || a.Pipeline != b.Pipeline || len(a.TabularInputs) != len(b.TabularInputs) {
+		return false
+	}
+	for i := range a.TabularInputs {
+		budget.step()
+		left, right := a.TabularInputs[i], b.TabularInputs[i]
+		if left.InvocationID != right.InvocationID || left.OperandOrdinal != right.OperandOrdinal || left.ColumnOrdinal != right.ColumnOrdinal || left.Resolution != right.Resolution || (left.ColumnAlternative == nil) != (right.ColumnAlternative == nil) || left.ColumnAlternative != nil && *left.ColumnAlternative != *right.ColumnAlternative {
+			return false
+		}
+	}
+	return true
+}
+
 func cloneScalarPredicate(scalar *ScalarPredicate, budgets ...*parseBudget) *ScalarPredicate {
 	budget := suppliedBudget(budgets)
 	budget.step()
@@ -219,6 +246,14 @@ func cloneScalarPredicate(scalar *ScalarPredicate, budgets ...*parseBudget) *Sca
 	budget.reserveOutput(1)
 	budget.reserveMetadataStrings(0, scalar.StageID, scalar.InputScopeID, scalar.EnvironmentID)
 	copy := *scalar
+	if len(scalar.TabularInputs) > 0 {
+		budget.reserveOutput(len(scalar.TabularInputs))
+		copy.TabularInputs = append([]ScalarTabularInput(nil), scalar.TabularInputs...)
+		for i, input := range copy.TabularInputs {
+			budget.reserveMetadataStrings(0, input.InvocationID, input.Resolution)
+			copy.TabularInputs[i].ColumnAlternative = cloneFieldBindingRef(input.ColumnAlternative, budget)
+		}
+	}
 	return &copy
 }
 

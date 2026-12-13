@@ -213,3 +213,19 @@ One frozen root review, then one final root suite and configured pinned lint.
 Reuse existing hosted reference/generator/security workflows. No new mutation
 target or repeated finite-domain fuzz/corpus run. Add representative new valid
 inputs to the existing robustness seed inventory. No backend execution claim.
+
+## Predicate-owned tabular candidates
+
+A scalar `has_any` leaf can own a tabular input link to a canonical invocation.
+The link records operand and selected-column ordinals and a required resolution.
+`lexical` requires a proven absent row column. `schema_dependent` carries an
+unknown column alternative in the scalar input scope and marks the invocation
+as conditional; it does not assert catalog binding. Captured scalar bindings
+with unresolved row-column precedence make the invocation incomplete and retain
+explicit diagnostics. Declaration-local results remain independent and may
+report their own lexical-composition limitation.
+
+A complete symbolic `arg_max(column, *) by column` result records its wildcard
+input scope and `schema_unknown`; its output scope preserves proven group
+bindings but does not enumerate wildcard columns. An explicit downstream distinct
+can close its output around a known group binding.

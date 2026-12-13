@@ -10,10 +10,12 @@ import (
 // AggregationResult describes the ordered members of one authored call.
 // Complete is committed-stage completeness, including historical replacements.
 type AggregationResult struct {
-	CallOrdinal int                 `json:"call_ordinal"`
-	Expression  string              `json:"expression"`
-	Complete    bool                `json:"complete"`
-	Outputs     []AggregationOutput `json:"outputs,omitempty"`
+	SchemaUnknown        bool                `json:"schema_unknown,omitempty"`
+	WildcardInputScopeID string              `json:"wildcard_input_scope_id,omitempty"`
+	CallOrdinal          int                 `json:"call_ordinal"`
+	Expression           string              `json:"expression"`
+	Complete             bool                `json:"complete"`
+	Outputs              []AggregationOutput `json:"outputs,omitempty"`
 }
 type AggregationOutput struct {
 	Ordinal   int    `json:"ordinal"`
@@ -537,7 +539,7 @@ func cloneAggregationResult(result *AggregationResult, budget *parseBudget) *Agg
 	if result == nil {
 		return nil
 	}
-	budget.reserveMetadataStrings(1, result.Expression)
+	budget.reserveMetadataStrings(1, result.Expression, result.WildcardInputScopeID)
 	budget.reserveMetadata(len(result.Outputs), 0)
 	budget.reserveOutput(len(result.Outputs))
 	copy := *result

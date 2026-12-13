@@ -22,6 +22,7 @@ type QueryDataflow struct {
 }
 
 type FieldScope struct {
+	SchemaUnknown   bool            `json:"schema_unknown,omitempty"`
 	Target          *ScopeReference `json:"target,omitempty"`
 	InvocationID    string          `json:"invocation_id,omitempty"`
 	FormalOrdinal   *int            `json:"formal_ordinal,omitempty"`
@@ -260,6 +261,7 @@ func buildKQLDataflow(tree antlr.Tree, owners *kqlSourceOwners, extractor *condi
 	}
 	b.annotate(extractor.conditions)
 	b.annotateLeaves()
+	b.attachPredicateBindingInputs()
 	return b.flow
 }
 
@@ -747,6 +749,21 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 	case "aggregate":
 		mode = "closed"
 		plan := b.planSummarizeNames(ctx.SummarizeOperator(), info)
+		symbolic, symbolicIndex, groups := b.planWildcardGroup(ctx.SummarizeOperator(), info, input)
+		if symbolic {
+			mode = "opaque"
+			candidate := &b.extractor.aggregations[symbolicIndex]
+			b.budget.reserveMetadataStrings(0, stage.ID, input)
+			candidate.StageID = stage.ID
+			candidate.Result.Complete = true
+			candidate.Result.SchemaUnknown = true
+			candidate.Result.WildcardInputScopeID = input
+			for _, group := range groups {
+				id := b.addBinding(&stage, group.column, "group", group.expression, input)
+				visibleBindings = appendTemporary(visibleBindings, b.budget, id)
+			}
+			break
+		}
 		if plan.status != summarizeRepresented {
 			// Invalid duplicate declarations are diagnosed by Kusto. Preserve
 			// legacy summaries and the existing conservative opaque-stage contract,
@@ -833,7 +850,7 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 		}
 		b.flow.Bindings = b.flow.Bindings[:firstBinding]
 		b.diagnostic(&stage, "unsupported_stage_dataflow", "unrepresented "+stage.Command+" output")
-	} else if stage.Effect == "project" && mode == "closed" || stage.Effect == "aggregate" {
+	} else if stage.Effect == "project" && mode == "closed" || stage.Effect == "aggregate" && mode != "opaque" {
 		mode = "closed"
 	}
 	scopeBindings := stage.BindingIDs
@@ -841,6 +858,9 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 		scopeBindings = visibleBindings
 	}
 	output := b.scope(info.Pipeline, mode, input, "", scopeBindings, removed)
+	if stage.Effect == "aggregate" && mode == "opaque" {
+		b.flow.Scopes[len(b.flow.Scopes)-1].SchemaUnknown = true
+	}
 	b.budget.reserveMetadataStrings(0, output)
 	stage.OutputScopeID = output
 	b.current[info.Pipeline] = output
@@ -1624,10 +1644,30 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 					sourceAbort("aggregate result call ordinal is invalid")
 				}
 				if !result.Complete {
-					if len(result.Outputs) != 0 || aggregate.StageID != "" || aggregate.BindingID != "" || expectedStage != "" {
+					if len(result.Outputs) != 0 || result.SchemaUnknown || result.WildcardInputScopeID != "" || aggregate.StageID != "" || aggregate.BindingID != "" || expectedStage != "" {
 						sourceAbort("incomplete aggregate result leaked owners")
 					}
 					continue
+				}
+				if result.SchemaUnknown {
+					stage, ok := stages[expectedStage]
+					scope, scopeOK := scopes[stage.OutputScopeID]
+					if !ok || !scopeOK || aggregate.Function != "arg_max" || stage.Effect != "aggregate" || aggregate.StageID != expectedStage || aggregate.BindingID != "" || len(result.Outputs) != 0 || len(stage.Inputs) != 1 || stage.Inputs[0].QueryPath != "" || result.WildcardInputScopeID != stage.Inputs[0].ScopeID || !scope.SchemaUnknown || scope.Mode != "opaque" || len(scope.BindingIDs) == 0 || len(scope.BindingIDs) != len(stage.BindingIDs) {
+						sourceAbort("invalid symbolic aggregate result")
+					}
+					for ordinal, id := range scope.BindingIDs {
+						if stage.BindingIDs[ordinal] != id {
+							sourceAbort("invalid symbolic binding order")
+						}
+						binding, ok := bindings[id]
+						if !ok || binding.Kind != "group" || binding.Ordinal != ordinal || binding.StageID != stage.ID || binding.InputScopeID != result.WildcardInputScopeID {
+							sourceAbort("invalid symbolic group owner")
+						}
+					}
+					continue
+				}
+				if result.WildcardInputScopeID != "" {
+					sourceAbort("unexpected wildcard scope")
 				}
 				if expectedStage == "" || aggregate.StageID != expectedStage || len(result.Outputs) == 0 {
 					sourceAbort("complete aggregate result lacks stage")
@@ -1673,6 +1713,17 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 		}
 		for _, scope := range flow.Scopes {
 			budget.step()
+			if scope.SchemaUnknown {
+				found := false
+				for _, a := range current.Aggregations {
+					if a.Result != nil && a.Result.SchemaUnknown && a.StageID != "" && stages[a.StageID].OutputScopeID == scope.ID {
+						found = true
+					}
+				}
+				if !found {
+					sourceAbort("orphan schema unknown scope")
+				}
+			}
 			if scope.Mode == "input" && scope.ParentID != "" || scope.Mode == "inherit" && scope.ParentID == "" {
 				sourceAbort("invalid scope parent mode")
 			}

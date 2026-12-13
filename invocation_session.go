@@ -43,6 +43,8 @@ type kqlBindingSession struct {
 	evaluations         map[string]invocationEvaluation
 	handled             map[invocationOccurrence]bool
 	invalidOwnership    bool
+	predicateOwners     map[string]predicateBindingOwner
+	pendingPredicate    invocationOccurrence
 	analysis            *kqlDeclarationAnalysis
 	authored            string
 	runeBytes           []int
@@ -64,6 +66,7 @@ func newKQLBindingSession(query string, analysis *kqlDeclarationAnalysis, budget
 	}
 	s := &kqlBindingSession{analysis: analysis, authored: query, runeBytes: runeBytes, budget: budget, graph: &QueryBindingGraph{Complete: true}, envIDs: map[*scalarSubqueryScope]string{}, formalOwners: map[*scalarSubqueryScope]invocationFormalOwner{}, actuals: map[*scalarSubqueryScope]invocationActual{}, declarations: map[string]int{}, flows: map[string]*QueryDataflow{}, bindingSources: map[*QueryDataflow]map[string]string{}, active: map[string]bool{}, handled: map[invocationOccurrence]bool{}, evaluations: map[string]invocationEvaluation{}}
 	budget.reserveWork(3)
+	s.predicateOwners = make(map[string]predicateBindingOwner)
 	s.resultParents = make(map[string]string)
 	s.declarationOrdinals = make(map[string]int)
 	s.childRanges = make(map[string][]kqlByteSpan)
@@ -613,6 +616,50 @@ func (c *kqlBindingContext) evaluate(tokens []antlr.Token, implicit *ScopeRefere
 			inv.Diagnostics = append(inv.Diagnostics, DataflowDiagnostic{Code: "unsupported_binding_dataflow", Message: message})
 		}
 	}
+	if s.pendingPredicate.path == c.path && s.pendingPredicate.token == tokens[0].GetTokenIndex() && inv.Body != nil && inv.Body.Dataflow != nil {
+		proxy := &kqlDataflowBuilder{flow: inv.Body.Dataflow, extractor: &conditionExtractor{bindingContext: child}, budget: b}
+		unresolved := map[string]bool{}
+		var checkOperand func(*Operand, string)
+		checkOperand = func(value *Operand, scope string) {
+			if value == nil {
+				return
+			}
+			b.step()
+			if value.Binding != "" && proxy.lookupValue(scope, value.Binding).Kind != "absent" {
+				if !unresolved[value.Binding] {
+					b.reserveWork(len(value.Binding) + 1)
+				}
+				unresolved[value.Binding] = true
+			}
+			for i := range value.Items {
+				checkOperand(&value.Items[i], scope)
+			}
+		}
+		for _, condition := range inv.Body.Conditions {
+			checkOperand(condition.RHS, condition.InputScopeID)
+		}
+		for _, condition := range inv.Body.Conditions {
+			var emit func(*Operand)
+			emit = func(value *Operand) {
+				if value == nil {
+					return
+				}
+				b.step()
+				if unresolved[value.Binding] {
+					name := value.Binding
+					delete(unresolved, name)
+					inv.Complete = false
+					message := "captured scalar binding " + name + " depends on unknown row schema"
+					b.reserveMetadataStrings(1, "unresolved_captured_binding", message)
+					inv.Diagnostics = append(inv.Diagnostics, DataflowDiagnostic{Code: "unresolved_captured_binding", Message: message})
+				}
+				for i := range value.Items {
+					emit(&value.Items[i])
+				}
+			}
+			emit(condition.RHS)
+		}
+	}
 	inv.Complete = inv.Complete && inv.Body != nil && inv.Body.Dataflow != nil && inv.Body.Dataflow.Complete && len(inv.Body.Errors) == 0
 	s.graph.Invocations[invocationIndex] = inv
 	if !inv.Complete {
@@ -693,7 +740,7 @@ func (c *kqlBindingContext) finishResult(result *ParseResult) {
 		if s.invocationPaths[inv.ID] != c.path {
 			continue
 		}
-		importChild(inv.Body, true)
+		importChild(inv.Body, !c.isCompletePredicateInvocation(inv))
 		for _, arg := range inv.Arguments {
 			s.budget.step()
 			importChild(arg.Query, true)
@@ -1018,6 +1065,9 @@ func (c *kqlBindingContext) scopedFilters() bool {
 	for _, inv := range c.session.graph.Invocations {
 		c.session.budget.step()
 		if !c.ownsResultPath(c.session.invocationPaths[inv.ID]) {
+			continue
+		}
+		if c.isCompletePredicateInvocation(inv) {
 			continue
 		}
 		if !inv.Complete && inv.Body == nil && inv.Kind == "function" {
