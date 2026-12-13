@@ -538,6 +538,9 @@ type KQLParserVisitor interface {
 	// Visit a parse tree produced by KQLParser#postfixOperator.
 	VisitPostfixOperator(ctx *PostfixOperatorContext) interface{}
 
+	// Visit a parse tree produced by KQLParser#propertyMemberName.
+	VisitPropertyMemberName(ctx *PropertyMemberNameContext) interface{}
+
 	// Visit a parse tree produced by KQLParser#primaryExpression.
 	VisitPrimaryExpression(ctx *PrimaryExpressionContext) interface{}
 

@@ -538,6 +538,9 @@ type KQLParserListener interface {
 	// EnterPostfixOperator is called when entering the postfixOperator production.
 	EnterPostfixOperator(c *PostfixOperatorContext)
 
+	// EnterPropertyMemberName is called when entering the propertyMemberName production.
+	EnterPropertyMemberName(c *PropertyMemberNameContext)
+
 	// EnterPrimaryExpression is called when entering the primaryExpression production.
 	EnterPrimaryExpression(c *PrimaryExpressionContext)
 
@@ -1143,6 +1146,9 @@ type KQLParserListener interface {
 
 	// ExitPostfixOperator is called when exiting the postfixOperator production.
 	ExitPostfixOperator(c *PostfixOperatorContext)
+
+	// ExitPropertyMemberName is called when exiting the propertyMemberName production.
+	ExitPropertyMemberName(c *PropertyMemberNameContext)
 
 	// ExitPrimaryExpression is called when exiting the primaryExpression production.
 	ExitPrimaryExpression(c *PrimaryExpressionContext)

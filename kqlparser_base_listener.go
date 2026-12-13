@@ -1088,6 +1088,12 @@ func (s *BaseKQLParserListener) EnterPostfixOperator(ctx *PostfixOperatorContext
 // ExitPostfixOperator is called when production postfixOperator is exited.
 func (s *BaseKQLParserListener) ExitPostfixOperator(ctx *PostfixOperatorContext) {}
 
+// EnterPropertyMemberName is called when production propertyMemberName is entered.
+func (s *BaseKQLParserListener) EnterPropertyMemberName(ctx *PropertyMemberNameContext) {}
+
+// ExitPropertyMemberName is called when production propertyMemberName is exited.
+func (s *BaseKQLParserListener) ExitPropertyMemberName(ctx *PropertyMemberNameContext) {}
+
 // EnterPrimaryExpression is called when production primaryExpression is entered.
 func (s *BaseKQLParserListener) EnterPrimaryExpression(ctx *PrimaryExpressionContext) {}
 

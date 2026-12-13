@@ -287,7 +287,7 @@ func reservedIdentifierDiagnostic(tree antlr.Tree, source *kqlMappedSource, budg
 				return "reserved keyword reference requires quoting"
 			}
 		case *PostfixOperatorContext:
-			if identifier := node.Identifier(); identifier != nil && isReservedScalarReference(identifier.GetText()) {
+			if identifier := node.PropertyMemberName(); identifier != nil && isReservedScalarReference(identifier.GetText()) {
 				// Bracket access is normalized to a dot access. Recover its authored
 				// spelling before deciding whether the member was quoted.
 				authored, ok := authoredSource(node)
