@@ -41,7 +41,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: CraftedSignal/parser-testkit
-          ref: 6de9bad1efe9ab5aa4bea1d77b634c13bfed27d6
+          ref: 6de9bad1efe5ab5aa4bea1d77b634c13bfed27d6
           path: .parser-testkit
           persist-credentials: false
 

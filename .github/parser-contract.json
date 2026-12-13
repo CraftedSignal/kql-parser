@@ -46,7 +46,8 @@
     "testdata/kusto_projection_selectors_contract.json": "910d8b394b3994ad04773c2efb1b77025c0ca49aa590f3569e16255706e157c1",
     "distinct_lineage_test.go": "780835f0720389dab829fd973657ec73e003544daf518b603fe2b13bc24f64a3",
     "tools/kusto-reference-oracle/check-distinct-contract.cjs": "80e90b6abc1a1c49bbff3d6525b6abd7277a5e1f5c46ba1d56dc747fc866162c",
-    "testdata/kusto_distinct_contract.json": "86c37de3109cb1cabd0edfe54eadb9063582cad9852155578acf6db083a87860"
+    "testdata/kusto_distinct_contract.json": "86c37de3109cb1cabd0edfe54eadb9063582cad9852155578acf6db083a87860",
+    ".github/workflows/test.yml": "2026bf5001c3afbfbd084e1b089afb88d0c3088fb2d08fb8cff97ffdc2a06a12"
   },
   "capabilities": [
     {
