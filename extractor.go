@@ -2232,6 +2232,12 @@ func normalizeSummarizeBy(query string, recorders ...*kqlSourceRecorder) string 
 	changed := false
 	searchFrom := 0
 	var insertions []int
+	var recorder *kqlSourceRecorder
+	prefixEnd := 0
+	if len(recorders) > 0 && recorders[0] != nil && recorders[0].Source.Text == query {
+		recorder = recorders[0]
+		prefixEnd = skipLetStatements(query)
+	}
 
 	for {
 		idx := indexKeyword(lowerQuery, "summarize", searchFrom)
@@ -2246,6 +2252,27 @@ func normalizeSummarizeBy(query string, recorders ...*kqlSourceRecorder) string 
 		}
 
 		if hasKeywordPrefix(lowerQuery[byStart:], "by") {
+			// The leading lexical let prefix is discarded before this parse's
+			// selected query is parsed. Its independently parsed RHS gets its own
+			// source inventory, so leave a proven unowned prefix unchanged here.
+			preservePrefix := recorder != nil && byStart+len("by") <= prefixEnd
+			if preservePrefix {
+				selected := recorder.Source.Occurrences[recorder.Source.SelectedOwnerID].Span
+				at := 0
+				for _, piece := range recorder.Source.Pieces {
+					recorder.Budget.step()
+					end := at + len(piece.Text)
+					if end > idx && at < byStart+len("by") && (piece.OccurrenceID != -1 || piece.Origin.End > selected.Start || piece.Origin.Start >= piece.Origin.End) {
+						preservePrefix = false
+						break
+					}
+					at = end
+				}
+			}
+			if preservePrefix {
+				searchFrom = afterSummarize
+				continue
+			}
 			b.WriteString(query[lastCopied:byStart])
 			b.WriteString("count() ")
 			insertions = append(insertions, byStart)
@@ -2260,8 +2287,7 @@ func normalizeSummarizeBy(query string, recorders ...*kqlSourceRecorder) string 
 		return query
 	}
 	b.WriteString(query[lastCopied:])
-	if len(recorders) > 0 && recorders[0] != nil && recorders[0].Source.Text == query {
-		recorder := recorders[0]
+	if recorder != nil {
 		for _, at := range insertions {
 			recordKQLInsertion(recorder, at, "count() ", "normalizeSummarizeBy")
 		}
