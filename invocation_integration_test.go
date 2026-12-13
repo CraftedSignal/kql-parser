@@ -114,7 +114,6 @@ func TestInvocationUnsupportedControls(t *testing.T) {
 		`let F=(X:(v:long)){X}; F(X=T,X=U)`,
 		`let F=(){F()}; F()`,
 		`let F=(){Unknown()}; F()`,
-		`let A=T; let G=(X:(v:long)){X}; T|invoke G()|union A`,
 	} {
 		r := ExtractConditions(q)
 		for _, message := range r.Errors {
@@ -131,6 +130,17 @@ func TestInvocationUnsupportedControls(t *testing.T) {
 		if len(r.Errors) == 0 && (r.Dataflow == nil || len(r.Dataflow.Diagnostics) == 0) && (r.BindingGraph == nil || len(r.BindingGraph.Invocations) == 0 || r.BindingGraph.Invocations[0].Complete) {
 			t.Fatalf("missing diagnostic: %s: %+v", q, r)
 		}
+	}
+}
+
+func TestInvocationAndOwnedUnionAreSeparateFromOpaqueOutput(t *testing.T) {
+	q := `let A=T; let G=(X:(v:long)){X}; T|invoke G()|union A`
+	r := ExtractConditions(q)
+	if len(r.Errors) != 0 || r.BindingGraph == nil || !r.BindingGraph.Complete || len(r.BindingGraph.Invocations) != 2 || r.Dataflow == nil || r.Dataflow.Complete {
+		t.Fatalf("unexpected invocation or union certainty: %+v", r)
+	}
+	if !r.BindingGraph.Invocations[0].Complete || !r.BindingGraph.Invocations[1].Complete || r.BindingGraph.Invocations[0].Kind != "function" || r.BindingGraph.Invocations[1].Kind != "let" {
+		t.Fatalf("wrong invocation owners: %+v", r.BindingGraph.Invocations)
 	}
 }
 

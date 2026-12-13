@@ -72,6 +72,38 @@ func TestReachableLetFiltersMakeRootExpressionIncomplete(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			parsed := ExtractConditions(test.query)
+			if test.name == "union alias only" || test.name == "union alias with downstream filter" || test.name == "transitive let through nested union" || test.name == "materialize source alias" || test.name == "untranslatable reachable filter" || test.name == "transitive materialize alias" {
+				for _, value := range []any{parsed, AnalyzeQuery(test.query)} {
+					root := legacyParseResult(t, value)
+					if root.Expression != nil || !root.ExpressionIncomplete || root.BindingGraph == nil || root.Dataflow == nil || root.Dataflow.Complete || len(root.Errors) != 0 {
+						t.Fatalf("root lost union uncertainty or ownership: %+v", root)
+					}
+					wantRoot := []string{}
+					if test.name == "union alias with downstream filter" || test.name == "transitive let through nested union" || test.name == "untranslatable reachable filter" {
+						wantRoot = []string{"Z"}
+					}
+					if !reflect.DeepEqual(conditionFields(root.Conditions), wantRoot) {
+						t.Fatalf("root fields=%v want=%v", conditionFields(root.Conditions), wantRoot)
+					}
+					body := legacyOwnedBody(t, value, "A")
+					if test.name == "untranslatable reachable filter" {
+						if len(body.Conditions) != 0 || body.Expression == nil || len(scalarLeaves(body.Expression)) != 1 {
+							t.Fatalf("scalar body filter lost: %+v", body)
+						}
+					} else {
+						if len(body.Conditions) != 1 || body.Conditions[0].Field != "X" || body.Conditions[0].Operator != "==" || body.Conditions[0].Value != "1" || body.Conditions[0].RHS == nil || body.Conditions[0].RHS.Kind != OperandNumber || body.Conditions[0].StageID == "" || body.Conditions[0].FieldBinding == nil || body.Expression == nil {
+							t.Fatalf("owned X filter lost: %+v", body)
+						}
+					}
+					if test.name == "transitive let through nested union" || test.name == "transitive materialize alias" {
+						outer := legacyOwnedBody(t, value, "C")
+						if len(outer.Conditions) != 1 || outer.Conditions[0].Field != "Y" || outer.Conditions[0].Operator != "==" || outer.Conditions[0].Value != "2" || outer.Conditions[0].RHS == nil || outer.Conditions[0].RHS.Kind != OperandNumber || outer.Conditions[0].StageID == "" || outer.Conditions[0].FieldBinding == nil || outer.Expression != nil || !outer.ExpressionIncomplete || len(outer.ExpressionFragments) != 1 {
+							t.Fatalf("owned Y filter lost: %+v", outer)
+						}
+					}
+				}
+				return
+			}
 			if test.name == "join alias with downstream filter" || test.name == "lookup alias" || test.name == "union branches inside reachable let" {
 				for _, value := range []any{parsed, AnalyzeQuery(test.query)} {
 					root := legacyParseResult(t, value)

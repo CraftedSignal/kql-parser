@@ -15,6 +15,7 @@ type letConstant struct {
 	source string
 	// normalized is the parser spelling of an authored compound string.
 	normalized string
+	captured   bool
 }
 
 // inlineLetConstants replaces references to lets that bind a constant with
@@ -28,15 +29,23 @@ func inlineLetConstants(query string, lets []LetStatement, budget *parseBudget) 
 }
 
 func inlineLetConstantsWithSource(query string, lets []LetStatement, budget *parseBudget, protection *typedProtection, recorder *kqlSourceRecorder) string {
+	return inlineLetConstantsWithCaptured(query, lets, nil, budget, protection, recorder)
+}
+
+func inlineLetConstantsWithCaptured(query string, lets []LetStatement, captured map[string]letConstant, budget *parseBudget, protection *typedProtection, recorder *kqlSourceRecorder) string {
 	budget.step()
 	// Only substitute in a later top-level statement, after proving that
 	// bindings are unique and no function scope or column assignment shadows
 	// them. Ambiguous queries keep their bindings and scalar predicates.
-	if len(lets) == 0 {
+	if len(lets) == 0 && len(captured) == 0 {
 		return query
 	}
 	names := make(map[string]bool, len(lets))
 	candidates := make(map[string]letConstant, len(lets))
+	for name, constant := range captured {
+		budget.step()
+		names[name], candidates[name] = true, constant
+	}
 	for _, binding := range lets {
 		budget.step()
 		if names[binding.Name] {
@@ -89,6 +98,10 @@ func inlineLetConstantsWithSource(query string, lets []LetStatement, budget *par
 		beforePrevious, previous = previous, token
 	}
 	constants := make(map[string]letConstant, len(lets))
+	for name, constant := range captured {
+		budget.step()
+		constants[name] = constant
+	}
 	statements := splitStatements(query)
 	normalizedBytes := len(statements) - 1
 	for _, statement := range statements {
@@ -164,8 +177,13 @@ func inlineLetConstantOperands(query string, constants map[string]letConstant, b
 							budget.reserveMetadataStrings(0, constant.source)
 							budget.reserveWork(len(constant.items))
 							parts := make([]string, 0, len(constant.items))
+							var group *wholeListOrigin
+							if constant.captured {
+								budget.reserveWork(1)
+								group = &wholeListOrigin{marker: protection.next}
+							}
 							for _, item := range constant.items {
-								parts = append(parts, protection.mark(letOrigin{source: item, binding: query[i:end], listSource: constant.source, normalized: item}, budget)+item)
+								parts = append(parts, protection.mark(letOrigin{source: item, binding: query[i:end], listSource: constant.source, normalized: item, wholeListOccurrence: group}, budget)+item)
 							}
 							literal = strings.Join(parts, ", ")
 						} else {

@@ -155,6 +155,11 @@ func buildKQLDataflow(tree antlr.Tree, owners *kqlSourceOwners, extractor *condi
 				}
 			}
 		}
+		if union, ok := node.(*UnionTableContext); ok && union.TableName() != nil && len(union.AllPostfixOperator()) == 0 && b.bareBindingOperand(union.TableName()) {
+			if pipeline, found := extractor.dataflowUnionTables[union]; found {
+				b.bindingInput(union.TableName(), pipeline)
+			}
+		}
 		if operator, ok := node.(*TabularOperatorContext); ok {
 			b.operator(operator)
 		}
@@ -453,6 +458,12 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 	stage := DataflowStage{ID: fmt.Sprintf("t%d", len(b.flow.Stages)), Pipeline: info.Pipeline, PipeStage: info.PipeStage, Command: occurrence.Command, Source: source, Inputs: []ScopeReference{{ScopeID: input}}}
 	if b.invokeStage(ctx, stage, info, occurrenceID) {
 		return
+	}
+	if join := ctx.JoinOperator(); join != nil && join.TableName() != nil && b.bareBindingOperand(join.TableName()) {
+		if scope, owned := b.resolveBindingInput(join.TableName(), info.Pipeline); owned {
+			b.budget.reserveMetadataStrings(1, scope)
+			stage.Inputs = append(stage.Inputs, ScopeReference{ScopeID: scope})
+		}
 	}
 	if ctx.JoinOperator() != nil && ctx.JoinOperator().TabularExpression() != nil {
 		for i := range b.extractor.joins {
@@ -1785,4 +1796,26 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 			}
 		}
 	}
+}
+
+// Only the entire authored source occurrence can establish a bare binding.
+func (b *kqlDataflowBuilder) bareBindingOperand(table ITableNameContext) bool {
+	if table == nil || table.Identifier() == nil && table.QUOTED_IDENTIFIER() == nil || b.extractor.isAuthoredAsSource(table) {
+		return false
+	}
+	source := b.extractor.authoredPipelineSource(table)
+	if source == "" {
+		return false
+	}
+	if table.QUOTED_IDENTIFIER() != nil {
+		name, ok := decodedColumnName(source, b.budget)
+		return ok && name != ""
+	}
+	for i := 0; i < len(source); i++ {
+		b.budget.step()
+		if !isKQLIdentifierByte(source[i]) {
+			return false
+		}
+	}
+	return true
 }

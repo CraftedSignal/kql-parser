@@ -381,8 +381,33 @@ func markNullEscapeStrings(query string, p *typedProtection, budget *parseBudget
 // comparing decoded values with let definitions.
 type letOrigin struct {
 	source, binding, listSource, normalized, referenceValue string
+	wholeListOccurrence                                     *wholeListOrigin
 	opaqueReference, bracketReference                       bool
 	selectorTrivia                                          bool
+}
+
+type wholeListOrigin struct{ marker int }
+
+func (p *typedProtection) wholeListBinding(list IExpressionListContext) string {
+	if p == nil || list == nil {
+		return ""
+	}
+	var group *wholeListOrigin
+	binding := ""
+	for _, expression := range list.AllExpression() {
+		p.budget.step()
+		origin, ok := p.byStart[expression.GetStart().GetStart()]
+		if !ok || origin.wholeListOccurrence == nil {
+			return ""
+		}
+		if group == nil {
+			group, binding = origin.wholeListOccurrence, origin.binding
+		}
+		if origin.wholeListOccurrence != group || origin.binding != binding {
+			return ""
+		}
+	}
+	return binding
 }
 
 type typedProtection struct {

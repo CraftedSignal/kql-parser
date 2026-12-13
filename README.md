@@ -477,6 +477,11 @@ defaults, captured lexical environments and the implicit first tabular argument
 of `invoke` retain their ownership. Unsupported, unresolved or recursive
 evaluations keep bounded diagnostics and withhold authoritative flow rather
 than inventing links. Unused function bodies do not create invocation frames.
+Simple authored let references used as bare join operands or union branches
+also acquire distinct invocation-owned bodies. Their filters stay in those
+bodies; join and union output schemas remain opaque. Captured literal list
+operands retain their definition-time values and reference provenance when the
+existing conservative constant-substitution checks establish ownership.
 This structural model does not validate backend types or execute functions. See the
 [Kusto user-defined function documentation](https://learn.microsoft.com/en-us/kusto/query/functions/user-defined-functions?view=microsoft-fabric).
 Function formal names and declared tabular column names accept bracket-quoted

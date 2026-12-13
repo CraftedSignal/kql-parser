@@ -53,8 +53,8 @@ func TestLetDeclarationLocalResultsAndUncertainty(t *testing.T) {
 	if e.Operator != BooleanAnd || len(e.Children) != 2 || e.Children[1].Operator != BooleanOr {
 		t.Fatalf("lost grouping: %+v", e)
 	}
-	if !p.ExpressionIncomplete || !containsString(p.Errors, portableLetPredicateScopeNote) {
-		t.Fatalf("root compatibility lost: %+v", p)
+	if !p.ExpressionIncomplete || p.Expression != nil || p.BindingGraph == nil || len(p.BindingGraph.Invocations) < 2 || len(p.Conditions) != 0 || !containsConditionField(invocationOwnedConditions(p), "X") {
+		t.Fatalf("root or owned binding lost: %+v", p)
 	}
 	s := AnalyzeQueryWithDeclarations(q)
 	if len(s.LetDeclarations) != 9 || s.LetDeclarations[0].Result.Expression.Children[1].Operator != BooleanOr {
@@ -122,8 +122,8 @@ func TestLetDeclarationSharesBudgetAndCancellation(t *testing.T) {
 	b, cancel := newParseBudget(context.Background(), limits)
 	baseline := extractConditionsSource(kqlExtractionSource{Authored: q, OmitLetDeclarations: true}, b)
 	cancel()
-	if len(baseline.Conditions) == 0 {
-		t.Fatal("invalid baseline")
+	if baseline.BindingGraph == nil || len(baseline.BindingGraph.Invocations) != 2 || len(invocationOwnedConditions(baseline)) != 3 {
+		t.Fatalf("invalid owned baseline: %+v", baseline)
 	}
 	limits.maxWork = b.work
 	p := extractConditionsContextOptions(context.Background(), q, limits, true)

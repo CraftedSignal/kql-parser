@@ -118,7 +118,7 @@ func TestPortablePredicatesUseVisibleShadowedLetBinding(t *testing.T) {
 			parsed := ExtractConditions(test.query)
 			if owners, ok := shadowedOwnedExpectations(test.name); ok {
 				for _, value := range []any{parsed, AnalyzeQuery(test.query)} {
-					assertShadowedOwnedBindings(t, value, owners, test.incomplete)
+					assertShadowedOwnedBindings(t, value, owners, test.incomplete, test.name == "later filtered binding is visible" || test.name == "case distinct names remain distinct")
 					if test.name == "forward dependency fails closed without later candidate leakage" {
 						root := legacyParseResult(t, value)
 						body := legacyOwnedBody(t, value, "B")
@@ -209,6 +209,10 @@ type shadowedOwnedExpectation struct {
 
 func shadowedOwnedExpectations(name string) ([]shadowedOwnedExpectation, bool) {
 	switch name {
+	case "later filtered binding is visible":
+		return []shadowedOwnedExpectation{{"A", "T|where X==1", "X", "1", 0, false, true, -1}}, true
+	case "case distinct names remain distinct":
+		return []shadowedOwnedExpectation{{"A", "T|where X==1", "X", "1", 0, false, true, -1}}, true
 	case "dependency binds before later redefinition":
 		return []shadowedOwnedExpectation{{"B", "A|where Y==2", "Y", "2", 0, true, true, 1}, {"A", "T|where X==1", "X", "1", 0, false, true, -1}}, true
 	case "dependency binds after redefinition":
@@ -227,7 +231,7 @@ func shadowedOwnedExpectations(name string) ([]shadowedOwnedExpectation, bool) {
 	return nil, false
 }
 
-func assertShadowedOwnedBindings(t *testing.T, value any, want []shadowedOwnedExpectation, incomplete bool) {
+func assertShadowedOwnedBindings(t *testing.T, value any, want []shadowedOwnedExpectation, incomplete, opaqueRoot bool) {
 	t.Helper()
 	root := legacyParseResult(t, value)
 	if root.BindingGraph == nil || len(root.BindingGraph.Invocations) != len(want) || len(root.Errors) != 0 || len(root.Conditions) != 0 || root.Expression != nil || root.ExpressionIncomplete != incomplete || len(root.ExpressionFragments) != 0 {
@@ -306,8 +310,17 @@ func assertShadowedOwnedBindings(t *testing.T, value any, want []shadowedOwnedEx
 			t.Fatalf("owner %d expected one imported definition-time result, got %d", i, targets)
 		}
 	}
-	if root.BindingGraph.Complete != complete || root.Dataflow == nil || root.Dataflow.Complete != complete {
+	if root.BindingGraph.Complete != complete || root.Dataflow == nil || root.Dataflow.Complete != (complete && !opaqueRoot) {
 		t.Fatalf("root did not propagate exact owner completeness: %+v", root)
+	}
+	if opaqueRoot {
+		found := false
+		for _, d := range root.Dataflow.Diagnostics {
+			found = found || d.Code == "unsupported_stage_dataflow" && d.Message == "unrepresented union output"
+		}
+		if !found {
+			t.Fatalf("root lost opaque union diagnostic: %+v", root.Dataflow)
+		}
 	}
 	// Verify the same exact owner/declaration graph survives the public JSON shape.
 	data, err := json.Marshal(value)

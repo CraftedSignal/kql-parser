@@ -18,6 +18,7 @@ type kqlNormalizationMetadata struct {
 	partitionExpressionIncomplete bool
 	membership                    *membershipProtection
 	typed                         *typedProtection
+	capturedConstants             map[string]letConstant
 }
 
 func newKQLNormalizationMetadata(query string, budgets ...*parseBudget) *kqlNormalizationMetadata {
