@@ -386,14 +386,15 @@ type letOrigin struct {
 }
 
 type typedProtection struct {
-	markers       map[string]letOrigin
-	shields       map[string]string
-	byStart       map[int]letOrigin
-	markerByStart map[int]string
-	starts        []int
-	prefix        string
-	next          int
-	budget        *parseBudget
+	invalidSourceInterval bool
+	markers               map[string]letOrigin
+	shields               map[string]string
+	byStart               map[int]letOrigin
+	markerByStart         map[int]string
+	starts                []int
+	prefix                string
+	next                  int
+	budget                *parseBudget
 }
 
 func (p *typedProtection) normalizesField(authored, normalized string) bool {
@@ -818,8 +819,11 @@ func (p *typedProtection) constructorArgument(tree antlr.Tree) antlr.Tree {
 
 func (p *typedProtection) sourceOf(ctx antlr.ParserRuleContext) string {
 	p.budget.step()
-	text := kqlSourceText(ctx)
-	if len(p.starts) == 0 || ctx.GetStart() == nil || ctx.GetStop() == nil {
+	text, invalid := kqlSourceTextWithStatus(ctx, p.budget)
+	if invalid {
+		p.invalidSourceInterval = true
+	}
+	if text == "" || len(p.starts) == 0 || ctx.GetStart() == nil || ctx.GetStop() == nil {
 		return text
 	}
 	start, stop := ctx.GetStart().GetStart(), ctx.GetStop().GetStop()

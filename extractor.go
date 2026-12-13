@@ -7377,7 +7377,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 				return &ParseResult{Conditions: []Condition{}, Errors: []string{"invalid bare table source: expected a nonempty authored table name"}}
 			}
 		}
-		allowGenericKeyword := source.Mapped == nil && (len(lexerErrors.errors) != 0 || len(parserErrors.errors) != 0 ||
+		allowGenericKeyword := source.Mapped == nil && (extractor.typed == nil || !extractor.typed.invalidSourceInterval) && (len(lexerErrors.errors) != 0 || len(parserErrors.errors) != 0 ||
 			(!hasStructuredKQLQuery(tree, budget) && len(letStatements) == 0 && !hasGeneratedRootSource(tree, extractor, budget) && !rootBareTable))
 		rootQuery := query[skipLetStatements(query):]
 		normalizedRootQuery := normalizedQuery[skipLetStatements(normalizedQuery):]

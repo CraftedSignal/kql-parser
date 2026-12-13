@@ -34,6 +34,8 @@
     "constructor_lineage_test.go": "c85263853171abc80e7e6afbea1d0e574d2cfbe2ccdd384b58bed350ca9a0921",
     "tools/kusto-reference-oracle/check-constructor-contract.cjs": "1982dccda7e67a749bfcaa355c9f6b72f25d10102d2463fa04fb13461c57a69e",
     "testdata/kusto_constructor_contract.json": "1787705febb4745180974eef242268c8ce18f35997efd474809e725b6197aa56",
+    "source_text_recovery_test.go": "76b7d44540ff6a06a45882802e821a8e529f7050c988003cb23ecedb7c208967",
+    "testdata/fuzz/FuzzKQLParser/edd0d81f259b0c0f": "edd0d81f259b0c0f305cd0bd70ca76aa16be3ccf19121292ace331ece3d707f1",
     "robustness_recovery_test.go": "ec2b0f609621ef1c7ea6adde39ce0731a3431cf4339a9fd63208612390cca50d",
     "large_corpus_test.go": "9247b1cf30d798d5af5936f1f1e03b9f9257f2cee08caa0c77a412fe091cd380",
     "join_alias_recovery_test.go": "9282b4959628ee63c5bc7e7f6755175f3c383c17594d252a2d426d7c0e57d54b",
@@ -246,6 +248,11 @@
           "path": "fuzz_failure_test.go",
           "symbol": "TestFuzzAllowsExpectedDiagnostics",
           "what_it_asserts": "Malformed input, canceled requests and input limits remain ordinary extraction and declaration-enabled semantic fuzz outcomes; ordinary semantic results and diagnostic text that merely echoes the panic prefix are allowed."
+        },
+        {
+          "path": "source_text_recovery_test.go",
+          "symbol": "TestRecoveredExpressionSpanPublic",
+          "what_it_asserts": "Malformed projection and extension intervals yield ordinary syntax errors without panic or fabricated conditions across eight public APIs; finite span, sibling, Unicode and keyword compatibility controls cover the shared boundary."
         },
         {
           "path": "fuzz_test.go",
