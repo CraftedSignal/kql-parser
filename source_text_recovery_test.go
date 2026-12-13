@@ -1,9 +1,10 @@
 package kql
 
 import (
-	"github.com/antlr4-go/antlr/v4"
 	"strings"
 	"testing"
+
+	"github.com/antlr4-go/antlr/v4"
 )
 
 func TestRecoveredExpressionSpanPublic(t *testing.T) {
@@ -11,7 +12,7 @@ func TestRecoveredExpressionSpanPublic(t *testing.T) {
 		t.Run(query, func(t *testing.T) {
 			for _, value := range allQueryAPIs(query) {
 				r := legacyParseResult(t, value)
-				if len(r.Errors) == 0 || hasRecoveredParserPanic(r.Errors) || !(strings.Contains(strings.Join(r.Errors, " "), "mismatched input") || strings.Contains(strings.Join(r.Errors, " "), "missing")) {
+				if len(r.Errors) == 0 || hasRecoveredParserPanic(r.Errors) || (!strings.Contains(strings.Join(r.Errors, " "), "mismatched input") && !strings.Contains(strings.Join(r.Errors, " "), "missing")) {
 					t.Errorf("%T: expected ordinary syntax diagnostic, got %v", value, r.Errors)
 				}
 				if len(r.Conditions) != 0 || r.Dataflow != nil || r.BindingGraph != nil {
