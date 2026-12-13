@@ -111,8 +111,9 @@ func buildKQLDataflow(tree antlr.Tree, owners *kqlSourceOwners, extractor *condi
 	budget.reserveMetadata(1, 0)
 	b := &kqlDataflowBuilder{flow: &QueryDataflow{Complete: true}, extractor: extractor, owners: owners, budget: budget, current: make(map[int]string), opaqueInputs: make(map[int]bool), aliasInputs: make(map[int]bool), stageByPosition: make(map[dataflowOperatorInfo]int), stageBySearch: make(map[ISearchOperatorContext]int), stageByOwner: make(map[int]int), tombstones: make(map[int]bool), ownerPipeline: make(map[int]int), lastPipeStage: make(map[int]int), bindingSources: make(map[string]string)}
 	if extractor.bindingContext != nil {
-		budget.reserveWork(1)
+		budget.reserveWork(2)
 		extractor.bindingContext.session.flows[extractor.bindingContext.path] = b.flow
+		extractor.bindingContext.session.bindingSources[b.flow] = b.bindingSources
 	}
 	for pipeline := range extractor.sourceAliasPipelines {
 		budget.step()
@@ -815,6 +816,10 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 		// A partially processed rename or projection is not a proven output.
 		// Roll removals back with bindings before publishing the opaque scope.
 		removed = nil
+		for _, binding := range b.flow.Bindings[firstBinding:] {
+			b.budget.step()
+			delete(b.bindingSources, binding.ID)
+		}
 		b.flow.Bindings = b.flow.Bindings[:firstBinding]
 		b.diagnostic(&stage, "unsupported_stage_dataflow", "unrepresented "+stage.Command+" output")
 	} else if stage.Effect == "project" && mode == "closed" || stage.Effect == "aggregate" {
@@ -1193,7 +1198,11 @@ func (b *kqlDataflowBuilder) annotate(conditions []Condition) {
 			if binding.Kind == "generated" {
 				condition.SourceField = ""
 			} else if condition.IsComputed {
-				if sourceField, found := b.bindingSources[binding.ID]; found && bindingFlow == b.flow {
+				sources := b.bindingSources
+				if bindingFlow != b.flow {
+					sources = b.extractor.bindingContext.session.bindingSources[bindingFlow]
+				}
+				if sourceField, found := sources[binding.ID]; found {
 					condition.SourceField = sourceField
 				} else {
 					condition.SourceField = sourceFieldForBinding(binding.Expression)
@@ -1345,6 +1354,7 @@ func cloneQueryDataflow(flow *QueryDataflow, budget *parseBudget) *QueryDataflow
 	}
 	budget.reserveMetadataStrings(1, flow.OutputScopeID)
 	copy := &QueryDataflow{Complete: flow.Complete, OutputScopeID: flow.OutputScopeID}
+
 	if len(flow.Scopes) > 0 {
 		budget.reserveMetadata(len(flow.Scopes), 0)
 		copy.Scopes = make([]FieldScope, len(flow.Scopes))

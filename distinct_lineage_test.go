@@ -218,3 +218,108 @@ func TestDistinctRoleInventoryIdentity(t *testing.T) {
 		cancel()
 	}
 }
+
+func TestDistinctForeignScalarSourceOwnership(t *testing.T) {
+	for _, op := range []string{"distinct", "project"} {
+		q := `let F=(T:(B:long), A:long){T | ` + op + ` X=A}; F(datatable(B:long)[2],1) | where X==1`
+		for _, v := range allQueryAPIs(q) {
+			r := legacyParseResult(t, v)
+			if len(r.Errors) != 0 || len(r.Conditions) != 1 || r.Conditions[0].FieldBinding == nil || r.Conditions[0].FieldBinding.BindingQueryPath == "" || r.Conditions[0].SourceField != "" {
+				t.Errorf("%s: errors=%v conditions=%+v", q, r.Errors, r.Conditions)
+			}
+		}
+	}
+}
+func TestProjectParenthesizedFieldIdentity(t *testing.T) {
+	for _, op := range []string{"project", "distinct"} {
+		q := `print A=1 | ` + op + ` (A) | where A==1`
+		r := ExtractConditions(q)
+		if len(r.Errors) != 0 || r.Dataflow == nil || !r.Dataflow.Complete || len(r.Conditions) != 1 || r.Conditions[0].FieldBinding == nil || r.Conditions[0].FieldBinding.Kind != "binding" {
+			t.Errorf("%s: errors=%v flow=%+v conditions=%+v", q, r.Errors, r.Dataflow, r.Conditions)
+		}
+	}
+}
+
+func TestExplicitOutputSourceOwnerIsolation(t *testing.T) {
+	for _, op := range []string{"project", "distinct"} {
+		for _, tc := range []struct {
+			q, source string
+			foreign   bool
+		}{
+			{`let A=1; print B=2 | ` + op + ` X=A | where X==1`, "", false},
+			{`let F=(T:(B:long), A:long){T | ` + op + ` X=A}; F(datatable(B:long)[2],1) | where X==1`, "", true},
+			{`let F=(T:(B:long), A:long){T | ` + op + ` A}; F(datatable(B:long)[2],1) | where A==1`, "", true},
+			{`let F=(T:(A:long), A:long){T | ` + op + ` X=A}; F(datatable(A:long)[2],1) | where X==1`, "A", true},
+		} {
+			check := func(v any) {
+				r := legacyParseResult(t, v)
+				if len(r.Errors) != 0 || len(r.Conditions) != 1 {
+					t.Fatalf("%s: %+v", tc.q, r)
+				}
+				c := r.Conditions[0]
+				if c.FieldBinding == nil || c.FieldBinding.Kind != "binding" || (c.FieldBinding.BindingQueryPath != "") != tc.foreign || c.SourceField != tc.source {
+					t.Fatalf("%s: condition=%+v ref=%+v", tc.q, c, c.FieldBinding)
+				}
+			}
+			for _, v := range allQueryAPIs(tc.q) {
+				check(v)
+				raw, err := json.Marshal(v)
+				if err != nil {
+					t.Fatal(err)
+				}
+				switch v.(type) {
+				case *ParseResult:
+					var d ParseResult
+					if err = json.Unmarshal(raw, &d); err != nil {
+						t.Fatal(err)
+					}
+					check(&d)
+				case *SemanticQuery:
+					var d SemanticQuery
+					if err = json.Unmarshal(raw, &d); err != nil {
+						t.Fatal(err)
+					}
+					check(&d)
+				}
+			}
+		}
+	}
+}
+func TestExplicitOutputParenthesizedIdentities(t *testing.T) {
+	for _, op := range []string{"project", "distinct"} {
+		for _, tc := range []struct{ q, field string }{
+			{`print ['A B']=1 | ` + op + ` (['A B']) | where ['A B']==1`, "A B"},
+			{`print ['3foo']=1 | ` + op + ` (['3foo']) | where ['3foo']==1`, "3foo"},
+			{`let A=1; print B=2 | ` + op + ` (A) | where A==1`, "A"},
+		} {
+			r := ExtractConditions(tc.q)
+			if len(r.Errors) != 0 || r.Dataflow == nil || !r.Dataflow.Complete {
+				t.Errorf("%s errors=%v flow=%+v", tc.q, r.Errors, r.Dataflow)
+				continue
+			}
+			s := r.Dataflow.Stages[1]
+			if len(s.BindingIDs) != 1 {
+				t.Errorf("%s stage=%+v", tc.q, s)
+				continue
+			}
+			b := r.Dataflow.Bindings[len(r.Dataflow.Bindings)-1]
+			if b.Field != tc.field {
+				t.Errorf("%s binding=%+v", tc.q, b)
+			}
+		}
+	}
+}
+
+func TestExplicitOutputBindingIDCollisionAcrossFlows(t *testing.T) {
+	q := `let F=(T:(B:long), A:long){T | distinct X=A}; F(datatable(B:long)[2],1) | extend Q=src | where X==1 and Q==2`
+	for _, v := range allQueryAPIs(q) {
+		r := legacyParseResult(t, v)
+		if len(r.Errors) != 0 || len(r.Conditions) != 2 {
+			t.Fatalf("%+v", r)
+		}
+		x, z := r.Conditions[0], r.Conditions[1]
+		if x.Field != "X" || z.Field != "Q" || x.SourceField != "" || z.SourceField != "src" || x.FieldBinding == nil || z.FieldBinding == nil || x.FieldBinding.BindingID != z.FieldBinding.BindingID || x.FieldBinding.BindingQueryPath == "" || z.FieldBinding.BindingQueryPath != "" {
+			t.Fatalf("collision lost owner: X=%+v/%+v Q=%+v/%+v", x, x.FieldBinding, z, z.FieldBinding)
+		}
+	}
+}

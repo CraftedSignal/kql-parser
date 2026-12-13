@@ -1,5 +1,7 @@
 package kql
 
+import "github.com/antlr4-go/antlr/v4"
+
 // explicitOutput is a planned stage-owned declaration. Nothing is published
 // until every sibling has been classified.
 type explicitOutput struct {
@@ -114,8 +116,10 @@ func (b *kqlDataflowBuilder) planExplicitOutput(name, expression, input string, 
 		operand := recognizeKQLOperand(expr, b.budget)
 		if operand.reference && operand.rhs != nil && operand.rhs.Kind == OperandField {
 			source := operand.text
-			if !alias && name != "" {
-				source = name
+			if !alias {
+				if leaf := b.explicitReferenceLeaf(expr); leaf != "" {
+					source = leaf
+				}
 			}
 			kind, scalar, ok := b.explicitReference(source, input)
 			if alias && !ok && b.lookupValue(input, source).Kind == "unknown" {
@@ -158,7 +162,26 @@ func (b *kqlDataflowBuilder) publishExplicitOutputs(stage *DataflowStage, input 
 			id = b.addBinding(stage, out.field, out.kind, out.expression, input)
 		}
 		if out.scalar {
+			b.budget.reserveMetadataStrings(1, id)
 			b.bindingSources[id] = ""
 		}
 	}
+}
+
+// Retain the authored identity at the leaf, not its transparent wrappers.
+func (b *kqlDataflowBuilder) explicitReferenceLeaf(expr IExpressionContext) string {
+	var node antlr.Tree = expr
+	for node != nil {
+		b.budget.step()
+		switch leaf := node.(type) {
+		case IIdentifierContext:
+			return b.authoredIdentifier(leaf)
+		case IPrimaryExpressionContext:
+			if leaf.QUOTED_IDENTIFIER() != nil {
+				return b.authoredIdentifier(leaf)
+			}
+		}
+		node = kqlTransparentScalarChild(node, b.budget)
+	}
+	return ""
 }

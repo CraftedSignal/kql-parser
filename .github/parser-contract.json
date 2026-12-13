@@ -43,7 +43,7 @@
     "projection_selectors_test.go": "f539c204be3e89a8cc2c0d7d962ef6dbcbecfbce6660bf47a7edb159e0ed0442",
     "projection_selectors_api_test.go": "a7f60edb7bd9d5f19331a63d88e8bbb42d8aa86841dfd5cc6251bcf2e383e338",
     "testdata/kusto_projection_selectors_contract.json": "910d8b394b3994ad04773c2efb1b77025c0ca49aa590f3569e16255706e157c1",
-    "distinct_lineage_test.go": "02c5eff7c204dee6477dd10f218120dfade551694d3e646e11b7a7a04420f630",
+    "distinct_lineage_test.go": "780835f0720389dab829fd973657ec73e003544daf518b603fe2b13bc24f64a3",
     "tools/kusto-reference-oracle/check-distinct-contract.cjs": "80e90b6abc1a1c49bbff3d6525b6abd7277a5e1f5c46ba1d56dc747fc866162c",
     "testdata/kusto_distinct_contract.json": "86c37de3109cb1cabd0edfe54eadb9063582cad9852155578acf6db083a87860"
   },
