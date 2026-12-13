@@ -451,7 +451,7 @@ func equalConditionExpression(a, b *ConditionExpression, budgets ...*parseBudget
 	if a == nil || b == nil {
 		return a == b
 	}
-	if (a.Scalar == nil) != (b.Scalar == nil) || (a.Scalar != nil && *a.Scalar != *b.Scalar) {
+	if (a.Scalar == nil) != (b.Scalar == nil) || (a.Scalar != nil && !equalScalarPredicate(a.Scalar, b.Scalar, budget)) {
 		return false
 	}
 	if !equalSearchPredicate(a.Search, b.Search, budget) {

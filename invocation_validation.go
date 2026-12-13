@@ -195,6 +195,59 @@ func validateBindingIdentities(g *QueryBindingGraph, x *invocationDataflowIndex,
 		budget.reserveWork(1)
 		calls[v.ID] = v
 	}
+	predicateLinks := map[string]string{}
+	for path, result := range x.paths {
+		var visit func(*ConditionExpression)
+		visit = func(node *ConditionExpression) {
+			budget.step()
+			if node == nil {
+				return
+			}
+			if node.Scalar != nil {
+				scalar := node.Scalar
+				for _, link := range scalar.TabularInputs {
+					budget.step()
+					inv, ok := calls[link.InvocationID]
+					if !ok || link.OperandOrdinal != 0 || link.ColumnOrdinal != 0 || inv.Kind != "let" || inv.ParentID != x.active[result] || scalar.StageID == "" || scalar.InputScopeID == "" {
+						sourceAbort("invalid scalar tabular input")
+					}
+					if link.Resolution != "lexical" && link.Resolution != "schema_dependent" || inv.PredicateResolution != link.Resolution {
+						sourceAbort("invalid predicate binding resolution")
+					}
+					if link.Resolution == "lexical" && link.ColumnAlternative != nil {
+						sourceAbort("lexical binding has alternative")
+					}
+					if link.Resolution == "schema_dependent" && (link.ColumnAlternative == nil || link.ColumnAlternative.ScopeID != scalar.InputScopeID || link.ColumnAlternative.Kind != "unknown" || link.ColumnAlternative.BindingID != "" || link.ColumnAlternative.BindingQueryPath != "") {
+						sourceAbort("invalid predicate column alternative")
+					}
+					if inv.Complete && (inv.Body == nil || inv.Body.Dataflow == nil || inv.Body.Dataflow.OutputScopeID == "") {
+						sourceAbort("complete scalar tabular input lacks output")
+					}
+					budget.reserveWork(len(path) + len(scalar.StageID) + len(scalar.Text) + 3)
+					owner := path + "#" + scalar.StageID + "#" + scalar.Text
+					if previous := predicateLinks[inv.ID]; previous != "" && previous != owner {
+						sourceAbort("scalar tabular input reused across predicates")
+					}
+					predicateLinks[inv.ID] = owner
+				}
+			}
+			for _, child := range node.Children {
+				visit(child)
+			}
+		}
+		visit(result.Expression)
+		for _, fragment := range result.ExpressionFragments {
+			visit(fragment)
+		}
+	}
+	for _, inv := range g.Invocations {
+		budget.step()
+		if inv.PredicateResolution != "" {
+			if inv.PredicateResolution != "lexical" && inv.PredicateResolution != "schema_dependent" || predicateLinks[inv.ID] == "" {
+				sourceAbort("orphan predicate resolution")
+			}
+		}
+	}
 	allowedOwners := map[string]map[string]bool{}
 	ownersFor := func(active string) map[string]bool {
 		budget.step()

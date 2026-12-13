@@ -69,8 +69,8 @@ func semanticQueryBindingGraph(graph *QueryBindingGraph, budget *parseBudget) *S
 	}
 	for _, v := range graph.Invocations {
 		budget.step()
-		budget.reserveMetadataStrings(0, v.ID, v.ParentID, v.DeclarationID, v.EnvironmentID, v.Kind)
-		c := SemanticBindingInvocation{ID: v.ID, ParentID: v.ParentID, DeclarationID: v.DeclarationID, EnvironmentID: v.EnvironmentID, Kind: v.Kind, SourceSpan: v.SourceSpan, BodySpan: v.BodySpan, Complete: v.Complete, Diagnostics: cloneBindingDiagnostics(v.Diagnostics, budget), Body: semanticFromExtraction(v.Body, budget)}
+		budget.reserveMetadataStrings(0, v.ID, v.ParentID, v.DeclarationID, v.EnvironmentID, v.Kind, v.PredicateResolution)
+		c := SemanticBindingInvocation{PredicateResolution: v.PredicateResolution, ID: v.ID, ParentID: v.ParentID, DeclarationID: v.DeclarationID, EnvironmentID: v.EnvironmentID, Kind: v.Kind, SourceSpan: v.SourceSpan, BodySpan: v.BodySpan, Complete: v.Complete, Diagnostics: cloneBindingDiagnostics(v.Diagnostics, budget), Body: semanticFromExtraction(v.Body, budget)}
 		budget.reserveMetadata(len(v.Arguments), 0)
 		c.Arguments = make([]SemanticInvocationArgument, 0, len(v.Arguments))
 		for _, a := range v.Arguments {

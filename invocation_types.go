@@ -44,17 +44,18 @@ type BindingEnvironment struct {
 	FormalOrdinal *int   `json:"formal_ordinal,omitempty"`
 }
 type BindingInvocation struct {
-	ID            string               `json:"id"`
-	ParentID      string               `json:"parent_id,omitempty"`
-	DeclarationID string               `json:"declaration_id"`
-	EnvironmentID string               `json:"environment_id"`
-	Kind          string               `json:"kind"`
-	SourceSpan    AuthoredSourceSpan   `json:"source_span"`
-	BodySpan      AuthoredSourceSpan   `json:"body_span"`
-	Arguments     []InvocationArgument `json:"arguments,omitempty"`
-	Body          *ParseResult         `json:"body,omitempty"`
-	Complete      bool                 `json:"complete"`
-	Diagnostics   []DataflowDiagnostic `json:"diagnostics,omitempty"`
+	PredicateResolution string               `json:"predicate_resolution,omitempty"`
+	ID                  string               `json:"id"`
+	ParentID            string               `json:"parent_id,omitempty"`
+	DeclarationID       string               `json:"declaration_id"`
+	EnvironmentID       string               `json:"environment_id"`
+	Kind                string               `json:"kind"`
+	SourceSpan          AuthoredSourceSpan   `json:"source_span"`
+	BodySpan            AuthoredSourceSpan   `json:"body_span"`
+	Arguments           []InvocationArgument `json:"arguments,omitempty"`
+	Body                *ParseResult         `json:"body,omitempty"`
+	Complete            bool                 `json:"complete"`
+	Diagnostics         []DataflowDiagnostic `json:"diagnostics,omitempty"`
 }
 type InvocationArgument struct {
 	Ordinal       int                 `json:"ordinal"`
@@ -77,17 +78,18 @@ type SemanticQueryBindingGraph struct {
 	Diagnostics       []DataflowDiagnostic        `json:"diagnostics,omitempty"`
 }
 type SemanticBindingInvocation struct {
-	ID            string                       `json:"id"`
-	ParentID      string                       `json:"parent_id,omitempty"`
-	DeclarationID string                       `json:"declaration_id"`
-	EnvironmentID string                       `json:"environment_id"`
-	Kind          string                       `json:"kind"`
-	SourceSpan    AuthoredSourceSpan           `json:"source_span"`
-	BodySpan      AuthoredSourceSpan           `json:"body_span"`
-	Arguments     []SemanticInvocationArgument `json:"arguments,omitempty"`
-	Body          *SemanticQuery               `json:"body,omitempty"`
-	Complete      bool                         `json:"complete"`
-	Diagnostics   []DataflowDiagnostic         `json:"diagnostics,omitempty"`
+	PredicateResolution string                       `json:"predicate_resolution,omitempty"`
+	ID                  string                       `json:"id"`
+	ParentID            string                       `json:"parent_id,omitempty"`
+	DeclarationID       string                       `json:"declaration_id"`
+	EnvironmentID       string                       `json:"environment_id"`
+	Kind                string                       `json:"kind"`
+	SourceSpan          AuthoredSourceSpan           `json:"source_span"`
+	BodySpan            AuthoredSourceSpan           `json:"body_span"`
+	Arguments           []SemanticInvocationArgument `json:"arguments,omitempty"`
+	Body                *SemanticQuery               `json:"body,omitempty"`
+	Complete            bool                         `json:"complete"`
+	Diagnostics         []DataflowDiagnostic         `json:"diagnostics,omitempty"`
 }
 type SemanticInvocationArgument struct {
 	Ordinal       int                 `json:"ordinal"`

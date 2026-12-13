@@ -1239,3 +1239,17 @@ this support does not validate column types or schema existence.
 The frozen corpus inventory records all 1,031 collected occurrences: 652 AzureMonitor, 320 SlimKQL and 59 KQL_Intune. The source also contains 50,000 Generated rows; these are a separate synthetic population and excluded by the explicit source filter. Names are display labels, while original array indices identify occurrences. Source provenance and validity remain unresolved.
 
 The inventory executes `ExtractConditions` and `AnalyzeQuery` on every collected occurrence and retains their full native outputs. Inventory integrity checks accounting, input hashes and execution, not support. Diagnostic and incomplete results remain visible debt; whole-original-input consumption and independent correctness are unverified. In particular, validation of a normalized query cannot establish consumption of leading `let` bodies. The strict gate therefore remains false; neither this inventory nor its counts establish backend execution equivalence.
+
+A supported bare tabular `has_any` operand can expose a `tabular_inputs` link
+from its opaque scalar predicate to an occurrence-owned `BindingGraph` invocation.
+`resolution: lexical` means the input scope proves a same-named column absent;
+`schema_dependent` preserves an unknown current-input column alternative and
+marks the invocation as conditional. Its body represents the possible lexical
+interpretation, not proof of catalog binding or execution. Captured scalar names
+whose row-column precedence is unresolved mark that invocation incomplete with
+an explicit diagnostic. Declaration-local `LetDeclaration.Result` remains a
+separate conservative analysis and is not an alias of the invocation body.
+
+For the bounded `arg_max(column, *) by column` shape, an aggregation result may
+be complete while `schema_unknown` is true: its wildcard input scope is explicit,
+its group bindings are known, and its wildcard output columns are not enumerated.

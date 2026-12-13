@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "f07974a78a9e3ea7d984d047235742f881bb372fea5ff7de49d0aa465f2700fe",
+    "README.md": "9cf1ce545d01c3601642892e09a7fc95e6efe8db57681afb29958407e44d46b9",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -21,7 +21,7 @@
     "fuzz_failure_test.go": "5e5571cea7728bed2259bdf1e58c181e73df3a7f4503c43cd49963608b4115c6",
     "fuzz_test.go": "a1e126d315c8d61b18a88cdd5cc2398dbe67073b06ddc2a7d710ddb4e44895f9",
     "let_opaque_dependency_test.go": "2d29ac0add8af0da5b8c10dd376eb23862163495e896b72bf9691558c4f25b9b",
-    "docs/superpowers/specs/2026-12-12-invocation-dataflow.md": "cf9fcc5396bd5cece1f9a30b049a5e8a3ffcf50496398261f8abd72c8f6fdbc5",
+    "docs/superpowers/specs/2026-12-12-invocation-dataflow.md": "35147c4f96b85869ab60c0dc5cf6de33187ad3d8fa05cd138c9b710f2c49db8d",
     "invocation_api_contract_test.go": "59015f1ff9853f0c5251c634d765ad5e3af529ac9516518a6174271e196571a9",
     "bare_operand_ownership_test.go": "33fa3268d8bcb160eb3c10fd822aa10d4939f64280a70879960a8042b0fdc2ad",
     "invocation_integration_test.go": "730ef4b924e0744f8c2d4c985e821b8569db25ab9d6dfd969e842b94222c7d46",
@@ -53,9 +53,13 @@
     "wildcard_multiplication_api_test.go": "cc677a07f2a7926605bdb6a4c812887a58a38d34efdcfceed7087cd8f9e933f4",
     "search_inline_union_source_test.go": "df425fb8b44d0887464377dc345e0f353c7a645874c63ee72f9556d2f1f92b8d",
     "search_inline_union_api_test.go": "24b05be45be30b84e433452006b123214b39a45df1ead375d11a92f59f7166b3",
-    "property_postfix_api_test.go": "7d510482ff040f7925ac9ca5be2df3a87a69ffbffa0303d7057d48bc05b4fad6",
+    "property_postfix_api_test.go": "a3a863c2189ba24b9d4cc298ba9aec052d45a36c02f5023df6ea9914a82d46b4",
     "property_postfix_source_test.go": "70708dbe7c4b82af122f5284371477b4bdd53535940ea955938458218a03223f",
-    "reference_identifiers.go": "417f6c1be10d33f937463452185eacc9d09ef47ce6df5577c1d05d41e7a092a3"
+    "reference_identifiers.go": "417f6c1be10d33f937463452185eacc9d09ef47ce6df5577c1d05d41e7a092a3",
+    "predicate_binding_api_test.go": "ad1adc8921558329687ea456ba1e2139abcd0454abd7b3a6867a62c5f565dc59",
+    "predicate_binding_test.go": "abf69d2cf1cb8e6109dc41e415d8f09d51e2fa48d31432fa0ac5dae126a7d1f8",
+    "predicate_wildcard_aggregate_test.go": "bffa909c9de70358b7ba46fa81af85baa96e2e83157c9c9911c977327e84b1e8",
+    "expression.go": "1fe2656df60d022dafe41860f66efffae96fe53ed1eb591437a80ccae73c0763"
   },
   "capabilities": [
     {

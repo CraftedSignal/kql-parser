@@ -233,6 +233,7 @@ type conditionExtractor struct {
 	lastLogicalOp       string
 	errors              []string
 	expressionLeaves    map[IComparisonExpressionContext]*ConditionExpression
+	predicateCandidates []predicateBindingCandidate
 	searchLeaves        map[ISearchOperatorContext]*ConditionExpression
 	searchOrder         []ISearchOperatorContext
 	inSearch            int
@@ -9537,6 +9538,24 @@ func (e *conditionExtractor) EnterComparisonExpression(ctx *ComparisonExpression
 		e.budget.step()
 		e.budget.reserveOutput(1)
 		e.expressionLeaves[ctx] = &ConditionExpression{Operator: BooleanScalar, Scalar: &ScalarPredicate{EnvironmentID: e.bindingEnvironment(), Text: kqlSourceText(ctx, e.budget), PipeStage: e.currentStage, Pipeline: e.currentPipeline()}}
+		if e.bindingContext != nil && ctx.HAS_ANY() != nil && ctx.ExpressionList() != nil {
+			var operand IExpressionContext
+			multiple := false
+			for _, child := range ctx.ExpressionList().GetChildren() {
+				e.budget.step()
+				if expr, ok := child.(IExpressionContext); ok {
+					if operand != nil {
+						multiple = true
+						break
+					}
+					operand = expr
+				}
+			}
+			if operand != nil && !multiple {
+				e.budget.reserveWork(1)
+				e.predicateCandidates = append(e.predicateCandidates, predicateBindingCandidate{operand: operand, leaf: e.expressionLeaves[ctx]})
+			}
+		}
 		if (e.typed.hasSelectorTrivia(ctx) || e.typed.hasBracketReference(ctx)) && e.sourceOwners != nil {
 			authored, ok := e.sourceOwners.authoredContext(ctx, e.budget)
 			if !ok {

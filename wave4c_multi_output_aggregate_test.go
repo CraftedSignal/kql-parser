@@ -11,7 +11,6 @@ func TestWave4cMultiOutputAggregatesOpaque(t *testing.T) {
 		call, function, field, column string
 		count                         int
 	}{
-		{"arg_max(Time, *)", "arg_max", "Time", "arg_max_Time", 1},
 		{"argmax(Time, Id)", "argmax", "Time", "argmax_Time", 1},
 		{"argmin(Time, Id)", "argmin", "Time", "argmin_Time", 1},
 		{"V=take_any(*)", "take_any", "", "V", 1},

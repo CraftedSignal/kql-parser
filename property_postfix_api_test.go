@@ -51,21 +51,43 @@ func TestPropertyPostfixOriginalAllAPIs(t *testing.T) {
 					t.Fatal(err)
 				}
 				var got struct {
-					Errors       []string        `json:"errors"`
-					Incomplete   bool            `json:"expression_incomplete"`
-					Expression   json.RawMessage `json:"expression"`
-					Sources      []string        `json:"data_sources"`
-					Patterns     []string        `json:"data_source_patterns"`
-					Conditions   []Condition     `json:"conditions"`
-					Flow         *QueryDataflow  `json:"dataflow"`
-					Projected    []string        `json:"projected_fields"`
-					Groups       []string        `json:"group_by_fields"`
-					Aggregations []Aggregation   `json:"aggregations"`
+					Errors     []string          `json:"errors"`
+					Incomplete bool              `json:"expression_incomplete"`
+					Expression json.RawMessage   `json:"expression"`
+					Fragments  []json.RawMessage `json:"expression_fragments"`
+					Graph      struct {
+						Invocations []struct {
+							Complete    bool                 `json:"complete"`
+							Diagnostics []DataflowDiagnostic `json:"diagnostics"`
+						} `json:"invocations"`
+					} `json:"binding_graph"`
+					Sources      []string       `json:"data_sources"`
+					Patterns     []string       `json:"data_source_patterns"`
+					Conditions   []Condition    `json:"conditions"`
+					Flow         *QueryDataflow `json:"dataflow"`
+					Projected    []string       `json:"projected_fields"`
+					Groups       []string       `json:"group_by_fields"`
+					Aggregations []Aggregation  `json:"aggregations"`
 				}
 				if err = json.Unmarshal(b, &got); err != nil {
 					t.Fatal(err)
 				}
-				if len(got.Errors) != 0 || got.Incomplete || len(got.Expression) == 0 || len(got.Conditions) != c.conditions || !reflect.DeepEqual(got.Sources, c.sources) || len(got.Patterns) != 0 || got.Flow == nil {
+				if c.index == 978 {
+					if !got.Incomplete || len(got.Expression) != 0 || len(got.Fragments) != 2 || len(got.Graph.Invocations) != 1 || got.Graph.Invocations[0].Complete || len(got.Graph.Invocations[0].Diagnostics) != 2 || got.Graph.Invocations[0].Diagnostics[0].Code != "unresolved_captured_binding" {
+						t.Fatalf("missing captured-binding debt: %s", b)
+					}
+					combined := struct {
+						Operator string            `json:"operator"`
+						Children []json.RawMessage `json:"children"`
+					}{"and", got.Fragments}
+					got.Expression, err = json.Marshal(combined)
+					if err != nil {
+						t.Fatal(err)
+					}
+				} else if got.Incomplete {
+					t.Fatalf("unexpected incomplete result: %s", b)
+				}
+				if len(got.Errors) != 0 || len(got.Expression) == 0 || len(got.Conditions) != c.conditions || !reflect.DeepEqual(got.Sources, c.sources) || len(got.Patterns) != 0 || got.Flow == nil {
 					t.Fatalf("original structure: %s", b)
 				}
 				var commands []string

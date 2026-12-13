@@ -318,3 +318,78 @@ func (b *kqlDataflowBuilder) summarizeGroupReferenceName(tree antlr.Tree) (strin
 	}
 	return "", false
 }
+
+// planWildcardGroup proves the bounded unaliased arg_max(column, *) by columns shape.
+func (b *kqlDataflowBuilder) planWildcardGroup(summary ISummarizeOperatorContext, info dataflowOperatorInfo, input string) (bool, int, []summarizeGroupName) {
+	if summary == nil || summary.AggregationList() == nil || summary.GroupByList() == nil {
+		return false, 0, nil
+	}
+	var item *AggregationItemContext
+	for _, child := range summary.AggregationList().GetChildren() {
+		b.budget.step()
+		if x, ok := child.(*AggregationItemContext); ok {
+			if item != nil {
+				return false, 0, nil
+			}
+			item = x
+		}
+	}
+	if item == nil || item.ASSIGN() != nil || item.AS() != nil || item.ColumnName() != nil || item.AggregationNameList() != nil || aggregateCallName(item, b.budget) != "arg_max" || item.AggregationFunction() == nil || item.AggregationFunction().FunctionCall() == nil {
+		return false, 0, nil
+	}
+	index, ok := b.aggregateOwners[item]
+	if !ok {
+		return false, 0, nil
+	}
+	candidate := b.extractor.aggregations[index]
+	if candidate.Result == nil || candidate.PipeStage != info.PipeStage || candidate.Pipeline != info.Pipeline {
+		return false, 0, nil
+	}
+	call := item.AggregationFunction().FunctionCall()
+	if call.ArgumentList() == nil {
+		return false, 0, nil
+	}
+	var args [2]IArgumentContext
+	count := 0
+	for _, child := range call.ArgumentList().GetChildren() {
+		b.budget.step()
+		if arg, ok := child.(IArgumentContext); ok {
+			if count == len(args) {
+				return false, 0, nil
+			}
+			args[count] = arg
+			count++
+		}
+	}
+	if count != 2 || args[0].ASSIGN() != nil || args[0].Expression() == nil || args[1].ASSIGN() != nil || !standaloneAggregateWildcard(args[1], b.budget) {
+		return false, 0, nil
+	}
+	name, ok := b.summarizeGroupReferenceName(args[0].Expression())
+	if !ok || b.lookupValue(input, name).Kind == "absent" {
+		return false, 0, nil
+	}
+	var groups []summarizeGroupName
+	seen := map[string]bool{}
+	for _, child := range summary.GroupByList().GetChildren() {
+		b.budget.step()
+		g, ok := child.(IGroupByItemContext)
+		if !ok {
+			continue
+		}
+		if g.Expression() == nil || g.ASSIGN() != nil || g.AS() != nil || g.ColumnName() != nil {
+			return false, 0, nil
+		}
+		name, ok := b.summarizeGroupReferenceName(g.Expression())
+		if !ok || seen[name] || b.lookupValue(input, name).Kind == "absent" {
+			return false, 0, nil
+		}
+		source, ok := b.owners.authoredContext(g.Expression(), b.budget)
+		if !ok {
+			return false, 0, nil
+		}
+		b.budget.reserveWork(1)
+		seen[name] = true
+		groups = appendTemporary(groups, b.budget, summarizeGroupName{name, source})
+	}
+	return len(groups) > 0, index, groups
+}
