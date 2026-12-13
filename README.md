@@ -844,6 +844,8 @@ for multiple joins. Output-origin certainty requires the validated graph.
 The helper revalidates reconstructed graphs and ignores stale `ExposedFields`;
 structural validation does not authenticate caller-authored metadata. Work is
 bounded to 65,536 items/steps and 128 KiB of inspected text per classification.
+Expected private decoder resource or cancellation failures leave proof unknown;
+unexpected internal decoder panics propagate to the direct classifier caller.
 
 `JoinInfo.ExposedFields` (and the semantic equivalent) is a sorted list of the
 right input's proven final column names when that side is returned by the join.

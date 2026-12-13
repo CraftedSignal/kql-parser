@@ -247,9 +247,15 @@ func newJoinScopeProof(flow *QueryDataflow, budget *eventProofBudget) *joinScope
 // shared budget has no timer/goroutine and is debited from the proof's work.
 func (p *joinScopeProof) aliasSource(text string) (value string, ok bool) {
 	defer func() {
-		if recover() != nil {
-			value = ""
-			ok = false
+		if failure := recover(); failure != nil {
+			// Expected private decoder limits leave proof unknown. Unexpected
+			// failures must reach the enclosing parser recovery or classifier caller.
+			if _, expected := failure.(budgetAbort); expected {
+				value = ""
+				ok = false
+				return
+			}
+			panic(failure)
 		}
 	}()
 	if !p.budget.take(1, text) {

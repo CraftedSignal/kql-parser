@@ -6,14 +6,14 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "d79b4f04a1d6b69348a6c24d30f65e5aeae000c7c28736929c9e94f4f394bac8",
+    "README.md": "4bbb290e915c4aeca1fab7eb0911c59d5b3e63da9ed6f9da9738526af22dbba7",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
     "limits_test.go": "409a11d36e625893c90996f46569e8fd41bac1b3c6363217f9c3c44cd3743dfa",
     "PARSING_LIMITS.md": "11f36641aa2b3f31f4288af426df1a376438f44d6b59e725368b3da3b6180215",
     "tools/kusto-reference-oracle/README.md": "20128b2aa21acf105b47731683f690cb32cda6a24461c1789061567afa977893",
-    "docs/FUZZING.md": "582a3cf178d8a55e2b8232612a83a6beb781f9a49afd061fceb3e025d8816b55",
+    "docs/FUZZING.md": "9735990514bb426391f4d6dbae0f2a953cbd4b5ac324a6c328918056ae7b4e83",
     ".github/workflows/fuzz.yml": "ba3d0610ceccfd9c695f7bb18ed8fca040656196479a75df7f289a0d81a6a99a",
     "syntax_recovery_expression_test.go": "06f73965a0ef22835440de0423a98d2cf9e7a8f093f9608ab92ac718de225d5c",
     "union_expression_completeness_test.go": "6780b3cc7c47a201b49013ebacdd5822af44e948c9237edd13fcf4d415d72212",
@@ -35,7 +35,9 @@
     "tools/kusto-reference-oracle/check-constructor-contract.cjs": "3e5d5621033cf550739f1b0e9cf5e474eac367fa6b7d75da17dec6d9358c84dd",
     "testdata/kusto_constructor_contract.json": "1787705febb4745180974eef242268c8ce18f35997efd474809e725b6197aa56",
     "robustness_recovery_test.go": "ec2b0f609621ef1c7ea6adde39ce0731a3431cf4339a9fd63208612390cca50d",
-    "large_corpus_test.go": "9247b1cf30d798d5af5936f1f1e03b9f9257f2cee08caa0c77a412fe091cd380"
+    "large_corpus_test.go": "9247b1cf30d798d5af5936f1f1e03b9f9257f2cee08caa0c77a412fe091cd380",
+    "join_alias_recovery_test.go": "9282b4959628ee63c5bc7e7f6755175f3c383c17594d252a2d426d7c0e57d54b",
+    "join_provenance.go": "08d76c9be0dae31d8c0a4be8eb384708f731c53845224cfc8ae0d5fb8703b5b2"
   },
   "capabilities": [
     {
@@ -266,6 +268,21 @@
           "path": "large_corpus_test.go",
           "symbol": "TestLargeCorpusFuzz",
           "what_it_asserts": "Existing collected-corpus full/short, deterministic sample and diagnostic wrappers reject exposed reserved recovery diagnostics before aggregate classification; corpus selection and statistics are unchanged."
+        },
+        {
+          "path": "join_alias_recovery_test.go",
+          "symbol": "TestJoinAliasRecoveryUnexpectedPanic",
+          "what_it_asserts": "A directly supplied private decoder context records alias decoding entry and injects pointer, runtime error, budget-looking ordinary error/string and pointer-budgetAbort values; exact unexpected panic identity propagates. This does not inject through public input or semantic conversion."
+        },
+        {
+          "path": "join_alias_recovery_test.go",
+          "symbol": "TestJoinAliasRecoveryNames",
+          "what_it_asserts": "Independent bare, quoted and compound alias expectations remain exact; empty and malformed aliases remain unknown."
+        },
+        {
+          "path": "join_alias_recovery_test.go",
+          "symbol": "TestJoinAliasRecoveryExpectedBounds",
+          "what_it_asserts": "Proof work/text rejection and actual private decoder work/input limits, cancellation and expired deadlines remain unknown without panic; phase flags distinguish decoder entry from proof rejection."
         }
       ],
       "evidence_strength": [
@@ -273,7 +290,7 @@
         "syntax",
         "robustness"
       ],
-      "remaining_gap": "Reference acceptance does not prove execution equivalence; generated scope shapes remain finite. Arbitrary-input robustness checks top-level reserved diagnostics, not all nested diagnostics or panics swallowed by internal best-effort helpers; injected panic controls exercise context setup, not semantic conversion internals."
+      "remaining_gap": "Reference acceptance does not prove execution equivalence; generated scope shapes remain finite. Arbitrary-input robustness checks top-level reserved diagnostics, not all nested diagnostics or all internal best-effort helpers. Private alias decoder controls cover one selective recovery policy; public injected panic controls exercise context setup, not semantic conversion internals. No public-input alias decoder failure is established."
     }
   ],
   "fuzz_targets": [
