@@ -315,6 +315,14 @@ func (v *BaseKQLParserVisitor) VisitDistinctColumns(ctx *DistinctColumnsContext)
 	return v.VisitChildren(ctx)
 }
 
+func (v *BaseKQLParserVisitor) VisitDistinctItemList(ctx *DistinctItemListContext) interface{} {
+	return v.VisitChildren(ctx)
+}
+
+func (v *BaseKQLParserVisitor) VisitDistinctItem(ctx *DistinctItemContext) interface{} {
+	return v.VisitChildren(ctx)
+}
+
 func (v *BaseKQLParserVisitor) VisitCountOperator(ctx *CountOperatorContext) interface{} {
 	return v.VisitChildren(ctx)
 }

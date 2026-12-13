@@ -238,6 +238,12 @@ type KQLParserListener interface {
 	// EnterDistinctColumns is called when entering the distinctColumns production.
 	EnterDistinctColumns(c *DistinctColumnsContext)
 
+	// EnterDistinctItemList is called when entering the distinctItemList production.
+	EnterDistinctItemList(c *DistinctItemListContext)
+
+	// EnterDistinctItem is called when entering the distinctItem production.
+	EnterDistinctItem(c *DistinctItemContext)
+
 	// EnterCountOperator is called when entering the countOperator production.
 	EnterCountOperator(c *CountOperatorContext)
 
@@ -837,6 +843,12 @@ type KQLParserListener interface {
 
 	// ExitDistinctColumns is called when exiting the distinctColumns production.
 	ExitDistinctColumns(c *DistinctColumnsContext)
+
+	// ExitDistinctItemList is called when exiting the distinctItemList production.
+	ExitDistinctItemList(c *DistinctItemListContext)
+
+	// ExitDistinctItem is called when exiting the distinctItem production.
+	ExitDistinctItem(c *DistinctItemContext)
 
 	// ExitCountOperator is called when exiting the countOperator production.
 	ExitCountOperator(c *CountOperatorContext)

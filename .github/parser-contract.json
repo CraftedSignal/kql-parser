@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "a177fbc8d8e6497ea77b77d1b514aa3b73637982e9a376b0282606cdff1df10c",
+    "README.md": "dcbb65d045647d0f24a7bc4be29d194cb3bda2ef68d7a8e848b4d9a144827a41",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -19,7 +19,7 @@
     "union_expression_completeness_test.go": "6780b3cc7c47a201b49013ebacdd5822af44e948c9237edd13fcf4d415d72212",
     "parse_where_expression_completeness_test.go": "809ffb17b7c0ac696b790b3a719b1957b0217ced566935e7a9fb542429b0b101",
     "fuzz_failure_test.go": "5e5571cea7728bed2259bdf1e58c181e73df3a7f4503c43cd49963608b4115c6",
-    "fuzz_test.go": "fa721913f16565ecc01856551202550b91d8d1e342fd019ecb5fa3d87b405504",
+    "fuzz_test.go": "a1e126d315c8d61b18a88cdd5cc2398dbe67073b06ddc2a7d710ddb4e44895f9",
     "let_opaque_dependency_test.go": "2d29ac0add8af0da5b8c10dd376eb23862163495e896b72bf9691558c4f25b9b",
     "docs/superpowers/specs/2026-12-12-invocation-dataflow.md": "cf9fcc5396bd5cece1f9a30b049a5e8a3ffcf50496398261f8abd72c8f6fdbc5",
     "invocation_api_contract_test.go": "59015f1ff9853f0c5251c634d765ad5e3af529ac9516518a6174271e196571a9",
@@ -42,7 +42,10 @@
     "join_provenance.go": "977c4becb5b6e36885edf93e7ae496fbea0246cce137896d3c439ef6fc5a691e",
     "projection_selectors_test.go": "f539c204be3e89a8cc2c0d7d962ef6dbcbecfbce6660bf47a7edb159e0ed0442",
     "projection_selectors_api_test.go": "a7f60edb7bd9d5f19331a63d88e8bbb42d8aa86841dfd5cc6251bcf2e383e338",
-    "testdata/kusto_projection_selectors_contract.json": "910d8b394b3994ad04773c2efb1b77025c0ca49aa590f3569e16255706e157c1"
+    "testdata/kusto_projection_selectors_contract.json": "910d8b394b3994ad04773c2efb1b77025c0ca49aa590f3569e16255706e157c1",
+    "distinct_lineage_test.go": "02c5eff7c204dee6477dd10f218120dfade551694d3e646e11b7a7a04420f630",
+    "tools/kusto-reference-oracle/check-distinct-contract.cjs": "80e90b6abc1a1c49bbff3d6525b6abd7277a5e1f5c46ba1d56dc747fc866162c",
+    "testdata/kusto_distinct_contract.json": "86c37de3109cb1cabd0edfe54eadb9063582cad9852155578acf6db083a87860"
   },
   "capabilities": [
     {
@@ -103,7 +106,7 @@
     },
     {
       "id": "kql.stage-lineage",
-      "contract": "Dataflow completeness describes represented stage and field lineage, separately from predicate completeness and query execution.",
+      "contract": "Dataflow completeness describes represented stage and field lineage, separately from predicate completeness and query execution. Supported distinct named outputs retain authored order and input ownership; standalone * retains the field environment.",
       "declared_status": "partial",
       "doc_ref": "README.md; docs/superpowers/specs/2026-12-12-invocation-dataflow.md; docs/superpowers/specs/2026-12-12-constructor-lineage.md",
       "evidence": [
@@ -136,13 +139,28 @@
           "path": "tools/kusto-reference-oracle/check-constructor-contract.cjs",
           "symbol": "fixture.cases",
           "what_it_asserts": "Pinned Microsoft SDK checks sixteen independently authored static schema/diagnostic controls; rejected or unnamed-output boundaries do not grant Go lineage support."
+        },
+        {
+          "path": "distinct_lineage_test.go",
+          "symbol": "TestDistinctFiniteNamedOrder",
+          "what_it_asserts": "Fifteen ordered named selections over constructor, explicit project and symbolic input retain output order."
+        },
+        {
+          "path": "distinct_lineage_test.go",
+          "symbol": "TestDistinctPublicAPIsAndJSON",
+          "what_it_asserts": "Eight APIs and typed JSON preserve stage-owned ordered passthroughs and downstream binding references."
+        },
+        {
+          "path": "tools/kusto-reference-oracle/check-distinct-contract.cjs",
+          "symbol": "fixture.cases",
+          "what_it_asserts": "Twenty pinned static SDK schema and diagnostic controls cover distinct operands, formal visibility and scalar versus column roles."
         }
       ],
       "evidence_strength": [
         "semantic",
         "shape"
       ],
-      "remaining_gap": "Constructor completeness describes declared column ownership, not general row-value syntax, constant/type validation, coercion or row evaluation. Unnamed print outputs and unrepresented constructor shapes remain opaque. General aggregation, join, multiplicity, ordering and backend semantics remain partial."
+      "remaining_gap": "Constructor completeness describes declared column ownership, not general row-value syntax, constant/type validation, coercion or row evaluation. Unnamed print outputs and unrepresented constructor shapes remain opaque. General aggregation, join, multiplicity, ordering and backend semantics remain partial. Distinct computed automatic names, unresolved scalar roles, catalog validity, row deduplication and multiplicity remain outside represented field lineage."
     },
     {
       "id": "kql.incomplete",

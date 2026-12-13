@@ -882,7 +882,7 @@ names and admitted unquoted wildcard selectors to existing columns, preserving
 retained binding identity and order. The new selector path remains opaque for unmatched selectors, unsupported
 patterns, or inputs without a proven closed schema. Exact-only `project-away`
 retains its legacy behavior on open and closed inputs, including unmatched
-literal names; `distinct` remains opaque.
+literal names. `distinct` preserves ordered named field lineage when its operand roles are represented; standalone `*` retains the input field environment, including open inputs. Unknown scalar-versus-column roles, duplicate names, wildcard mixtures, and unrepresented computed output names remain opaque. Physical-input bindings do not prove catalog existence. Distinct expressions retain their authored syntax during normalization. This records field lineage, not row deduplication semantics.
 The exported `project-reorder` quoted-token accessor and parse-tree shape are
 unchanged; quoted list selectors add accessors without replacing existing ones.
 
