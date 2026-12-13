@@ -48,7 +48,9 @@
     "tools/kusto-reference-oracle/check-distinct-contract.cjs": "80e90b6abc1a1c49bbff3d6525b6abd7277a5e1f5c46ba1d56dc747fc866162c",
     "testdata/kusto_distinct_contract.json": "86c37de3109cb1cabd0edfe54eadb9063582cad9852155578acf6db083a87860",
     ".github/workflows/test.yml": "2026bf5001c3afbfbd084e1b089afb88d0c3088fb2d08fb8cff97ffdc2a06a12",
-    "join_child_summarize_source_test.go": "a992a36a3ef6ab5e3b831ae30990c597ea86ddd83b302bdc785cedeef6f788d1"
+    "join_child_summarize_source_test.go": "a992a36a3ef6ab5e3b831ae30990c597ea86ddd83b302bdc785cedeef6f788d1",
+    "wildcard_multiplication_normalization_test.go": "483a661fb74e4aad84475530cd4a3b8553b2bed2db1a0309e7c42360e5164f1c",
+    "wildcard_multiplication_api_test.go": "cc677a07f2a7926605bdb6a4c812887a58a38d34efdcfceed7087cd8f9e933f4"
   },
   "capabilities": [
     {
@@ -66,6 +68,11 @@
           "path": "join_child_summarize_source_test.go",
           "symbol": "TestJoinChildSummarizeOriginalCorpus",
           "what_it_asserts": "Checks authored original root and join-child predicates and stage order across eight APIs; synthetic summarize count remains unpublished."
+        },
+        {
+          "path": "wildcard_multiplication_api_test.go",
+          "symbol": "TestWildcardMultiplicationOriginalAllAPIs",
+          "what_it_asserts": "Eight public APIs and typed JSON retain both authored predicates, source and stage order, aggregate outputs, and downstream tuple binding for the original arithmetic query."
         }
       ],
       "evidence_strength": [
@@ -104,6 +111,11 @@
           "path": "constructor_api_contract_test.go",
           "symbol": "TestConstructorActualPreservesCarriedColumns",
           "what_it_asserts": "Eight APIs preserve constructor-owned actual columns through identity and prove absence after closed projection; foreign binding paths name the actual owner."
+        },
+        {
+          "path": "wildcard_multiplication_api_test.go",
+          "symbol": "TestWildcardMultiplicationOriginalAllAPIs",
+          "what_it_asserts": "Eight public APIs and typed JSON retain both authored predicates, source and stage order, aggregate outputs, and downstream tuple binding for the original arithmetic query."
         }
       ],
       "evidence_strength": [
@@ -162,6 +174,11 @@
           "path": "tools/kusto-reference-oracle/check-distinct-contract.cjs",
           "symbol": "fixture.cases",
           "what_it_asserts": "Twenty pinned static SDK schema and diagnostic controls cover distinct operands, formal visibility and scalar versus column roles."
+        },
+        {
+          "path": "wildcard_multiplication_api_test.go",
+          "symbol": "TestWildcardMultiplicationOriginalAllAPIs",
+          "what_it_asserts": "Eight public APIs and typed JSON retain both authored predicates, source and stage order, aggregate outputs, and downstream tuple binding for the original arithmetic query."
         }
       ],
       "evidence_strength": [

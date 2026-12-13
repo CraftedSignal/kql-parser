@@ -4332,11 +4332,7 @@ func normalizeUnionParameters(query string, recorders ...*kqlSourceRecorder) str
 	// Replace wildcard * in union with dummy table name
 	// "union *" -> "union AllTables"
 	// This handles patterns like: union *, union withsource=T *
-	result = replaceUnionWildcard(result, recorder)
-
-	// Strip * suffixes from table name patterns like Device*, Table_*
-	// "union Device*" -> "union Device"
-	result = stripTableWildcards(result, recorder)
+	result = normalizeTableWildcards(result, wildcardBoth, recorder)
 
 	return result
 }
@@ -4580,176 +4576,14 @@ func stripJoinHints(query string, recorders ...*kqlSourceRecorder) string {
 	return finishKQLRecorded(query, b.String(), recorder)
 }
 
-// replaceUnionWildcard replaces the * wildcard in union statements with a dummy table
+// replaceUnionWildcard lowers only complete standalone union operands.
 func replaceUnionWildcard(query string, recorders ...*kqlSourceRecorder) string {
-	var recorder *kqlSourceRecorder
-	if len(recorders) != 0 {
-		recorder = recorders[0]
-	}
-	// Look for patterns like "union *" or "union  *" (with extra spaces)
-	// Also handles after parameter stripping: "union *" from "union withsource=T *"
-
-	// Find all occurrences of standalone * that represent table wildcards
-	// Can appear as: "union *", "union Table, *", etc.
-	// Single-pass: scan forward, collect replacement positions, then build output
-	var b strings.Builder
-	b.Grow(len(query) + 64)
-	lastCopied := 0
-	changed := false
-	code := kqlSyntaxView(query, recorders...)
-
-	for i := 0; i < len(query); i++ {
-		if code[i] == '*' {
-			// Check if this is a standalone * (not part of *= or ** or inside a string)
-			// It should be preceded by whitespace/comma and followed by whitespace/|/comment/end
-			prevOk := i == 0 || query[i-1] == ' ' || query[i-1] == '\t' || query[i-1] == '\n' || query[i-1] == ','
-			afterIdx := i + 1
-			afterOk := afterIdx >= len(query) ||
-				query[afterIdx] == ' ' || query[afterIdx] == '\t' || query[afterIdx] == '\n' || query[afterIdx] == '\r' ||
-				query[afterIdx] == '|' || query[afterIdx] == ',' ||
-				(afterIdx+1 < len(query) && query[afterIdx] == '/' && query[afterIdx+1] == '/')
-
-			// Also reject if followed by a digit (multiplication like * 1.0)
-			if afterOk && afterIdx < len(query) && isDigit(query[afterIdx]) {
-				afterOk = false
-			}
-			// Reject if preceded by a digit (like 7 * something)
-			if prevOk && i > 0 && isDigit(query[i-1]) {
-				prevOk = false
-			}
-
-			if prevOk && afterOk {
-				// Verify it's in a union context - look backwards for "union" keyword
-				// without any closing parens or arithmetic operators between
-				inUnionContext := false
-				beforeStar := query[:i]
-				lowerBefore := strings.ToLower(beforeStar)
-
-				// Find the last occurrence of "union"
-				lastUnionIdx := strings.LastIndex(lowerBefore, "union")
-				if lastUnionIdx != -1 {
-					// Check what's between "union" and the star
-					// Should only be: whitespace, table names, commas, maybe some params
-					// Should NOT have: closing parens without matching opens (arithmetic context)
-					// Should NOT have: pipe operator | (which ends the union context)
-					between := beforeStar[lastUnionIdx+5:]
-					depth := 0
-					validContext := true
-					for _, ch := range between {
-						if ch == '(' {
-							depth++
-						} else if ch == ')' {
-							depth--
-							if depth < 0 {
-								// More closing parens than opening - we're in a different context
-								validContext = false
-								break
-							}
-						} else if ch == '|' && depth == 0 {
-							// Pipe at depth 0 means we've left the union context
-							validContext = false
-							break
-						}
-					}
-					// Also check we're not in a deep nesting
-					if validContext && depth == 0 {
-						inUnionContext = true
-					}
-				}
-
-				if inUnionContext {
-					b.WriteString(query[lastCopied:i])
-					b.WriteString("AllTables")
-					if recorder != nil {
-						recorder.Replace(i, i+1, "AllTables", "normalizeUnionParameters")
-					}
-					lastCopied = i + 1
-					changed = true
-				}
-			}
-		}
-	}
-
-	if !changed {
-		return query
-	}
-	b.WriteString(query[lastCopied:])
-	result := finishKQLRecorded(query, b.String(), recorder)
-	if recorder != nil {
-		recorder.Edits = nil
-	}
-	return result
+	return normalizeTableWildcards(query, wildcardStandalone, recorders...)
 }
 
-// stripTableWildcards removes * from table name patterns like Device*, *_CL, Table_*
-// These are valid KQL but the grammar doesn't support them
+// stripTableWildcards lowers authenticated attached table selector stars.
 func stripTableWildcards(query string, recorders ...*kqlSourceRecorder) string {
-	var recorder *kqlSourceRecorder
-	if len(recorders) != 0 {
-		recorder = recorders[0]
-	}
-	// Look for patterns like "union TableName*", "union *_CL", or "union TableName*, OtherTable"
-	// The * is attached to an identifier (no space on one side)
-	// Single-pass: scan forward and skip * characters that are table wildcards
-	var b strings.Builder
-	b.Grow(len(query))
-	lastCopied := 0
-	changed := false
-	code := kqlSyntaxView(query, recorders...)
-
-	for i := 0; i < len(query); i++ {
-		if code[i] == '*' {
-			// Projection selectors are native wildcard syntax, not union table
-			// patterns. Preserve their authored occurrence for typed validation.
-			if recorder != nil && recorder.Source.Text == query && projectionSelectorOwnsOffset(recorder.Source, i, recorder.Budget) {
-				continue
-			}
-			shouldRemove := false
-
-			// Case 1: Suffix wildcard (Device*)
-			// Check if preceded by an identifier character (letter, digit, underscore)
-			if i > 0 && isIdentChar(query[i-1]) {
-				// Check if followed by whitespace, comma, pipe, end, or closing paren
-				afterOk := i+1 >= len(query) ||
-					query[i+1] == ' ' || query[i+1] == '\t' || query[i+1] == '\n' ||
-					query[i+1] == ',' || query[i+1] == '|' || query[i+1] == ')'
-				if afterOk {
-					shouldRemove = true
-				}
-			}
-
-			// Case 2: Prefix wildcard (*_CL)
-			// Check if followed by an identifier character
-			if !shouldRemove && i+1 < len(query) && (isIdentChar(query[i+1]) || query[i+1] == '_') {
-				// Check if preceded by whitespace, comma, or start
-				prevOk := i == 0 ||
-					query[i-1] == ' ' || query[i-1] == '\t' || query[i-1] == '\n' ||
-					query[i-1] == ','
-				if prevOk {
-					shouldRemove = true
-				}
-			}
-
-			if shouldRemove {
-				b.WriteString(query[lastCopied:i])
-				if recorder != nil {
-					recorder.Replace(i, i+1, "", "normalizeUnionParameters")
-				}
-				lastCopied = i + 1
-				changed = true
-			}
-		}
-	}
-
-	if !changed {
-		return query
-	}
-	b.WriteString(query[lastCopied:])
-	result := finishKQLRecorded(query, b.String(), recorder)
-	if recorder != nil {
-		recorder.Edits = nil
-	}
-	return result
+	return normalizeTableWildcards(query, wildcardAttached, recorders...)
 }
 
 // stripNamedFunctionParams removes named parameter assignments from function calls
