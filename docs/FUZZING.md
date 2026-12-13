@@ -24,6 +24,19 @@ panic swallowed by an internal best-effort helper. These are robustness checks,
 not execution-equivalence or semantic-value oracles. The separate
 `FuzzKQLScalarScopeConformance` target keeps its bounded authored expectations.
 
+`TestJoinAliasRecoveryUnexpectedPanic` directly supplies a private alias decoder
+context and records decoder entry before injecting unexpected values. It requires
+exact panic identity to propagate, including ordinary errors or strings resembling
+budget diagnostics. Only concrete `budgetAbort` values leave alias proof unknown.
+Independent name and limit controls retain valid and malformed aliases, proof
+work/text bounds, decoder work/input bounds, cancellation and expired deadlines.
+Direct `ClassifyFieldProvenance` callers observe unexpected decoder panics without
+a diagnostic return channel. During extraction, those panics can reach the existing
+outer parser recovery. The private injected state is not reachable through ordinary
+public input; these controls do not establish public semantic-conversion recovery
+coverage or a public-input failure. Other helper and nested-diagnostic coverage
+remains bounded.
+
 Go 1.26.12 includes the fix for the fuzz coordinator race that could report a
 false `context deadline exceeded` when `-fuzztime` expires
 ([Go issue #75804](https://github.com/golang/go/issues/75804)).
