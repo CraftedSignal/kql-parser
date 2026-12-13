@@ -879,10 +879,10 @@ Quoted selectors retain their authored stage source and remain separate from
 unquoted wildcard patterns; quoted-name suffix forms such as `['Prefix']*`
 are not admitted. For a provably closed input, `project-away` and `project-keep` resolve exact
 names and admitted unquoted wildcard selectors to existing columns, preserving
-retained binding identity and order. Selectors that do not match, unsupported
-patterns, or inputs without a proven closed schema remain opaque. Exact-only
-`project-away` retains its existing behavior on open inputs; `distinct` remains
-opaque.
+retained binding identity and order. The new selector path remains opaque for unmatched selectors, unsupported
+patterns, or inputs without a proven closed schema. Exact-only `project-away`
+retains its legacy behavior on open and closed inputs, including unmatched
+literal names; `distinct` remains opaque.
 The exported `project-reorder` quoted-token accessor and parse-tree shape are
 unchanged; quoted list selectors add accessors without replacing existing ones.
 

@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "fb255b00b5ced717f2c556d2ed606c6ebb36a09214589bd98718967f7e3c3ddd",
+    "README.md": "a177fbc8d8e6497ea77b77d1b514aa3b73637982e9a376b0282606cdff1df10c",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -19,7 +19,7 @@
     "union_expression_completeness_test.go": "6780b3cc7c47a201b49013ebacdd5822af44e948c9237edd13fcf4d415d72212",
     "parse_where_expression_completeness_test.go": "809ffb17b7c0ac696b790b3a719b1957b0217ced566935e7a9fb542429b0b101",
     "fuzz_failure_test.go": "5e5571cea7728bed2259bdf1e58c181e73df3a7f4503c43cd49963608b4115c6",
-    "fuzz_test.go": "00de4d576a8dd512979c9ee8e6e57cce75921ed4240d84f700e8ab5b314fa4c5",
+    "fuzz_test.go": "fa721913f16565ecc01856551202550b91d8d1e342fd019ecb5fa3d87b405504",
     "let_opaque_dependency_test.go": "2d29ac0add8af0da5b8c10dd376eb23862163495e896b72bf9691558c4f25b9b",
     "docs/superpowers/specs/2026-12-12-invocation-dataflow.md": "cf9fcc5396bd5cece1f9a30b049a5e8a3ffcf50496398261f8abd72c8f6fdbc5",
     "invocation_api_contract_test.go": "59015f1ff9853f0c5251c634d765ad5e3af529ac9516518a6174271e196571a9",
@@ -38,9 +38,9 @@
     "large_corpus_test.go": "9247b1cf30d798d5af5936f1f1e03b9f9257f2cee08caa0c77a412fe091cd380",
     "join_alias_recovery_test.go": "9282b4959628ee63c5bc7e7f6755175f3c383c17594d252a2d426d7c0e57d54b",
     "join_provenance.go": "977c4becb5b6e36885edf93e7ae496fbea0246cce137896d3c439ef6fc5a691e",
-    "projection_selectors_test.go": "769656bceafc55c760c0023ee49f710774d0a4126947d23d4f70c3069a8224d0",
-    "projection_selectors_api_test.go": "9ac6f28663e975cb8feabc139de3b26ac417b6a2a2cd88654cd8f0d3074cdf19",
-    "testdata/kusto_projection_selectors_contract.json": "4a6d5c5b5494e07e858abcbceb830987bb671a8e9f1b0e94bf1a3722be604828"
+    "projection_selectors_test.go": "f539c204be3e89a8cc2c0d7d962ef6dbcbecfbce6660bf47a7edb159e0ed0442",
+    "projection_selectors_api_test.go": "a7f60edb7bd9d5f19331a63d88e8bbb42d8aa86841dfd5cc6251bcf2e383e338",
+    "testdata/kusto_projection_selectors_contract.json": "4b82038f9a5c2bab4816f4994f7153f6b158a1b75d516a47390fd40235441690"
   },
   "capabilities": [
     {

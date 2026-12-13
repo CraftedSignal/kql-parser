@@ -21,6 +21,9 @@ func TestProjectionSelectorFiniteClosed(t *testing.T) {
 		{"project-keep *", nil, true},
 		{"project-away *", []string{"Apple", "App", "apple", "Keep", "Deep"}, true},
 		{"project-away App*,*eep", []string{"Apple", "App", "Keep", "Deep"}, true},
+		{"project-away App*,A*e", []string{"Apple", "App"}, true},
+		{"project-away Apple,*eep", []string{"Apple", "Keep", "Deep"}, true},
+		{"project-away *eep,Apple", []string{"Apple", "Keep", "Deep"}, true},
 		{"project-away App*,NoMatch*", nil, false},
 		{"project-keep App*,NoMatch*", nil, false},
 	} {
@@ -195,6 +198,41 @@ func TestProjectionSelectorCancellation(t *testing.T) {
 	}()} {
 		if len(r.Errors) == 0 || r.Dataflow != nil {
 			t.Fatalf("canceled result: %+v", r)
+		}
+	}
+}
+
+func TestProjectionSelectorLiteralStarAndEmptySchema(t *testing.T) {
+	for _, tc := range []struct {
+		op      string
+		removed []string
+	}{
+		{"project-keep ['App*']", []string{"Apple"}}, {"project-away ['App*']", []string{"App*"}},
+	} {
+		q := "T | project Apple=a, ['App*']=b | " + tc.op
+		for _, value := range allQueryAPIs(q) {
+			r := legacyParseResult(t, value)
+			if len(r.Errors) != 0 || r.Dataflow == nil || !r.Dataflow.Complete {
+				t.Fatalf("%s: %+v", q, r)
+			}
+			scope := r.Dataflow.Scopes[len(r.Dataflow.Scopes)-1]
+			if !reflect.DeepEqual(scope.RemovedFields, tc.removed) {
+				t.Fatalf("%s: %+v", q, scope)
+			}
+		}
+	}
+	for _, op := range []string{"project-away *", "project-keep *"} {
+		q := "datatable(A:long)[1] | project-away * | " + op
+		for _, value := range allQueryAPIs(q) {
+			r := legacyParseResult(t, value)
+			if len(r.Errors) != 0 || r.Dataflow == nil || r.Dataflow.Complete {
+				t.Fatalf("%s: %+v", q, r)
+			}
+			stage := r.Dataflow.Stages[len(r.Dataflow.Stages)-1]
+			scope := r.Dataflow.Scopes[len(r.Dataflow.Scopes)-1]
+			if stage.Effect != "opaque" || len(scope.RemovedFields) != 0 {
+				t.Fatalf("%s: %+v %+v", q, stage, scope)
+			}
 		}
 	}
 }

@@ -99,7 +99,7 @@
       "columns": []
     },
     {
-      "name": "away overlap",
+      "name": "away disjoint patterns",
       "query": "datatable(Apple:string, App:string, apple:string, Keep:string, Deep:string, ['App*']:string) [] | project-away App*, *eep",
       "intent": "away overlap",
       "syntax_diagnostics": [],
