@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "08a3bb49be05562bbc0692fdc097890f435ecc81bfc1f8ad7d8b711ad3f51112",
+    "README.md": "f07974a78a9e3ea7d984d047235742f881bb372fea5ff7de49d0aa465f2700fe",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -46,7 +46,8 @@
     "testdata/kusto_projection_selectors_contract.json": "910d8b394b3994ad04773c2efb1b77025c0ca49aa590f3569e16255706e157c1",
     "distinct_lineage_test.go": "780835f0720389dab829fd973657ec73e003544daf518b603fe2b13bc24f64a3",
     "tools/kusto-reference-oracle/check-distinct-contract.cjs": "80e90b6abc1a1c49bbff3d6525b6abd7277a5e1f5c46ba1d56dc747fc866162c",
-    "testdata/kusto_distinct_contract.json": "86c37de3109cb1cabd0edfe54eadb9063582cad9852155578acf6db083a87860"
+    "testdata/kusto_distinct_contract.json": "86c37de3109cb1cabd0edfe54eadb9063582cad9852155578acf6db083a87860",
+    ".github/workflows/test.yml": "2026bf5001c3afbfbd084e1b089afb88d0c3088fb2d08fb8cff97ffdc2a06a12"
   },
   "capabilities": [
     {

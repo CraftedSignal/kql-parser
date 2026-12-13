@@ -1233,3 +1233,9 @@ decoded column names and preserve authored order. Their source mapping remains
 independent of dynamic property selectors in child filters. Unsupported bracket
 expressions or malformed ON clauses report diagnostics without publishing keys;
 this support does not validate column types or schema existence.
+
+### Corpus inventory reporting
+
+The frozen corpus inventory records all 1,031 collected occurrences: 652 AzureMonitor, 320 SlimKQL and 59 KQL_Intune. The source also contains 50,000 Generated rows; these are a separate synthetic population and excluded by the explicit source filter. Names are display labels, while original array indices identify occurrences. Source provenance and validity remain unresolved.
+
+The inventory executes `ExtractConditions` and `AnalyzeQuery` on every collected occurrence and retains their full native outputs. Inventory integrity checks accounting, input hashes and execution, not support. Diagnostic and incomplete results remain visible debt; whole-original-input consumption and independent correctness are unverified. In particular, validation of a normalized query cannot establish consumption of leading `let` bodies. The strict gate therefore remains false; neither this inventory nor its counts establish backend execution equivalence.
