@@ -621,21 +621,23 @@ let DeviceProcessHunt = (
 union isfuzzy=true DeviceFileHunt, DeviceProcessHunt`
 
 	result := ExtractConditions(query)
-	assertConditionAlternatives(t, result.Conditions, "MD5", "in", []string{"hash-one", "hash-two"})
-	assertConditionAlternatives(t, result.Conditions, "SHA1", "in", []string{"hash-one", "hash-two"})
-	assertConditionAlternatives(t, result.Conditions, "SHA256", "in", []string{"hash-one", "hash-two"})
-	assertConditionReference(t, result.Conditions, "MD5", "in", "IOC")
-	assertConditionReference(t, result.Conditions, "SHA1", "in", "IOC")
-	assertConditionReference(t, result.Conditions, "SHA256", "in", "IOC")
+	if result.BindingGraph == nil || len(result.BindingGraph.Invocations) != 2 || len(result.Conditions) != 0 || !result.ExpressionIncomplete {
+		t.Fatalf("missing owned union inputs: %+v", result)
+	}
+	bodyConditions := invocationOwnedConditions(result)
+	assertConditionAlternatives(t, bodyConditions, "MD5", "in", []string{"hash-one", "hash-two"})
+	assertConditionAlternatives(t, bodyConditions, "SHA1", "in", []string{"hash-one", "hash-two"})
+	assertConditionAlternatives(t, bodyConditions, "SHA256", "in", []string{"hash-one", "hash-two"})
+	assertConditionReference(t, bodyConditions, "MD5", "in", "IOC")
+	assertConditionReference(t, bodyConditions, "SHA1", "in", "IOC")
+	assertConditionReference(t, bodyConditions, "SHA256", "in", "IOC")
 	if !containsString(result.DataSources, "DeviceFileEvents") {
 		t.Fatalf("expected DeviceFileEvents datasource, got %v", result.DataSources)
 	}
 	if !containsString(result.DataSources, "DeviceProcessEvents") {
 		t.Fatalf("expected DeviceProcessEvents datasource, got %v", result.DataSources)
 	}
-	if !containsString(result.Errors, portablePredicateExtractionNote) {
-		t.Fatalf("expected parser-native portable predicate extraction note, got %v", result.Errors)
-	}
+
 	assertLetStatement(t, result.LetStatements, "IOC", `dynamic(["hash-one", "hash-two"])`)
 	assertLetStatement(t, result.LetStatements, "DeviceFileHunt", `(DeviceFileEvents
 | where Timestamp > ago(30d)

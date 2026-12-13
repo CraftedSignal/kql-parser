@@ -262,6 +262,51 @@ func (c *kqlBindingContext) names() map[string]bool {
 	}
 	return names
 }
+
+// capturedConstants selects only authored references visible in this body. The
+// first lexical owner controls the result, including when it is ineligible.
+func (c *kqlBindingContext) capturedConstants(query string, tokens []antlr.Token) map[string]letConstant {
+	s, b := c.session, c.session.budget
+	if c.base < 0 || c.base+len(query) > len(s.authored) || s.authored[c.base:c.base+len(query)] != query {
+		return nil
+	}
+	seen := make(map[string]bool)
+	var constants map[string]letConstant
+	for _, token := range tokens {
+		b.step()
+		if token.GetChannel() != antlr.TokenDefaultChannel || token.GetTokenType() != KQLLexerIDENTIFIER {
+			continue
+		}
+		name := token.GetText()
+		if seen[name] {
+			continue
+		}
+		b.reserveWork(1)
+		seen[name] = true
+		binding, _, found := scalarSubqueryLookupScope(c.locals, name, b)
+		if !found {
+			binding, _, found = scalarSubqueryLookupScope(c.env, name, b)
+		}
+		if !found || binding.formal || binding.function || binding.tabular || binding.declarationIncomplete || len(binding.rhs) == 0 {
+			continue
+		}
+		span := s.span(binding.rhs)
+		if span.EndByte <= span.StartByte {
+			continue
+		}
+		constant, ok := parseLetConstant(s.text(span), b)
+		if !ok {
+			continue
+		}
+		constant.captured = true
+		if constants == nil {
+			constants = make(map[string]letConstant)
+		}
+		b.reserveWork(1)
+		constants[name] = constant
+	}
+	return constants
+}
 func (c *kqlBindingContext) tokens(ctx antlr.ParserRuleContext, owners *kqlSourceOwners) []antlr.Token {
 	span, ok := owners.contextSpan(ctx)
 	if !ok {
@@ -647,23 +692,23 @@ func (c *kqlBindingContext) activeInvocation(id string) bool {
 	}
 	return false
 }
-func (b *kqlDataflowBuilder) bindingInput(ctx antlr.ParserRuleContext, pipeline int) bool {
+func (b *kqlDataflowBuilder) resolveBindingInput(ctx antlr.ParserRuleContext, pipeline int) (string, bool) {
 	c := b.extractor.bindingContext
 	if c == nil {
-		return false
+		return "", false
 	}
 	if source, ok := ctx.(ITabularSourceContext); ok && (len(source.AllPostfixOperator()) > 0 || source.TabularExpression() != nil || source.MaterializeExpression() != nil) {
-		return false
+		return "", false
 	}
 	tokens := c.tokens(ctx, b.owners)
 	if len(tokens) == 0 {
-		return false
+		return "", false
 	}
 	for parent := ctx.GetParent(); parent != nil; parent = parent.GetParent() {
 		b.budget.step()
 		if _, ok := parent.(*ToScalarExpressionContext); ok {
 			if classifyToScalarArgument(tokens, c.env, c.locals, b.budget) == 0 {
-				return false
+				return "", false
 			}
 			break
 		}
@@ -678,11 +723,10 @@ func (b *kqlDataflowBuilder) bindingInput(ctx antlr.ParserRuleContext, pipeline 
 		actual, ok := c.session.actuals[owner]
 		if !ok {
 			id := b.scope(pipeline, "opaque", "", name, nil, nil)
-			b.current[pipeline] = id
 			b.flow.Complete = false
 			b.budget.reserveMetadataStrings(1, "unsupported_binding_dataflow", "formal actual ownership is unresolved")
 			b.flow.Diagnostics = append(b.flow.Diagnostics, DataflowDiagnostic{Code: "unsupported_binding_dataflow", Message: "formal actual ownership is unresolved"})
-			return true
+			return id, true
 		}
 		id := b.scope(pipeline, "parameter", "", name, nil, nil)
 		scope := &b.flow.Scopes[len(b.flow.Scopes)-1]
@@ -693,16 +737,14 @@ func (b *kqlDataflowBuilder) bindingInput(ctx antlr.ParserRuleContext, pipeline 
 		b.budget.reserveMetadata(1, 0)
 		scope.FormalOrdinal = &ordinal
 		scope.ParameterFields = cloneBindingColumns(actual.fields, b.budget)
-		b.current[pipeline] = id
-		return true
+		return id, true
 	}
 	if found && !binding.tabular && !binding.function {
 		id := b.scope(pipeline, "opaque", "", name, nil, nil)
-		b.current[pipeline] = id
 		b.flow.Complete = false
 		b.budget.reserveMetadataStrings(1, "unsupported_binding_dataflow", "source binding has no proven tabular view")
 		b.flow.Diagnostics = append(b.flow.Diagnostics, DataflowDiagnostic{Code: "unsupported_binding_dataflow", Message: "source binding has no proven tabular view"})
-		return true
+		return id, true
 	}
 	target, invocation, handled := c.evaluate(tokens, nil)
 	if !handled && !found && isKQLNameToken(tokens[0]) && len(tokens) > 1 && tokens[1].GetTokenType() == KQLLexerLPAREN {
@@ -710,18 +752,17 @@ func (b *kqlDataflowBuilder) bindingInput(ctx antlr.ParserRuleContext, pipeline 
 		if tokens[0].GetTokenType() != KQLLexerQUOTED_IDENTIFIER {
 			switch strings.ToLower(name) {
 			case "table", "database", "cluster", "workspace", "app", "materialize":
-				return false
+				return "", false
 			}
 		}
 		id := b.scope(pipeline, "opaque", "", name, nil, nil)
-		b.current[pipeline] = id
 		b.flow.Complete = false
 		b.budget.reserveMetadataStrings(1, "unsupported_binding_dataflow", "source call declaration ownership is unresolved")
 		b.flow.Diagnostics = append(b.flow.Diagnostics, DataflowDiagnostic{Code: "unsupported_binding_dataflow", Message: "source call declaration ownership is unresolved"})
-		return true
+		return id, true
 	}
 	if !handled {
-		return false
+		return "", false
 	}
 	mode := "reference"
 	if target == nil {
@@ -748,9 +789,16 @@ func (b *kqlDataflowBuilder) bindingInput(ctx antlr.ParserRuleContext, pipeline 
 			}
 		}
 	}
-	b.current[pipeline] = id
-	return true
+	return id, true
 }
+func (b *kqlDataflowBuilder) bindingInput(ctx antlr.ParserRuleContext, pipeline int) bool {
+	id, ok := b.resolveBindingInput(ctx, pipeline)
+	if ok {
+		b.current[pipeline] = id
+	}
+	return ok
+}
+
 func (b *kqlDataflowBuilder) invokeStage(ctx *TabularOperatorContext, stage DataflowStage, info dataflowOperatorInfo, owner int) bool {
 	if ctx.InvokeOperator() == nil || b.extractor.bindingContext == nil {
 		return false

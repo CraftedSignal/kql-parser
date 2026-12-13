@@ -25,7 +25,7 @@ func TestPortableFallbackScansReferencedMaterializeLets(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			result := ExtractConditions(tc.query)
-			owned := tc.name != "union source"
+			owned := true
 			if owned {
 				if result.BindingGraph == nil || len(result.BindingGraph.Invocations) == 0 || len(result.Errors) > 0 || containsConditionField(result.Conditions, "X") || !result.ExpressionIncomplete || result.Expression != nil {
 					t.Fatalf("materialize predicate needs an owned body and withheld whole-query formula: %+v", result)

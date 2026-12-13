@@ -104,7 +104,7 @@ func TestUsedTabularUDFHasInvocationOwnershipOrExplicitDiagnostic(t *testing.T) 
 				"analyze":         {semantic.Errors, semantic.Dataflow, semantic.DataSources, semantic.BindingGraph != nil && len(semantic.BindingGraph.Invocations) > 0},
 				"analyze context": {semanticContext.Errors, semanticContext.Dataflow, semanticContext.DataSources, semanticContext.BindingGraph != nil && len(semanticContext.BindingGraph.Invocations) > 0},
 			} {
-				unownedRoot := name == "union bare" || strings.HasPrefix(name, "direct in ")
+				unownedRoot := strings.HasPrefix(name, "direct in ")
 				if unownedRoot {
 					if got.graph || got.flow != nil || !strings.Contains(strings.Join(got.errors, " "), "unsupported tabular user-defined function") {
 						t.Errorf("%s unrepresented source must retain explicit ownership diagnostic: errors=%v flow=%+v", api, got.errors, got.flow)

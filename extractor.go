@@ -196,6 +196,7 @@ type conditionExtractor struct {
 	budget              *parseBudget
 	dataflowOperators   map[*TabularOperatorContext]dataflowOperatorInfo
 	dataflowPipelines   map[*TabularExpressionContext]int
+	dataflowUnionTables map[*UnionTableContext]int
 	implicitInputStages map[*TabularExpressionContext]int
 	mvApplyStageIDs     map[int]string
 	partitionStageIDs   map[int]string
@@ -511,7 +512,7 @@ func normalizeBudgetedMetadata(query string, strict bool, budget *parseBudget, m
 		budget.input(normalized)
 	}
 	if metadata != nil {
-		normalized = inlineLetConstantsWithSource(normalized, extractLetStatements(normalized, budget), budget, metadata.typed, kqlRecorder(metadata, budget))
+		normalized = inlineLetConstantsWithCaptured(normalized, extractLetStatements(normalized, budget), metadata.capturedConstants, budget, metadata.typed, kqlRecorder(metadata, budget))
 	} else {
 		normalized = inlineLetConstants(normalized, extractLetStatements(normalized, budget), budget)
 	}
@@ -7151,6 +7152,9 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	mvApplyCandidates := authoredMvApplyScopeCandidates(mappedSource, budget)
 	normalization := &kqlNormalizationMetadata{selectorPreflight: selectorInventory}
 	normalization.mapped = mappedSource
+	if source.Binding != nil && source.OmitLetDeclarations {
+		normalization.capturedConstants = source.Binding.capturedConstants(query, rawStream.GetAllTokens())
+	}
 	if len(source.Inherited) > 0 {
 		normalization.typed = &typedProtection{markers: source.Inherited}
 	}
@@ -7436,6 +7440,14 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 			bindingAnalysis = source.Binding.session.analysis
 		}
 		referencedLets, unresolvedLetReferences := rootReferencedLetBindings(tree, letStatements, usedTabularFunctions, budget, represented, bindingAnalysis)
+		// Opaque filtering operators remain relevant after their body acquires
+		// ownership; only portable fallback candidates are removed below.
+		budget.reserveWork(len(referencedLets))
+		reachableLets := make(map[int]bool, len(referencedLets))
+		for index, referenced := range referencedLets {
+			budget.step()
+			reachableLets[index] = referenced
+		}
 		if source.Binding != nil {
 			source.Binding.omitOwnedLetCandidates(referencedLets)
 
@@ -7443,7 +7455,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 
 		for index, binding := range letStatements {
 			budget.step()
-			if referencedLets[index] {
+			if reachableLets[index] {
 				stream := preflight(binding.Expression, budget, false, &errorListener{budget: budget})
 				if hasFindInputFilters(stream.GetAllTokens(), 0, letStatements, index, budget) {
 					findInputExpressionIncomplete = true
@@ -7457,10 +7469,10 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 				}
 			}
 		}
-		if referencedLetHasMvApplySubqueryFilters(letStatements, referencedLets, budget) {
+		if referencedLetHasMvApplySubqueryFilters(letStatements, reachableLets, budget) {
 			mvApplyExpressionIncomplete = true
 		}
-		if referencedLetHasOpaquePartitionFilters(letStatements, referencedLets, budget) {
+		if referencedLetHasOpaquePartitionFilters(letStatements, reachableLets, budget) {
 			partitionExpressionIncomplete = true
 		}
 		letPortablePredicates := portableLetPredicates(letStatements, query, referencedLets, budget)
@@ -8571,6 +8583,11 @@ func (e *conditionExtractor) EnterUnionTable(ctx *UnionTableContext) {
 			source = e.authoredPipelineSource(ctx)
 		}
 		e.pushPipeline("union", source, ctx.TableName().GetText())
+		if e.dataflowUnionTables == nil {
+			e.dataflowUnionTables = make(map[*UnionTableContext]int)
+		}
+		e.budget.reserveMetadata(1, 0)
+		e.dataflowUnionTables[ctx] = e.currentPipeline()
 		if len(ctx.AllPostfixOperator()) == 0 && e.isAuthoredAsSource(ctx.TableName()) {
 			if e.sourceAliasPipelines == nil {
 				e.sourceAliasPipelines = make(map[int]bool)
@@ -9960,6 +9977,7 @@ func (e *conditionExtractor) handleInOperator(field string, exprList IExpression
 	if source, binding := e.typed.listOrigin(items); binding != "" {
 		cond.RHS.Source, cond.RHS.Binding = source, binding
 	}
+	cond.ValueReference = e.typed.wholeListBinding(exprList)
 	if expressions := exprList.AllExpression(); len(expressions) == 1 {
 		if operand := e.applyAuthoredKQLOperand(recognizeKQLOperand(expressions[0], e.budget), expressions[0]); operand.reference {
 			cond.ValueReference = operand.text
@@ -11984,7 +12002,9 @@ func referencedLetHasOpaquePartitionFilters(bindings []LetStatement, referenced 
 			continue
 		}
 		lexerErrors := &errorListener{budget: budget}
-		stream := preflight(binding.Expression, budget, true, lexerErrors)
+		// The reachable declaration has already contributed its tokens. Charge
+		// this diagnostic scan as work, without charging them a second time.
+		stream := preflight(binding.Expression, budget, false, lexerErrors)
 		if partitionBodyHasOpaqueFilters(stream.GetAllTokens(), 0, budget) {
 			return true
 		}
