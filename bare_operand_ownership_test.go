@@ -2,9 +2,32 @@ package kql
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 )
+
+func TestCapturedListIgnoresFieldOnlyNameForWorkBudget(t *testing.T) {
+	for _, field := range []string{"XYZ", "IOC"} {
+		query := fmt.Sprintf("let IOC=dynamic([%s]); let H=T|extend %s=1|where X==1; union %s", strings.Repeat("1,", 1800)+"1", field, strings.TrimSuffix(strings.Repeat("H,", 80), ","))
+		for _, value := range allQueryAPIs(query) {
+			root := legacyParseResult(t, value)
+			if len(root.Errors) != 0 || root.BindingGraph == nil || len(root.BindingGraph.Invocations) != 80 {
+				t.Fatalf("field %s caused unrelated captured literal work: errors=%v graph=%v", field, root.Errors, root.BindingGraph != nil)
+			}
+		}
+	}
+}
+
+func TestCapturedScalarComparisonStillNormalizes(t *testing.T) {
+	for _, value := range allQueryAPIs(`let Term="needle"; let H=T|where X contains Term; union H`) {
+		body := legacyOwnedBody(t, value, "H")
+		if len(body.Conditions) != 1 || body.Conditions[0].Field != "X" || body.Conditions[0].Operator != "contains" || body.Conditions[0].Value != "needle" || body.Conditions[0].RHS == nil || body.Conditions[0].RHS.Binding != "Term" {
+			t.Fatalf("captured comparison lost literal provenance: %+v", body)
+		}
+	}
+}
 
 func TestBareOperandOwnsLetFilter(t *testing.T) {
 	for _, q := range []string{`let L=T | where A==1; U | join L on K`, `let L=T | where A==1; U | where B==2 | union L`} {

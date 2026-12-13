@@ -23,7 +23,7 @@
     "let_opaque_dependency_test.go": "2d29ac0add8af0da5b8c10dd376eb23862163495e896b72bf9691558c4f25b9b",
     "docs/superpowers/specs/2026-12-12-invocation-dataflow.md": "cf9fcc5396bd5cece1f9a30b049a5e8a3ffcf50496398261f8abd72c8f6fdbc5",
     "invocation_api_contract_test.go": "59015f1ff9853f0c5251c634d765ad5e3af529ac9516518a6174271e196571a9",
-    "bare_operand_ownership_test.go": "10d9ca5ac0d1db3e3ba6ccd2ae78854a9cea643fe3d7a5f8f803de001082cdf4",
+    "bare_operand_ownership_test.go": "33fa3268d8bcb160eb3c10fd822aa10d4939f64280a70879960a8042b0fdc2ad",
     "invocation_integration_test.go": "730ef4b924e0744f8c2d4c985e821b8569db25ab9d6dfd969e842b94222c7d46",
     "invocation_validation_test.go": "c13cad61c9beef06e30b7e5f0daf21bed7df8c4d7ad3dff896402baf3dd0673e",
     "tools/kusto-reference-oracle/check-invocation-contract.cjs": "5fed69a72d3c5aeda25a8d2ad317d81c7ebae2ea1007589c44a50d2699f73e6c",

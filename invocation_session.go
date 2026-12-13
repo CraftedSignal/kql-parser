@@ -272,11 +272,8 @@ func (c *kqlBindingContext) capturedConstants(query string, tokens []antlr.Token
 	}
 	seen := make(map[string]bool)
 	var constants map[string]letConstant
-	for _, token := range tokens {
+	for _, token := range capturedConstantOperandTokens(tokens, b) {
 		b.step()
-		if token.GetChannel() != antlr.TokenDefaultChannel || token.GetTokenType() != KQLLexerIDENTIFIER {
-			continue
-		}
 		name := token.GetText()
 		if seen[name] {
 			continue
@@ -306,6 +303,54 @@ func (c *kqlBindingContext) capturedConstants(query string, tokens []antlr.Token
 		constants[name] = constant
 	}
 	return constants
+}
+
+// capturedConstantOperandTokens is a cost filter only. The existing constant
+// substitution preflight still proves scope and complete list safety.
+func capturedConstantOperandTokens(tokens []antlr.Token, budget *parseBudget) []antlr.Token {
+	var significant []antlr.Token
+	for _, token := range tokens {
+		budget.step()
+		if token.GetChannel() == antlr.TokenDefaultChannel && token.GetTokenType() != antlr.TokenEOF {
+			budget.reserveWork(1)
+			significant = append(significant, token)
+		}
+	}
+	type frame struct {
+		open int
+		list bool
+	}
+	var stack []frame
+	var candidates []antlr.Token
+	for i, token := range significant {
+		budget.step()
+		typ := token.GetTokenType()
+		if typ == KQLLexerIDENTIFIER && i > 0 {
+			previous := significant[i-1]
+			comparison := letComparisonOperators[strings.ToLower(previous.GetText())] || previous.GetTokenType() == KQLLexerMATCHES_REGEX
+			listItem := false
+			if len(stack) > 0 && i+1 < len(significant) {
+				f := stack[len(stack)-1]
+				prevType, nextType := previous.GetTokenType(), significant[i+1].GetTokenType()
+				listItem = f.list && (i-1 == f.open || prevType == KQLLexerCOMMA) && (nextType == KQLLexerCOMMA || nextType == KQLLexerRPAREN)
+			}
+			if comparison || listItem {
+				budget.reserveWork(1)
+				candidates = append(candidates, token)
+			}
+		}
+		switch typ {
+		case KQLLexerLPAREN, KQLLexerLBRACKET, KQLLexerLBRACE:
+			list := typ == KQLLexerLPAREN && i > 0 && letListOperators[strings.ToLower(significant[i-1].GetText())]
+			budget.reserveWork(1)
+			stack = append(stack, frame{open: i, list: list})
+		case KQLLexerRPAREN, KQLLexerRBRACKET, KQLLexerRBRACE:
+			if len(stack) > 0 {
+				stack = stack[:len(stack)-1]
+			}
+		}
+	}
+	return candidates
 }
 func (c *kqlBindingContext) tokens(ctx antlr.ParserRuleContext, owners *kqlSourceOwners) []antlr.Token {
 	span, ok := owners.contextSpan(ctx)
