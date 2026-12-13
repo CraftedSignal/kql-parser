@@ -486,6 +486,18 @@ func (s *BaseKQLParserListener) EnterDistinctColumns(ctx *DistinctColumnsContext
 // ExitDistinctColumns is called when production distinctColumns is exited.
 func (s *BaseKQLParserListener) ExitDistinctColumns(ctx *DistinctColumnsContext) {}
 
+// EnterDistinctItemList is called when production distinctItemList is entered.
+func (s *BaseKQLParserListener) EnterDistinctItemList(ctx *DistinctItemListContext) {}
+
+// ExitDistinctItemList is called when production distinctItemList is exited.
+func (s *BaseKQLParserListener) ExitDistinctItemList(ctx *DistinctItemListContext) {}
+
+// EnterDistinctItem is called when production distinctItem is entered.
+func (s *BaseKQLParserListener) EnterDistinctItem(ctx *DistinctItemContext) {}
+
+// ExitDistinctItem is called when production distinctItem is exited.
+func (s *BaseKQLParserListener) ExitDistinctItem(ctx *DistinctItemContext) {}
+
 // EnterCountOperator is called when production countOperator is entered.
 func (s *BaseKQLParserListener) EnterCountOperator(ctx *CountOperatorContext) {}
 

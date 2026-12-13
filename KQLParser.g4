@@ -662,6 +662,16 @@ distinctOperator
 distinctColumns
     : identifierOrWildcardList
     | STAR
+    | distinctItemList
+    ;
+
+distinctItemList
+    : distinctItem (COMMA distinctItem)*
+    ;
+
+distinctItem
+    : expression
+    | columnName ASSIGN expression
     ;
 
 // -----------------------------------------------------------------------------

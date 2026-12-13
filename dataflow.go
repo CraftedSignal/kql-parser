@@ -111,8 +111,9 @@ func buildKQLDataflow(tree antlr.Tree, owners *kqlSourceOwners, extractor *condi
 	budget.reserveMetadata(1, 0)
 	b := &kqlDataflowBuilder{flow: &QueryDataflow{Complete: true}, extractor: extractor, owners: owners, budget: budget, current: make(map[int]string), opaqueInputs: make(map[int]bool), aliasInputs: make(map[int]bool), stageByPosition: make(map[dataflowOperatorInfo]int), stageBySearch: make(map[ISearchOperatorContext]int), stageByOwner: make(map[int]int), tombstones: make(map[int]bool), ownerPipeline: make(map[int]int), lastPipeStage: make(map[int]int), bindingSources: make(map[string]string)}
 	if extractor.bindingContext != nil {
-		budget.reserveWork(1)
+		budget.reserveWork(2)
 		extractor.bindingContext.session.flows[extractor.bindingContext.path] = b.flow
+		extractor.bindingContext.session.bindingSources[b.flow] = b.bindingSources
 	}
 	for pipeline := range extractor.sourceAliasPipelines {
 		budget.step()
@@ -503,7 +504,7 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 		stage.Effect = "opaque"
 	case ctx.ExtendOperator() != nil:
 		stage.Effect = "assign"
-	case ctx.ProjectOperator() != nil:
+	case ctx.ProjectOperator() != nil || ctx.DistinctOperator() != nil:
 		stage.Effect = "project"
 	case ctx.ProjectRenameOperator() != nil:
 		stage.Effect = "rename"
@@ -554,17 +555,15 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 	case "project":
 		if projection := ctx.ProjectOperator(); projection != nil {
 			mode = "closed"
-			if projection.ProjectItemList() == nil {
+			if projection.ProjectItemList() == nil || b.projectHasUnaliasedIntegerLiteral(projection.ProjectItemList()) {
 				stage.Effect = "opaque"
 				break
 			}
-			if b.projectHasUnaliasedIntegerLiteral(projection.ProjectItemList()) {
-				stage.Effect = "opaque"
-				break
-			}
+			var outputs []explicitOutput
+			seen := map[string]bool{}
 			for _, item := range projection.ProjectItemList().AllProjectItem() {
 				b.budget.step()
-				if item.Expression() == nil || unrepresentedTupleFunctionOutput(item.Expression(), b.budget) {
+				if item.Expression() == nil {
 					stage.Effect = "opaque"
 					break
 				}
@@ -575,17 +574,117 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 				if !ok {
 					sourceAbort("project expression lacks authored source")
 				}
-				if item.ColumnName() != nil {
-					b.addExpressionBinding(&stage, b.authoredIdentifier(item.ColumnName()), expression, input, item.Expression())
-				} else if b.extractor.typed != nil && b.extractor.typed.hasOpaqueReference(item.Expression()) {
-					stage.Effect = "opaque"
-					break
-				} else if text := item.Expression().GetText(); isValidFieldName(text) || decodeKQLIdentifier(text, b.budget) != text {
-					b.addBinding(&stage, b.authoredIdentifier(item.Expression()), "passthrough", expression, input)
+				alias := item.ColumnName() != nil
+				name := ""
+				if alias {
+					name = b.authoredIdentifier(item.ColumnName())
 				} else {
+					name = b.authoredIdentifier(item.Expression())
+				}
+				out, ok := b.planExplicitOutput(name, expression, input, item.Expression(), alias)
+				if !ok || seen[out.field] {
 					stage.Effect = "opaque"
 					break
 				}
+				seen[out.field] = true
+				outputs = appendTemporary(outputs, b.budget, out)
+			}
+			if stage.Effect != "opaque" {
+				b.publishExplicitOutputs(&stage, input, outputs)
+			}
+		} else if distinct := ctx.DistinctOperator(); distinct != nil {
+			columns := distinct.DistinctColumns()
+			if columns == nil {
+				stage.Effect = "opaque"
+				break
+			}
+			if columns.STAR() != nil {
+				stage.Effect = "retain"
+				break
+			}
+			var outputs []explicitOutput
+			seen := map[string]bool{}
+			add := func(out explicitOutput, ok bool) bool {
+				if !ok || seen[out.field] {
+					return false
+				}
+				seen[out.field] = true
+				outputs = appendTemporary(outputs, b.budget, out)
+				return true
+			}
+			if list := columns.IdentifierOrWildcardList(); list != nil {
+				selectors, wild, ok := b.projectionSelectors(list)
+				if !ok {
+					stage.Effect = "opaque"
+					break
+				}
+				if wild && len(selectors) == 1 && selectors[0].prefix == "" && selectors[0].suffix == "" {
+					stage.Effect = "retain"
+					break
+				}
+				if wild {
+					stage.Effect = "opaque"
+					break
+				}
+				index := 0
+				for _, child := range list.GetChildren() {
+					var authored string
+					var ok bool
+					switch node := child.(type) {
+					case IIdentifierOrWildcardContext:
+						authored, ok = b.owners.authoredContext(node, b.budget)
+					case antlr.TerminalNode:
+						if node.GetSymbol().GetTokenType() != KQLParserQUOTED_IDENTIFIER {
+							continue
+						}
+						authored, ok = b.owners.authoredToken(node.GetSymbol(), b.budget)
+					default:
+						continue
+					}
+					if !ok || index >= len(selectors) {
+						stage.Effect = "opaque"
+						break
+					}
+					out, valid := b.planExplicitOutput(selectors[index].exact, authored, input, nil, false)
+					index++
+					if !add(out, valid) {
+						stage.Effect = "opaque"
+						break
+					}
+				}
+				if index != len(selectors) {
+					stage.Effect = "opaque"
+				}
+			} else if list := columns.DistinctItemList(); list != nil {
+				for _, item := range list.AllDistinctItem() {
+					if item.Expression() == nil {
+						stage.Effect = "opaque"
+						break
+					}
+					expression, ok := b.owners.rhsSource(item)
+					if !ok {
+						expression, ok = b.owners.authoredContext(item.Expression(), b.budget)
+					}
+					if !ok {
+						sourceAbort("distinct expression lacks authored source")
+					}
+					alias := item.ColumnName() != nil
+					name := ""
+					if alias {
+						name = b.authoredIdentifier(item.ColumnName())
+					}
+					out, ok := b.planExplicitOutput(name, expression, input, item.Expression(), alias)
+					if !add(out, ok) {
+						stage.Effect = "opaque"
+						break
+					}
+				}
+			} else {
+				stage.Effect = "opaque"
+			}
+			if stage.Effect != "opaque" {
+				mode = "closed"
+				b.publishExplicitOutputs(&stage, input, outputs)
 			}
 		} else if away := ctx.ProjectAwayOperator(); away != nil {
 			var ok bool
@@ -717,6 +816,10 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 		// A partially processed rename or projection is not a proven output.
 		// Roll removals back with bindings before publishing the opaque scope.
 		removed = nil
+		for _, binding := range b.flow.Bindings[firstBinding:] {
+			b.budget.step()
+			delete(b.bindingSources, binding.ID)
+		}
 		b.flow.Bindings = b.flow.Bindings[:firstBinding]
 		b.diagnostic(&stage, "unsupported_stage_dataflow", "unrepresented "+stage.Command+" output")
 	} else if stage.Effect == "project" && mode == "closed" || stage.Effect == "aggregate" {
@@ -1095,7 +1198,11 @@ func (b *kqlDataflowBuilder) annotate(conditions []Condition) {
 			if binding.Kind == "generated" {
 				condition.SourceField = ""
 			} else if condition.IsComputed {
-				if sourceField, found := b.bindingSources[binding.ID]; found && bindingFlow == b.flow {
+				sources := b.bindingSources
+				if bindingFlow != b.flow {
+					sources = b.extractor.bindingContext.session.bindingSources[bindingFlow]
+				}
+				if sourceField, found := sources[binding.ID]; found {
 					condition.SourceField = sourceField
 				} else {
 					condition.SourceField = sourceFieldForBinding(binding.Expression)
@@ -1247,6 +1354,7 @@ func cloneQueryDataflow(flow *QueryDataflow, budget *parseBudget) *QueryDataflow
 	}
 	budget.reserveMetadataStrings(1, flow.OutputScopeID)
 	copy := &QueryDataflow{Complete: flow.Complete, OutputScopeID: flow.OutputScopeID}
+
 	if len(flow.Scopes) > 0 {
 		budget.reserveMetadata(len(flow.Scopes), 0)
 		copy.Scopes = make([]FieldScope, len(flow.Scopes))

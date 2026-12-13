@@ -236,6 +236,9 @@ type conditionExtractor struct {
 	searchOrder         []ISearchOperatorContext
 	inSearch            int
 	letNames            map[string]bool
+	roleTokens          []antlr.Token
+	roleAnalysis        *kqlDeclarationAnalysis
+	roleScopeBuilt      bool
 	ambiguousLets       map[string]bool
 	membership          *membershipProtection
 	typed               *typedProtection
@@ -864,9 +867,6 @@ func normalizeBudgetedMetadata(query string, strict bool, budget *parseBudget, m
 	budget.input(normalized)
 	budget.step()
 
-	// Normalize distinct clauses: distinct a, tostring(b) -> distinct a, b
-	// The grammar doesn't support function calls in distinct column lists
-	normalized = normalizeDistinctColumns(normalized, kqlRecorder(metadata, budget))
 	budget.input(normalized)
 	budget.step()
 
@@ -7243,6 +7243,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	}
 	var usedTabularFunctions *tabularUDFUsage
 	allDefinitionTokens := rawStream.GetAllTokens()
+	extractor.roleTokens = allDefinitionTokens
 	rawTokens, hasFunctionCandidate := tabularUDFDefinitionTokens(allDefinitionTokens, budget)
 	hasToScalarCandidate := false
 	for _, token := range allDefinitionTokens {

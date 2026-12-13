@@ -71,7 +71,8 @@ func assertQuotedSelectorModel(t *testing.T, r *ParseResult, command, source, na
 	if selected == nil || selected.Source != command+" "+source {
 		t.Fatalf("authored selector source lost: %+v", r.Dataflow)
 	}
-	if command == "project-away" {
+	switch command {
+	case "project-away":
 		if !r.Dataflow.Complete || selected.Effect != "project" {
 			t.Fatalf("exact removal incomplete: %+v", r.Dataflow)
 		}
@@ -87,12 +88,10 @@ func assertQuotedSelectorModel(t *testing.T, r *ParseResult, command, source, na
 		if len(r.Conditions) != 1 || r.Conditions[0].Field != "Keep" || r.Conditions[0].FieldBinding == nil || r.Conditions[0].FieldBinding.Kind != "binding" {
 			t.Fatalf("unaffected binding lost: %+v", r.Conditions)
 		}
-	} else if command == "project-keep" {
+	case "project-keep", "distinct":
 		if !r.Dataflow.Complete || selected.Effect != "project" || len(r.Conditions) != 1 || r.Conditions[0].FieldBinding == nil || r.Conditions[0].FieldBinding.Kind != "binding" {
 			t.Fatalf("keep binding lost: %+v", r)
 		}
-	} else if r.Dataflow.Complete || selected.Effect != "opaque" || len(r.Dataflow.Diagnostics) == 0 {
-		t.Fatalf("opaque %s falsely certified: %+v", command, r.Dataflow)
 	}
 }
 

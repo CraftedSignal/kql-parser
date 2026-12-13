@@ -238,6 +238,12 @@ type KQLParserVisitor interface {
 	// Visit a parse tree produced by KQLParser#distinctColumns.
 	VisitDistinctColumns(ctx *DistinctColumnsContext) interface{}
 
+	// Visit a parse tree produced by KQLParser#distinctItemList.
+	VisitDistinctItemList(ctx *DistinctItemListContext) interface{}
+
+	// Visit a parse tree produced by KQLParser#distinctItem.
+	VisitDistinctItem(ctx *DistinctItemContext) interface{}
+
 	// Visit a parse tree produced by KQLParser#countOperator.
 	VisitCountOperator(ctx *CountOperatorContext) interface{}
 

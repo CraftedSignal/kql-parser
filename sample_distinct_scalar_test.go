@@ -86,7 +86,7 @@ func TestSampleDistinctScalarNormalizationBoundaries(t *testing.T) {
 		}
 	}
 	got := NormalizeQueryForDebug(`T | distinct tostring(Name)`)
-	if !strings.Contains(got, `distinct Name`) {
+	if !strings.Contains(got, `distinct tostring(Name)`) {
 		t.Fatalf("ordinary distinct normalization changed: %q", got)
 	}
 }

@@ -1,0 +1,218 @@
+{
+  "reference_package": "@kusto/language-service-next",
+  "reference_version": "12.4.1",
+  "cases": [
+    {
+      "name": "single",
+      "query": "let T=datatable(A:string,B:string,['quoted field']:string)['a','b','q']; T | distinct A",
+      "intent": "Pinned static distinct output and lexical binding control",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "A:string"
+      ]
+    },
+    {
+      "name": "reversed",
+      "query": "let T=datatable(A:string,B:string,['quoted field']:string)['a','b','q']; T | distinct B, A",
+      "intent": "Pinned static distinct output and lexical binding control",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "B:string",
+        "A:string"
+      ]
+    },
+    {
+      "name": "star",
+      "query": "let T=datatable(A:string,B:string,['quoted field']:string)['a','b','q']; T | distinct *",
+      "intent": "Pinned static distinct output and lexical binding control",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "A:string",
+        "B:string",
+        "quoted field:string"
+      ]
+    },
+    {
+      "name": "quoted",
+      "query": "let T=datatable(A:string,B:string,['quoted field']:string)['a','b','q']; T | distinct ['quoted field']",
+      "intent": "Pinned static distinct output and lexical binding control",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "quoted field:string"
+      ]
+    },
+    {
+      "name": "unknown",
+      "query": "let T=datatable(A:string,B:string,['quoted field']:string)['a','b','q']; T | distinct Missing",
+      "intent": "Pinned static distinct output and lexical binding control",
+      "syntax_diagnostics": [],
+      "diagnostics": [
+        "KS142"
+      ],
+      "columns": null
+    },
+    {
+      "name": "repeated",
+      "query": "let T=datatable(A:string,B:string,['quoted field']:string)['a','b','q']; T | distinct A, A",
+      "intent": "Pinned static distinct output and lexical binding control",
+      "syntax_diagnostics": [],
+      "diagnostics": [
+        "KS171"
+      ],
+      "columns": null
+    },
+    {
+      "name": "computed",
+      "query": "let T=datatable(A:string,B:string,['quoted field']:string)['a','b','q']; T | distinct strcat(A, B)",
+      "intent": "Pinned static distinct output and lexical binding control",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "Column1:string"
+      ]
+    },
+    {
+      "name": "alias",
+      "query": "let T=datatable(A:string,B:string,['quoted field']:string)['a','b','q']; T | distinct Combined = strcat(A, B)",
+      "intent": "Pinned static distinct output and lexical binding control",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "Combined:string"
+      ]
+    },
+    {
+      "name": "formal-star",
+      "query": "let f=(T:(A:string)){T | distinct *}; datatable(A:string,B:string)['a','b'] | invoke f()",
+      "intent": "Pinned static distinct output and lexical binding control",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "A:string",
+        "B:string"
+      ]
+    },
+    {
+      "name": "formal-actual-only",
+      "query": "let f=(T:(A:string)){T | distinct B}; datatable(A:string,B:string)['a','b'] | invoke f()",
+      "intent": "Pinned static distinct output and lexical binding control",
+      "syntax_diagnostics": [],
+      "diagnostics": [
+        "KS142"
+      ],
+      "columns": null
+    },
+    {
+      "name": "scalar-let",
+      "query": "let A=1; datatable(B:string)['b'] | distinct A",
+      "intent": "Pinned static distinct output and lexical binding control",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "A:long"
+      ]
+    },
+    {
+      "name": "column-precedence",
+      "query": "let A=1; datatable(A:string,B:string)['a','b'] | distinct A",
+      "intent": "Pinned static distinct output and lexical binding control",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "A:string"
+      ]
+    },
+    {
+      "name": "scalar-formal",
+      "query": "let f=(T:(B:string), X:long){T | distinct X}; datatable(B:string)['b'] | invoke f(1)",
+      "intent": "Pinned static distinct output and lexical binding control",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "X:long"
+      ]
+    },
+    {
+      "name": "parenthesized",
+      "query": "datatable(A:string,B:string)['a','b'] | distinct (A)",
+      "intent": "Pinned static distinct output and lexical binding control",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "A:string"
+      ]
+    },
+    {
+      "name": "mixed-star",
+      "query": "datatable(A:string,B:string)['a','b'] | distinct *, A",
+      "intent": "Pinned static distinct output and lexical binding control",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "A:string",
+        "B:string",
+        "A1:string"
+      ]
+    },
+    {
+      "name": "prefix-glob",
+      "query": "datatable(A:string,B:string)['a','b'] | distinct A*",
+      "intent": "Pinned static distinct output and lexical binding control",
+      "syntax_diagnostics": [
+        "KS006"
+      ],
+      "diagnostics": [
+        "KS006"
+      ],
+      "columns": null
+    },
+    {
+      "name": "empty",
+      "query": "datatable(A:string,B:string)['a','b'] | distinct",
+      "intent": "Pinned static distinct output and lexical binding control",
+      "syntax_diagnostics": [
+        "KS006"
+      ],
+      "diagnostics": [
+        "KS006"
+      ],
+      "columns": null
+    },
+    {
+      "name": "as-alias",
+      "query": "datatable(A:string,B:string)['a','b'] | distinct A as Alias",
+      "intent": "Pinned static distinct output and lexical binding control",
+      "syntax_diagnostics": [
+        "KS005"
+      ],
+      "diagnostics": [
+        "KS005"
+      ],
+      "columns": null
+    },
+    {
+      "name": "project-scalar-let",
+      "query": "let A=1; print B=2 | project A",
+      "intent": "Pinned static distinct output and lexical binding control",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "A:long"
+      ]
+    },
+    {
+      "name": "project-column-precedence",
+      "query": "let A=1; print A='column' | project A",
+      "intent": "Pinned static distinct output and lexical binding control",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "columns": [
+        "A:string"
+      ]
+    }
+  ]
+}
