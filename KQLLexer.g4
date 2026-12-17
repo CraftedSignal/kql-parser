@@ -456,10 +456,6 @@ fragment HEX_DIGIT : [0-9a-fA-F] ;
 // -----------------------------------------------------------------------------
 
 // Regular identifier
-// Keep existing keyword token numbers stable. This contextual keyword also
-// remains available through the parser's identifier rule.
-REDUCE          : 'reduce' ;
-
 IDENTIFIER
     : [a-zA-Z_] [a-zA-Z0-9_]*
     ;

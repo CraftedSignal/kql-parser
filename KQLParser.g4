@@ -71,11 +71,12 @@ func (p *KQLParser) implicitInputAhead() bool {
     return false
 }
 
-// filter is a WHERE alias only in a tabular-operator position. Keeping it an
-// identifier token preserves scalar calls and columns named filter.
-func (p *KQLParser) filterOperatorAhead() bool {
+// Contextual operators remain identifier tokens outside operator positions.
+// Check the fixed width before materializing the token's text.
+func (p *KQLParser) contextualOperatorAhead(name string) bool {
     token := p.GetTokenStream().LT(1)
-    return token.GetTokenType() == KQLParserIDENTIFIER && token.GetText() == "filter"
+    return token != nil && token.GetTokenType() == KQLParserIDENTIFIER &&
+        token.GetStop()-token.GetStart()+1 == len(name) && token.GetText() == name
 }
 
 // This fixed-width check does not materialize arbitrary authored option text.
@@ -427,7 +428,7 @@ tabularOperator
 
 whereOperator
     : WHERE expression
-    | {p.filterOperatorAhead()}? IDENTIFIER expression
+    | {p.contextualOperatorAhead("filter")}? IDENTIFIER expression
     ;
 
 // -----------------------------------------------------------------------------
@@ -1486,7 +1487,7 @@ identifier
     | RANGE | PRINT | ASC | DESC | INNER | OUTER | LEFT | RIGHT
     | TRUE | FALSE | TYPE_STRING | TYPE_INT | TYPE_LONG | TYPE_BOOL
     | TYPE_DATETIME | TYPE_TIMESPAN | TYPE_DYNAMIC | TYPE_REAL | TYPE_DOUBLE
-    | TYPE_DECIMAL | TYPE_GUID | KIND | FROM | TO | REDUCE
+    | TYPE_DECIMAL | TYPE_GUID | KIND | FROM | TO
     ;
 
 identifierList
@@ -1512,6 +1513,6 @@ implicitInputOperators
 // output is deliberately handled by the existing opaque dataflow fallback.
 // Reuse the scalar named-option syntax without validating option domains.
 reduceOperator
-    : REDUCE (KIND ASSIGN identifier)? BY expression
+    : {p.contextualOperatorAhead("reduce")}? IDENTIFIER (KIND ASSIGN identifier)? BY expression
       (WITH externalDataOption (COMMA externalDataOption)*)?
     ;

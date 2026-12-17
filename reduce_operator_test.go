@@ -171,3 +171,86 @@ func TestReduceOperatorMalformedHeaders(t *testing.T) {
 		}
 	}
 }
+
+// A contextual operator must not bypass IDENTIFIER-only declaration, binding,
+// or selector roles. These expectations precede the lexical-role repair.
+func TestReduceContextualIdentifierRoles(t *testing.T) {
+	t.Run("unresolved parameter", func(t *testing.T) {
+		for _, value := range allQueryAPIs(`declare query_parameters(reduce:string); T | where S == reduce`) {
+			r := legacyParseResult(t, value)
+			if len(r.Errors) == 0 || !r.ExpressionIncomplete || r.Expression != nil || len(r.Conditions) != 0 || !reflect.DeepEqual(r.DataSources, []string{"T"}) {
+				t.Fatalf("unresolved reduce parameter became a field predicate: %+v", r)
+			}
+		}
+	})
+	for _, tc := range []struct {
+		name, query, rootField, rootValue string
+		bodies                            map[string]string
+		scalar                            bool
+	}{
+		{"let", `let reduce = T | where A == 1; reduce | where B == 2`, "B", "2", map[string]string{"reduce": "A"}, false},
+		{"let chain", `let reduce = T | where A == 1; let V = reduce | where B == 2; V | where C == 3`, "C", "3", map[string]string{"reduce": "A", "V": "B"}, false},
+		{"scalar formal function", `let reduce = (x:string) { T | where S == x }; reduce("ok")`, "", "", map[string]string{"reduce": "S == x"}, true},
+		{"invoked function", `let reduce = (t:(A:long)) { t | where A == 1 }; T | invoke reduce()`, "", "", map[string]string{"reduce": "A"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, value := range allQueryAPIs(tc.query) {
+				r := legacyParseResult(t, value)
+				if len(r.Errors) != 0 || !reflect.DeepEqual(r.DataSources, []string{"T"}) || r.BindingGraph == nil || len(r.BindingGraph.Invocations) != len(tc.bodies) || r.Expression != nil || !r.ExpressionIncomplete {
+					t.Fatalf("reduce invocation/source ownership lost: %+v", r)
+				}
+				wantRoots := 0
+				if tc.rootField != "" {
+					wantRoots = 1
+				}
+				if len(r.Conditions) != wantRoots {
+					t.Fatalf("body filter leaked into root: %+v", r.Conditions)
+				}
+				if wantRoots == 1 {
+					c := r.Conditions[0]
+					if c.Field != tc.rootField || c.Operator != "==" || c.RHS == nil || c.RHS.Kind != OperandNumber || c.RHS.Value != tc.rootValue || c.Pipeline != 0 || c.PipeStage != 0 {
+						t.Fatalf("root filter lost: %+v", c)
+					}
+				}
+				for name, field := range tc.bodies {
+					body := legacyOwnedBody(t, value, name)
+					expression := body.Expression
+					if name == "V" {
+						// V owns B locally; the earlier reduce body's A remains
+						// separately owned, so their composite is withheld.
+						if body.Expression != nil || !body.ExpressionIncomplete || len(body.ExpressionFragments) != 1 {
+							t.Fatalf("nested invocation filter ownership lost: %+v", body)
+						}
+						expression = body.ExpressionFragments[0]
+					} else if body.ExpressionIncomplete {
+						t.Fatalf("independent body filter became incomplete: %+v", body)
+					}
+					if len(body.Errors) != 0 || expression == nil {
+						t.Fatalf("owned body filter lost: %+v", body)
+					}
+					if tc.scalar {
+						if len(body.Conditions) != 0 || body.Expression.Operator != BooleanScalar || body.Expression.Scalar == nil || body.Expression.Scalar.Text != field || body.Expression.Scalar.EnvironmentID == "" {
+							t.Fatalf("formal comparison must stay an owned scalar: %+v", body)
+						}
+						continue
+					}
+					wantValue := "1"
+					if name == "V" {
+						wantValue = "2"
+					}
+					if len(body.Conditions) != 1 || body.Conditions[0].Field != field || body.Conditions[0].Operator != "==" || body.Conditions[0].RHS == nil || body.Conditions[0].RHS.Kind != OperandNumber || body.Conditions[0].RHS.Value != wantValue || body.Conditions[0].Pipeline != 0 || body.Conditions[0].PipeStage != 0 || expression.Operator != BooleanCondition || expression.ConditionIndex != 0 {
+						t.Fatalf("independent body filter changed: %+v", body)
+					}
+				}
+			}
+		})
+	}
+	t.Run("spaced selector", func(t *testing.T) {
+		for _, value := range allQueryAPIs(`T | where tostring(reduce ["x"]) == "ok"`) {
+			r := legacyParseResult(t, value)
+			if len(r.Errors) != 0 || r.ExpressionIncomplete || r.Expression == nil || !reflect.DeepEqual(r.DataSources, []string{"T"}) || len(r.Conditions) != 0 || r.Expression.Operator != BooleanScalar || r.Expression.Scalar == nil || r.Expression.Scalar.Text != `tostring(reduce ["x"]) == "ok"` || r.Expression.Scalar.Pipeline != 0 || r.Expression.Scalar.PipeStage != 0 {
+				t.Fatalf("valid spaced reduce selector rejected: %+v", r)
+			}
+		}
+	})
+}
