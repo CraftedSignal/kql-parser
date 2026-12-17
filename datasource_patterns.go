@@ -424,15 +424,24 @@ func (s *sourcePatternScan) selector(text string, offset int) {
 		s.add(text[:end], offset, false)
 		return
 	}
-	// A datatable constructor owns its normalized DatatableResult surrogate.
-	// Protect only this authored source occurrence; a separately authored
-	// physical table with that name must remain in the inventory.
-	if strings.HasPrefix(text, "datatable") {
-		at, ok := letHeaderTrivia(text, len("datatable"), s.budget)
+	// Suppress only an authenticated constructor occurrence, never an authored
+	// table whose name happens to equal a normalized surrogate.
+	for _, command := range []string{"datatable", "externaldata"} {
+		if !strings.HasPrefix(text, command) {
+			continue
+		}
+		at, ok := letHeaderTrivia(text, len(command), s.budget)
 		if ok && at < len(text) && text[at] == '(' {
-			close := findMatchingParen(text, at)
+			close := findKQLMatchingParen(text, at, s.budget)
 			if close >= 0 {
-				_, end := membershipConstructorData(text, close+1, s.budget)
+				// The inventory's line-based fallback can supply only the schema
+				// line of a multiline constructor. The complete statement scan
+				// below owns that occurrence; this fragment proves no source span.
+				data := membershipSkipTrivia(text, close+1, s.budget)
+				if data >= len(text) {
+					return
+				}
+				_, _, end := membershipConstructorEnd(text, close+1, command == "externaldata", s.budget)
 				s.add(text[:end], offset, false)
 			}
 			return

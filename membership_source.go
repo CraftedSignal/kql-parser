@@ -487,63 +487,96 @@ func validateMembershipConstructor(rhs string, budget *parseBudget) int {
 		membershipFailure("empty tabular constructor schema")
 	}
 	positions := searchRuneBytes(rhs, budget)
-	dataStart, dataEnd := membershipConstructorData(rhs, positions[tokens[close].GetStop()+1], budget)
-	values := membershipSplitValues(rhs[dataStart+1:dataEnd-1], budget)
+	consumed, values := membershipConstructorTail(rhs, positions[tokens[close].GetStop()+1], kind == KQLLexerEXTERNALDATA, budget)
 	if kind == KQLLexerDATATABLE && len(values)%columns != 0 {
 		membershipFailure("incomplete datatable row")
+	}
+	if kind == KQLLexerDATATABLE {
+		for _, value := range values {
+			for _, token := range membershipTokens(value, budget) {
+				budget.step()
+				if token.GetTokenType() == KQLLexerPIPE || token.GetTokenType() == KQLLexerSEMICOLON {
+					membershipFailure("invalid constructor value")
+				}
+			}
+			validateMembershipQuery("T | where x == "+value, budget)
+		}
 	}
 	if kind == KQLLexerEXTERNALDATA && len(values) == 0 {
 		membershipFailure("externaldata needs a URI")
 	}
-	for _, value := range values {
-		budget.step()
-		if kind == KQLLexerEXTERNALDATA && !strings.HasPrefix(value, `@"`) && !strings.HasPrefix(value, `"`) && !strings.HasPrefix(value, `'`) {
-			membershipFailure("invalid externaldata URI")
+	// Any following pipeline/group bytes remain in the syntax buffer.
+	suffixTokens := membershipTokens(rhs[consumed:], budget)
+	if kind := suffixTokens[0].GetTokenType(); kind != antlr.TokenEOF && kind != KQLLexerPIPE && kind != KQLLexerRPAREN {
+		membershipFailure("invalid tabular constructor suffix")
+	}
+	return consumed
+}
+
+// One raw source boundary for normalization, membership validation and schema
+// recovery. The caller owns schema parsing and the allowed enclosing suffix.
+// membershipConstructorEnd discovers source boundaries without asserting URI
+// or option semantics. Inventory and normalization must retain even unsupported
+// constructor occurrences so declaration discovery never depends on admission.
+func membershipConstructorEnd(rhs string, afterSchema int, external bool, budget *parseBudget) (dataStart, dataEnd, end int) {
+	dataStart, dataEnd = membershipConstructorData(rhs, afterSchema, budget)
+	end = dataEnd
+	if !external {
+		return
+	}
+	next := membershipSkipTrivia(rhs, dataEnd, budget)
+	if next+4 <= len(rhs) && strings.EqualFold(rhs[next:next+4], "with") && (next+4 == len(rhs) || !isIdentChar(rhs[next+4])) {
+		open := membershipSkipTrivia(rhs, next+4, budget)
+		close := findKQLMatchingParen(rhs, open, budget)
+		if close < 0 {
+			membershipFailure("invalid externaldata options")
 		}
-		for _, token := range membershipTokens(value, budget) {
+		end = close + 1
+	}
+	return
+}
+
+func membershipConstructorTail(rhs string, afterSchema int, external bool, budget *parseBudget) (int, []string) {
+	dataStart, dataEnd, end := membershipConstructorEnd(rhs, afterSchema, external, budget)
+	values := membershipSplitValues(rhs[dataStart+1:dataEnd-1], budget)
+	if external {
+		for _, value := range values {
 			budget.step()
-			if token.GetTokenType() == KQLLexerPIPE || token.GetTokenType() == KQLLexerSEMICOLON {
-				membershipFailure("invalid constructor value")
+			at := membershipSkipTrivia(value, 0, budget)
+			token, ok := compoundStringAt(value, at, budget)
+			if !ok || !token.valid || membershipSkipTrivia(value, token.end, budget) != len(value) {
+				membershipFailure("invalid externaldata URI")
 			}
 		}
-		validateMembershipQuery("T | where x == "+value, budget)
 	}
-	// Tokenize the suffix independently from the trusted raw endpoint. No
-	// token that began inside the data can conceal bytes beyond that endpoint.
-	suffix := rhs[dataEnd:]
-	suffixTokens := membershipTokens(suffix, budget)
-	suffixPositions := searchRuneBytes(suffix, budget)
-	next, consumed := 0, dataEnd
-	if kind == KQLLexerEXTERNALDATA && suffixTokens[next].GetTokenType() == KQLLexerWITH {
-		if next+1 >= len(suffixTokens)-1 || suffixTokens[next+1].GetTokenType() != KQLLexerLPAREN {
+	if !external {
+		return dataEnd, values
+	}
+	// Tokenize only the already bounded option source.
+	if end > dataEnd {
+		next := membershipSkipTrivia(rhs, dataEnd, budget)
+		open := membershipSkipTrivia(rhs, next+4, budget)
+		options := membershipTokens(rhs[open:end], budget)
+		optionEnd := len(options) - 2 // closing paren before EOF
+		if optionEnd == 1 {
 			membershipFailure("invalid externaldata options")
 		}
-		optionEnd, _ := membershipParenEnd(suffixTokens, next+1, budget)
-		if optionEnd < 0 || optionEnd == next+2 {
-			membershipFailure("invalid externaldata options")
-		}
-		for j := next + 2; j < optionEnd; {
+		for j := 1; j < optionEnd; {
 			budget.step()
-			if j+2 >= optionEnd || !isSimpleIdentifier(suffixTokens[j].GetText()) || suffixTokens[j+1].GetTokenType() != KQLLexerASSIGN {
+			if j+2 >= optionEnd || !isSimpleIdentifier(options[j].GetText()) || options[j+1].GetTokenType() != KQLLexerASSIGN {
 				membershipFailure("invalid externaldata option")
 			}
-			validateMembershipQuery("T | where x == "+suffixTokens[j+2].GetText(), budget)
+			validateMembershipQuery("T | where x == "+options[j+2].GetText(), budget)
 			j += 3
 			if j < optionEnd {
-				if suffixTokens[j].GetTokenType() != KQLLexerCOMMA {
+				if options[j].GetTokenType() != KQLLexerCOMMA || j+1 == optionEnd {
 					membershipFailure("invalid externaldata option")
 				}
 				j++
 			}
 		}
-		consumed = dataEnd + suffixPositions[suffixTokens[optionEnd].GetStop()+1]
-		next = optionEnd + 1
 	}
-	if kind := suffixTokens[next].GetTokenType(); kind != antlr.TokenEOF && kind != KQLLexerPIPE && kind != KQLLexerRPAREN {
-		membershipFailure("invalid tabular constructor suffix")
-	}
-	// Any following pipeline/group/suffix bytes remain in the syntax buffer.
-	return consumed
+	return end, values
 }
 
 // Only whitespace and // line comments are constructor trivia. Block comments

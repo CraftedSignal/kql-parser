@@ -1602,6 +1602,24 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 				}
 			}
 			checkReference(condition.FieldBinding)
+			if ref := condition.FieldBinding; ref != nil && ref.Kind == "binding" && condition.SourceField != "" {
+				binding := bindings[ref.BindingID]
+				if ref.BindingQueryPath != "" {
+					target := index.resolve(current, ref.BindingQueryPath)
+					if target != nil && target.Dataflow != nil {
+						for _, candidate := range target.Dataflow.Bindings {
+							budget.step()
+							if candidate.ID == ref.BindingID {
+								binding = candidate
+								break
+							}
+						}
+					}
+				}
+				if binding.Kind == "generated" {
+					sourceAbort("generated field has physical source hint")
+				}
+			}
 			checkOperand(condition.RHS)
 		}
 		checkPayloadOwner := func(stageID, readScope string) {
@@ -1745,7 +1763,7 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 			budget.step()
 			if stage.Effect == "generate" {
 				scope := scopes[stage.OutputScopeID]
-				if stage.PipeStage != -1 || len(stage.Inputs) != 0 || !hasKQLSourceOperatorPrefix(stage.Source, stage.Command, budget) || stage.Command != "datatable" && stage.Command != "print" && stage.Command != "range" || scope.Mode != "closed" || scope.ParentID != "" || scope.Pipeline != stage.Pipeline || len(scope.BindingIDs) != len(stage.BindingIDs) || len(stage.BindingIDs) == 0 || scope.Target != nil || scope.Source != "" || len(scope.RemovedFields) != 0 {
+				if stage.PipeStage != -1 || len(stage.Inputs) != 0 || !hasKQLSourceOperatorPrefix(stage.Source, stage.Command, budget) || !constructorTypedSchema(stage.Command) && stage.Command != "print" && stage.Command != "range" || scope.Mode != "closed" || scope.ParentID != "" || scope.Pipeline != stage.Pipeline || len(scope.BindingIDs) != len(stage.BindingIDs) || len(stage.BindingIDs) == 0 || scope.Target != nil || scope.Source != "" || len(scope.RemovedFields) != 0 {
 					sourceAbort("invalid generated source stage")
 				}
 				seenFields := make(map[string]bool)
@@ -1753,7 +1771,7 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 				for ordinal, id := range stage.BindingIDs {
 					budget.step()
 					binding, ok := bindings[id]
-					if !ok || binding.StageID != stage.ID || binding.Kind != "generated" || binding.Ordinal != ordinal || binding.Field == "" || seenFields[binding.Field] || scope.BindingIDs[ordinal] != id || binding.InputScopeID != "" || stage.Command == "datatable" && (!constructorScalarType(binding.DeclaredType) || binding.Expression != "") || stage.Command != "datatable" && binding.DeclaredType != "" || stage.Command == "range" && (len(stage.BindingIDs) != 1 || binding.Expression != "") || stage.Command == "print" && binding.Expression == "" {
+					if !ok || binding.StageID != stage.ID || binding.Kind != "generated" || binding.Ordinal != ordinal || binding.Field == "" || seenFields[binding.Field] || scope.BindingIDs[ordinal] != id || binding.InputScopeID != "" || constructorTypedSchema(stage.Command) && (!constructorScalarType(binding.DeclaredType) || binding.Expression != "") || !constructorTypedSchema(stage.Command) && binding.DeclaredType != "" || stage.Command == "range" && (len(stage.BindingIDs) != 1 || binding.Expression != "") || stage.Command == "print" && binding.Expression == "" {
 						sourceAbort("invalid generated source binding")
 					}
 					seenFields[binding.Field] = true

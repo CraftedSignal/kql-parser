@@ -670,10 +670,11 @@ stage/command metadata to 128 KiB; exhaustion returns true. Opaque predicate
 text is never parsed or evaluated. Ordinary no-WHERE search/extend/project
 results remain false. These checks do not authenticate caller-supplied metadata.
 
-`datatable` constructs rows inside the query and does not add a physical
-`DatatableResult` datasource. Its normalization surrogate is excluded by
-source occurrence; a separately authored table named `DatatableResult` remains
-in the inventory, including beside constructors and inside tabular wrappers.
+`datatable` and `externaldata` define their columns inside the query and do
+not add physical `DatatableResult` or `ExtDataResult` datasources. Their
+normalization surrogates are excluded by source occurrence; separately authored
+tables with those names remain in the inventory, including beside constructors
+and inside tabular wrappers.
 
 `DataSources` preserves qualified bracketed table identities such as
 `database("D").['A B']`; normalized parser surrogates are excluded by source
@@ -1177,18 +1178,18 @@ for multiple outputs. STAR, deprecated spellings and unknown cardinalities
 remain unsupported. Each member retains the exact whole-call source and common
 input ownership; this adds provenance, not row-selection execution guarantees.
 
-`print`, `range`, and inline `datatable` sources create columns in the query.
+`print`, `range`, inline `datatable`, and `externaldata` sources declare columns in the query.
 Supported constructors have a source stage with `Effect: "generate"`, no
 rowset inputs, `PipeStage: -1`, and a closed output scope. Ordered bindings have
-`Kind: "generated"` and an empty `InputScopeID`. Datatable bindings retain
-their authored `declared_type`; explicitly named print bindings retain their
-scalar RHS in `expression`. The stage's `source` retains the full authored
+`Kind: "generated"` and an empty `InputScopeID`. Datatable and externaldata
+bindings retain their authored `declared_type`; explicitly named print bindings
+retain their scalar RHS in `expression`. The stage's `source` retains the full authored
 constructor. Datatable and range bindings do not invent a scalar expression
 for a column containing multiple generated rows.
 
-Static datatable schemas, a named range column, and print with explicit unique
-output names participate in projection and invocation lineage. Unnamed print
-outputs, duplicate names and unrepresented constructor shapes remain opaque
+Static datatable/externaldata schemas, a named range column, and print with
+explicit unique output names participate in projection and invocation lineage.
+Unnamed print outputs, duplicate names and unrepresented constructor shapes remain opaque
 with `unsupported_source_dataflow`. The graph describes column ownership,
 not type validation, coercion or row evaluation. Generated fields have no
 physical `SourceField`, and a generated `EventID` cannot prove a Windows event
@@ -1196,11 +1197,15 @@ type. Datatable rows remain authored text; schema completeness does not certify
 row-value syntax or constant expressions. Nested and join-child constructors
 retain their own source owners;
 union output lineage remains incomplete. Named tables, including a physical
-table named `DatatableResult` or quoted keyword names, retain their existing
-input semantics. This follows Microsoft's
+table named `DatatableResult` or `ExtDataResult`, or quoted keyword names,
+retain their existing input semantics. Externaldata URI lists and options remain
+authored syntax; no URI is fetched, and URI expression/query-parameter evaluation
+and storage authentication are outside this source-lineage model. This follows
+Microsoft's
 [`print`](https://learn.microsoft.com/en-us/kusto/query/print-operator),
-[`range`](https://learn.microsoft.com/en-us/kusto/query/range-operator), and
-[`datatable`](https://learn.microsoft.com/en-us/kusto/query/datatable-operator)
+[`range`](https://learn.microsoft.com/en-us/kusto/query/range-operator),
+[`datatable`](https://learn.microsoft.com/en-us/kusto/query/datatable-operator), and
+[`externaldata`](https://learn.microsoft.com/en-us/kusto/query/externaldata-operator)
 definitions. The pinned SDK checks static schemas and diagnostic boundaries;
 Go tests separately check binding ownership and nonphysical provenance.
 

@@ -55,7 +55,7 @@ func (e *conditionExtractor) analyzeConstructorSource(source ITabularSourceConte
 	} else if source.Datatable() != nil {
 		result.command = "datatable"
 	}
-	if result.command == "" && (source.TableName() == nil || source.GetText() != "DatatableResult") {
+	if result.command == "" && (source.TableName() == nil || source.GetText() != "DatatableResult" && source.GetText() != "ExtDataResult") {
 		return result
 	}
 	if e.sourceOwners == nil {
@@ -75,10 +75,17 @@ func (e *conditionExtractor) analyzeConstructorSource(source ITabularSourceConte
 		// of the lowered placeholder (which may also be an authored table name).
 		var found bool
 		first, found = e.constructorTokenStart(source)
-		if !found || first.GetTokenType() != KQLLexerDATATABLE {
+		if !found {
 			return kqlConstructorSource{}
 		}
-		result.command = "datatable"
+		switch first.GetTokenType() {
+		case KQLLexerDATATABLE:
+			result.command = "datatable"
+		case KQLLexerEXTERNALDATA:
+			result.command = "externaldata"
+		default:
+			return kqlConstructorSource{}
+		}
 	}
 	seen := make(map[string]bool)
 	add := func(name, typ, expression string) bool {
@@ -124,7 +131,7 @@ func (e *conditionExtractor) analyzeConstructorSource(source ITabularSourceConte
 		if source.Identifier() == nil || len(source.AllExpression()) != 3 || !add(e.authoredIdentifier(source.Identifier()), "", "") {
 			return result
 		}
-	case "datatable":
+	case "datatable", "externaldata":
 		if first == nil {
 			var found bool
 			first, found = e.constructorTokenStart(source)
@@ -138,7 +145,7 @@ func (e *conditionExtractor) analyzeConstructorSource(source ITabularSourceConte
 		saved := e.authoredStream.Index()
 		defer e.authoredStream.Seek(saved)
 		e.authoredStream.Seek(first.GetTokenIndex())
-		if e.authoredStream.LA(1) != KQLLexerDATATABLE {
+		if e.authoredStream.LA(1) != KQLLexerDATATABLE && e.authoredStream.LA(1) != KQLLexerEXTERNALDATA {
 			return result
 		}
 		e.authoredStream.Consume()
@@ -207,19 +214,22 @@ func (e *conditionExtractor) analyzeConstructorSource(source ITabularSourceConte
 			return result
 		}
 		relativeClose := offsets[close.GetStop()+1] - origin.Start
-		start, end := membershipConstructorData(text, relativeClose, e.budget)
+		end, values := membershipConstructorTail(text, relativeClose, result.command == "externaldata", e.budget)
 		if membershipSkipTrivia(text, end, e.budget) != len(text) {
 			return result
 		}
-		// The splitter establishes arity only. Rows remain authored provenance;
-		// this schema does not certify value syntax, type or execution.
-		values := membershipSplitValues(text[start+1:end-1], e.budget)
-		if len(result.columns) == 0 || len(values)%len(result.columns) != 0 {
+		// Row arity is relevant only to datatable. External URI count does not
+		// correspond to output columns; neither source establishes row values.
+		if len(result.columns) == 0 || result.command == "datatable" && len(values)%len(result.columns) != 0 || result.command == "externaldata" && len(values) == 0 {
 			return result
 		}
 	}
 	result.supported = len(result.columns) > 0
 	return result
+}
+
+func constructorTypedSchema(command string) bool {
+	return command == "datatable" || command == "externaldata"
 }
 
 func constructorScalarType(text string) bool {
