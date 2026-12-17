@@ -432,17 +432,16 @@ func (s *sourcePatternScan) selector(text string, offset int) {
 		}
 		at, ok := letHeaderTrivia(text, len(command), s.budget)
 		if ok && at < len(text) && text[at] == '(' {
-			close := findKQLMatchingParen(text, at, s.budget)
+			// Logical-line fallback may end after the schema or the WITH
+			// keyword. Its source offset still names the complete authored
+			// occurrence; discover the span there instead of admitting or
+			// rejecting a truncated fragment. Delimiters bound the constructor
+			// before any enclosing statement, branch or following pipeline.
+			authored := s.original[offset:]
+			close := findKQLMatchingParen(authored, at, s.budget)
 			if close >= 0 {
-				// The inventory's line-based fallback can supply only the schema
-				// line of a multiline constructor. The complete statement scan
-				// below owns that occurrence; this fragment proves no source span.
-				data := membershipSkipTrivia(text, close+1, s.budget)
-				if data >= len(text) {
-					return
-				}
-				_, _, end := membershipConstructorEnd(text, close+1, command == "externaldata", s.budget)
-				s.add(text[:end], offset, false)
+				_, _, end := membershipConstructorEnd(authored, close+1, command == "externaldata", s.budget)
+				s.add(authored[:end], offset, false)
 			}
 			return
 		}

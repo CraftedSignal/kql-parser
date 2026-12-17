@@ -203,3 +203,43 @@ func TestExternaldataValidatorRejectsCorruptSources(t *testing.T) {
 		})
 	}
 }
+
+func TestExternaldataOptionsContinuationNeighbors(t *testing.T) {
+	for _, tail := range []string{"with\n()", "with // options\n(format=)", "with\nformat='csv'", "with // missing options"} {
+		source := `externaldata(x:long)['u'] ` + tail
+		for _, query := range []string{source, `let X=` + source + `; X | where x==1`} {
+			t.Run(query, func(t *testing.T) {
+				r := ExtractConditions(query)
+				if len(r.Errors) == 0 && (r.Dataflow == nil || r.Dataflow.Complete) {
+					t.Fatalf("malformed full options certified: %+v", r)
+				}
+				queries := []*ParseResult{r}
+				if r.BindingGraph != nil {
+					for _, inv := range r.BindingGraph.Invocations {
+						if inv.Body != nil {
+							queries = append(queries, inv.Body)
+						}
+					}
+				}
+				for _, q := range queries {
+					if q.Dataflow != nil {
+						for _, b := range q.Dataflow.Bindings {
+							if b.Kind == "generated" {
+								t.Fatalf("malformed options published schema: %+v", q)
+							}
+						}
+					}
+				}
+			})
+		}
+	}
+	source := "externaldata(x:long)[URI] with // unsupported URI\n(format='csv')"
+	unused := ExtractConditions(`let X=` + source + `; T`)
+	if len(unused.Errors) != 0 || len(unused.LetStatements) != 1 || !reflect.DeepEqual(unused.DataSources, []string{"T"}) {
+		t.Fatalf("unsupported declaration discovery lost: %+v", unused)
+	}
+	reachable := ExtractConditions(`let X=` + source + `; X | where x==1`)
+	if len(reachable.Errors) != 0 || reachable.Dataflow == nil || reachable.Dataflow.Complete || reachable.BindingGraph == nil || len(reachable.BindingGraph.Invocations) != 1 || reachable.BindingGraph.Invocations[0].Complete {
+		t.Fatalf("unsupported source certification: %+v", reachable)
+	}
+}

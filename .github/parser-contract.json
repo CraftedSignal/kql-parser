@@ -60,8 +60,8 @@
     "predicate_binding_test.go": "abf69d2cf1cb8e6109dc41e415d8f09d51e2fa48d31432fa0ac5dae126a7d1f8",
     "predicate_wildcard_aggregate_test.go": "bffa909c9de70358b7ba46fa81af85baa96e2e83157c9c9911c977327e84b1e8",
     "expression.go": "1fe2656df60d022dafe41860f66efffae96fe53ed1eb591437a80ccae73c0763",
-    "externaldata_source_test.go": "b76978f34ef26d733ced507b1727f61671221034edd912c1918eaebab4fbd147",
-    "externaldata_api_test.go": "292efc15611530ab8c0359c1d59f9cbd832b758f3ae16bebff673dedd8b976ae"
+    "externaldata_source_test.go": "e8348044f88932fc88ca0b8b05951974964411c15626c5d513f522801020ae76",
+    "externaldata_api_test.go": "efbb1920a0bc61c7251acb253229f6ffdf868e8694c539a9613fa864ce3ee4df"
   },
   "capabilities": [
     {
@@ -142,6 +142,11 @@
           "path": "externaldata_api_test.go",
           "symbol": "TestExternaldataAcrossAPIs",
           "what_it_asserts": "Eight public APIs and typed JSON preserve authenticated externaldata source-owned typed columns, nested let predicate/projection identity, physical inventory and invocation body ownership without fetching URI data."
+        },
+        {
+          "path": "externaldata_api_test.go",
+          "symbol": "TestExternaldataOptionsContinuationAcrossAPIs",
+          "what_it_asserts": "Eight public paths preserve exact externaldata constructor ownership across newline/comment option continuations in direct, let and nested projected sources; an independent datatable control checks the authoritative projection read chain separately from legacy name hints."
         }
       ],
       "evidence_strength": [
