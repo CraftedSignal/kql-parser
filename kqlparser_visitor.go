@@ -615,4 +615,7 @@ type KQLParserVisitor interface {
 
 	// Visit a parse tree produced by KQLParser#implicitInputOperators.
 	VisitImplicitInputOperators(ctx *ImplicitInputOperatorsContext) interface{}
+
+	// Visit a parse tree produced by KQLParser#reduceOperator.
+	VisitReduceOperator(ctx *ReduceOperatorContext) interface{}
 }

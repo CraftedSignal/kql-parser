@@ -393,6 +393,7 @@ tabularOperator
     | topNestedOperator
     | takeOperator
     | distinctOperator
+    | reduceOperator
     | countOperator
     | joinOperator
     | unionOperator
@@ -1485,7 +1486,7 @@ identifier
     | RANGE | PRINT | ASC | DESC | INNER | OUTER | LEFT | RIGHT
     | TRUE | FALSE | TYPE_STRING | TYPE_INT | TYPE_LONG | TYPE_BOOL
     | TYPE_DATETIME | TYPE_TIMESPAN | TYPE_DYNAMIC | TYPE_REAL | TYPE_DOUBLE
-    | TYPE_DECIMAL | TYPE_GUID | KIND | FROM | TO
+    | TYPE_DECIMAL | TYPE_GUID | KIND | FROM | TO | REDUCE
     ;
 
 identifierList
@@ -1505,4 +1506,12 @@ scanStepAssignments
 // An operator pipeline is a distinct alternative, never a fabricated table.
 implicitInputOperators
     : tabularOperator (PIPE tabularOperator)*
+    ;
+
+// Reduction consumes a scalar expression, never a row-filter predicate. Its
+// output is deliberately handled by the existing opaque dataflow fallback.
+// Reuse the scalar named-option syntax without validating option domains.
+reduceOperator
+    : REDUCE (KIND ASSIGN identifier)? BY expression
+      (WITH externalDataOption (COMMA externalDataOption)*)?
     ;

@@ -818,3 +818,7 @@ func (v *BaseKQLParserVisitor) VisitScanStepAssignments(ctx *ScanStepAssignments
 func (v *BaseKQLParserVisitor) VisitImplicitInputOperators(ctx *ImplicitInputOperatorsContext) interface{} {
 	return v.VisitChildren(ctx)
 }
+
+func (v *BaseKQLParserVisitor) VisitReduceOperator(ctx *ReduceOperatorContext) interface{} {
+	return v.VisitChildren(ctx)
+}
