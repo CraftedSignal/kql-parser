@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "9cf1ce545d01c3601642892e09a7fc95e6efe8db57681afb29958407e44d46b9",
+    "README.md": "bf8a0191b32dcd0d9892ae49332ceea7fdf9fa4b4682f82abad00723374b1e12",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -56,10 +56,12 @@
     "property_postfix_api_test.go": "a3a863c2189ba24b9d4cc298ba9aec052d45a36c02f5023df6ea9914a82d46b4",
     "property_postfix_source_test.go": "70708dbe7c4b82af122f5284371477b4bdd53535940ea955938458218a03223f",
     "reference_identifiers.go": "417f6c1be10d33f937463452185eacc9d09ef47ce6df5577c1d05d41e7a092a3",
-    "predicate_binding_api_test.go": "ad1adc8921558329687ea456ba1e2139abcd0454abd7b3a6867a62c5f565dc59",
+    "predicate_binding_api_test.go": "ecb231b526bc67d33a834936c3a7bd51d67f25c20b51b6f2e18f08f9025f7523",
     "predicate_binding_test.go": "abf69d2cf1cb8e6109dc41e415d8f09d51e2fa48d31432fa0ac5dae126a7d1f8",
     "predicate_wildcard_aggregate_test.go": "bffa909c9de70358b7ba46fa81af85baa96e2e83157c9c9911c977327e84b1e8",
-    "expression.go": "1fe2656df60d022dafe41860f66efffae96fe53ed1eb591437a80ccae73c0763"
+    "expression.go": "1fe2656df60d022dafe41860f66efffae96fe53ed1eb591437a80ccae73c0763",
+    "externaldata_source_test.go": "e8348044f88932fc88ca0b8b05951974964411c15626c5d513f522801020ae76",
+    "externaldata_api_test.go": "efbb1920a0bc61c7251acb253229f6ffdf868e8694c539a9613fa864ce3ee4df"
   },
   "capabilities": [
     {
@@ -135,6 +137,16 @@
           "path": "wildcard_multiplication_api_test.go",
           "symbol": "TestWildcardMultiplicationOriginalAllAPIs",
           "what_it_asserts": "Eight public APIs and typed JSON retain both authored predicates, source and stage order, aggregate outputs, and downstream tuple binding for the original arithmetic query."
+        },
+        {
+          "path": "externaldata_api_test.go",
+          "symbol": "TestExternaldataAcrossAPIs",
+          "what_it_asserts": "Eight public APIs and typed JSON preserve authenticated externaldata source-owned typed columns, nested let predicate/projection identity, physical inventory and invocation body ownership without fetching URI data."
+        },
+        {
+          "path": "externaldata_api_test.go",
+          "symbol": "TestExternaldataOptionsContinuationAcrossAPIs",
+          "what_it_asserts": "Eight public paths preserve exact externaldata constructor ownership across newline/comment option continuations in direct, let and nested projected sources; an independent datatable control checks the authoritative projection read chain separately from legacy name hints."
         }
       ],
       "evidence_strength": [
@@ -198,6 +210,21 @@
           "path": "wildcard_multiplication_api_test.go",
           "symbol": "TestWildcardMultiplicationOriginalAllAPIs",
           "what_it_asserts": "Eight public APIs and typed JSON retain both authored predicates, source and stage order, aggregate outputs, and downstream tuple binding for the original arithmetic query."
+        },
+        {
+          "path": "externaldata_source_test.go",
+          "symbol": "TestExternaldataSourceFiniteShapes",
+          "what_it_asserts": "Authored schemas, URI literal forms, comments/options and delimiters retain ordered typed zero-input generated source ownership; schema ownership does not certify external storage reads."
+        },
+        {
+          "path": "externaldata_source_test.go",
+          "symbol": "TestExternaldataUnsupportedNeverPublishesSchema",
+          "what_it_asserts": "Malformed/unsupported schema, URI or option controls withhold authoritative generated bindings and complete source dataflow."
+        },
+        {
+          "path": "externaldata_source_test.go",
+          "symbol": "TestExternaldataValidatorRejectsCorruptSources",
+          "what_it_asserts": "Corrupted source command, owner, inputs, column inventory/type-domain and fabricated physical hints are rejected by graph validation."
         }
       ],
       "evidence_strength": [

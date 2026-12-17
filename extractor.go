@@ -535,7 +535,7 @@ func normalizeBudgetedMetadata(query string, strict bool, budget *parseBudget, m
 	budget.step()
 
 	// Handle externaldata operator by replacing with dummy table
-	normalized = replaceExternalData(normalized, kqlRecorder(metadata, budget))
+	normalized = replaceExternalDataBudgeted(normalized, budget, kqlRecorder(metadata, budget))
 	budget.input(normalized)
 	budget.step()
 
@@ -5303,96 +5303,74 @@ func replaceArgFunction(query string, recorders ...*kqlSourceRecorder) string {
 // replaceExternalData replaces externaldata(...) [...] with (...) with a dummy table reference
 // Full syntax: externaldata (Column:Type, ...) [ @"url" ] with (option=value)
 func replaceExternalData(query string, recorders ...*kqlSourceRecorder) string {
+	var budget *parseBudget
+	if len(recorders) != 0 && recorders[0] != nil {
+		budget = recorders[0].Budget
+	}
+	if budget == nil {
+		var cancel context.CancelFunc
+		budget, cancel = newParseBudget(context.Background(), defaultParseLimits())
+		defer cancel()
+	}
+	return replaceExternalDataBudgeted(query, budget, recorders...)
+}
+
+func replaceExternalDataBudgeted(query string, budget *parseBudget, recorders ...*kqlSourceRecorder) string {
 	var recorder *kqlSourceRecorder
 	if len(recorders) != 0 {
 		recorder = recorders[0]
 	}
+	view := kqlSyntaxView(query, recorders...)
 	var b strings.Builder
 	b.Grow(len(query))
-	lastCopied := 0
-	changed := false
-	searchFrom := 0
-
-	for {
-		idx := indexKeywordOutsideStrings(query, "externaldata", searchFrom)
-		if idx == -1 {
+	last, search := 0, 0
+	for search < len(query) {
+		budget.step()
+		idx := indexKeywordOutsideStrings(view, "externaldata", search)
+		if idx < 0 {
 			break
 		}
-
-		openParen := idx + len("externaldata")
-		for openParen < len(query) && (query[openParen] == ' ' || query[openParen] == '\t' || query[openParen] == '\n' || query[openParen] == '\r') {
-			openParen++
-		}
-		if openParen >= len(query) || query[openParen] != '(' {
-			searchFrom = idx + len("externaldata")
+		after := idx + len("externaldata")
+		search = after
+		open, ok := letHeaderTrivia(query, after, budget)
+		if !ok || open == len(query) || query[open] != '(' {
 			continue
 		}
-
-		closeParen := findMatchingParen(query, openParen)
-		if closeParen == -1 {
+		close := findKQLMatchingParen(query, open, budget)
+		if close < 0 {
 			break
 		}
-
-		// Now look for the data source block: [ ... ]
-		end := closeParen + 1
-		// Skip whitespace
-		for end < len(query) && (query[end] == ' ' || query[end] == '\t' || query[end] == '\n' || query[end] == '\r') {
-			end++
-		}
-		// Check for [ ... ] data source
-		if end < len(query) && query[end] == '[' {
-			bracketDepth := 1
-			end++
-			for end < len(query) && bracketDepth > 0 {
-				switch query[end] {
-				case '[':
-					bracketDepth++
-				case ']':
-					bracketDepth--
-				}
-				end++
-			}
-			// Skip whitespace after ]
-			for end < len(query) && (query[end] == ' ' || query[end] == '\t' || query[end] == '\n' || query[end] == '\r') {
-				end++
-			}
-			// Check for 'with' clause: with (...)
-			if end+4 <= len(query) && strings.EqualFold(query[end:end+4], "with") {
-				end += 4
-				// Skip whitespace
-				for end < len(query) && (query[end] == ' ' || query[end] == '\t' || query[end] == '\n' || query[end] == '\r') {
-					end++
-				}
-				// Find ( ... )
-				if end < len(query) && query[end] == '(' {
-					if closeWith := findMatchingParen(query, end); closeWith != -1 {
-						end = closeWith + 1
-					}
-				}
-			}
-		}
-
-		// Replace entire externaldata expression with ExtDataResult
-		b.WriteString(query[lastCopied:idx])
+		_, _, end := membershipConstructorEnd(query[idx:], close+1-idx, true, budget)
+		end += idx
+		b.WriteString(query[last:idx])
 		b.WriteString("ExtDataResult")
 		if recorder != nil {
 			recorder.Replace(idx, end, "ExtDataResult", "replaceExternalData")
 		}
-		lastCopied = end
-		searchFrom = end
-		changed = true
+		last, search = end, end
 	}
-
-	if !changed {
+	if last == 0 {
 		return query
 	}
-	b.WriteString(query[lastCopied:])
+	b.WriteString(query[last:])
 	return finishKQLRecorded(query, b.String(), recorder)
 }
 
 // stripDocumentationPreamble removes documentation wrappers from queries
 // Some queries are wrapped with "Description:...Query:..." headers
 func stripDocumentationPreamble(query string, recorders ...*kqlSourceRecorder) string {
+	// A constructor keyword may be separated from its schema by a line
+	// comment. Keep the whole authored source before line-based prose recovery
+	// can mistake the following schema parenthesis for a new query root.
+	var budget *parseBudget
+	if len(recorders) != 0 && recorders[0] != nil {
+		budget = recorders[0].Budget
+	}
+	start, ok := letHeaderTrivia(query, 0, budget)
+	if ok && hasKQLSourceOperatorPrefix(query[start:], "externaldata", budget) {
+		return query
+	}
+
 	// Process line by line, skipping documentation and finding where KQL starts
 	lines := strings.Split(query, "\n")
 	lineStarts := make([]int, len(lines))

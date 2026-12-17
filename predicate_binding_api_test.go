@@ -300,9 +300,13 @@ func TestPredicateBindingOriginals(t *testing.T) {
 								if err = json.Unmarshal(child.Body, &childBody); err != nil {
 									t.Fatal(err)
 								}
-								if child.Complete || len(childBody.Errors) != 1 || childBody.Errors[0] != "invalid bare table source: expected a nonempty authored table name" {
-									t.Fatalf("constructor debt changed: %s", child.Body)
+								// These fixed, hashed originals declare one WeeklyOSINT source
+								// before the first semicolon; derive bytes from input, not output.
+								authored := strings.SplitN(strings.SplitN(q, "let WeeklyOSINT=", 2)[1], ";", 2)[0]
+								if !child.Complete || len(childBody.Errors) != 0 {
+									t.Fatalf("constructor ownership incomplete: %s", child.Body)
 								}
+								assertExternaldataSource(t, &childBody, authored, []string{"Type", "Value", "Source"}, []string{"string", "string", "string"})
 								found = true
 							}
 						}
@@ -369,6 +373,14 @@ func authoredScalarAt(body any, id, text, wantPath string, stage int, source str
 				}
 			}
 		}
+		if path == "" && op == "and" && authoredInterStageConjunction(m, n) {
+			for _, child := range asAnySlice(n["children"]) {
+				if visit(child, "") {
+					return true
+				}
+			}
+			return false
+		}
 		for i, child := range asAnySlice(n["children"]) {
 			next := fmt.Sprintf("%s/%d", op, i)
 			if path != "" {
@@ -390,4 +402,131 @@ func authoredScalarAt(body any, id, text, wantPath string, stage int, source str
 	}
 	return false
 }
+
+// Permit a pipeline conjunction only after every child has one independently
+// verified stage/read owner and those owners are distinct across the children.
+// Same-stage AND and NOT retain their authored Boolean path.
+func authoredInterStageConjunction(body, expression map[string]any) bool {
+	flow, _ := body["dataflow"].(map[string]any)
+	reads := map[string]string{}
+	for _, raw := range asAnySlice(flow["stages"]) {
+		stage, _ := raw.(map[string]any)
+		inputs := asAnySlice(stage["inputs"])
+		if len(inputs) == 1 {
+			input, _ := inputs[0].(map[string]any)
+			id, _ := stage["id"].(string)
+			scope, _ := input["scope_id"].(string)
+			reads[id] = scope
+		}
+	}
+	var owner func(any) (string, bool)
+	owner = func(raw any) (string, bool) {
+		node, ok := raw.(map[string]any)
+		if !ok {
+			return "", false
+		}
+		op, _ := node["operator"].(string)
+		var payload map[string]any
+		switch op {
+		case "scalar":
+			payload, _ = node["scalar"].(map[string]any)
+		case "condition":
+			payload, _ = node["condition"].(map[string]any)
+			if payload == nil {
+				index, ok := node["condition_index"].(float64)
+				conditions := asAnySlice(body["conditions"])
+				if !ok || index < 0 || int(index) >= len(conditions) || index != float64(int(index)) {
+					return "", false
+				}
+				payload, _ = conditions[int(index)].(map[string]any)
+			}
+		case "and", "or":
+			children := asAnySlice(node["children"])
+			if len(children) < 2 {
+				return "", false
+			}
+			id := ""
+			for _, child := range children {
+				next, ok := owner(child)
+				if !ok || id != "" && id != next {
+					return "", false
+				}
+				id = next
+			}
+			return id, true
+		default:
+			return "", false
+		}
+		id, _ := payload["stage_id"].(string)
+		scope, _ := payload["input_scope_id"].(string)
+		return id, id != "" && scope != "" && reads[id] == scope
+	}
+	children := asAnySlice(expression["children"])
+	if len(children) < 2 {
+		return false
+	}
+	seen := map[string]bool{}
+	seenReads := map[string]bool{}
+	for _, child := range children {
+		id, ok := owner(child)
+		if !ok || seen[id] || seenReads[reads[id]] {
+			return false
+		}
+		seen[id] = true
+		seenReads[reads[id]] = true
+	}
+	return true
+}
+
 func asAnySlice(v any) []any { a, _ := v.([]any); return a }
+
+// A source-schema repair can turn old fragments into a complete conjunction.
+// This helper oracle must distinguish separate authored stages from a new
+// same-stage Boolean wrapper and reject corrupt source/read ownership.
+func TestAuthoredScalarAtInterStageConjunction(t *testing.T) {
+	makeBody := func() map[string]any {
+		leaf := func(id, scope, text string) map[string]any {
+			return map[string]any{"operator": "scalar", "scalar": map[string]any{"stage_id": id, "input_scope_id": scope, "environment_id": "e0", "text": text, "tabular_inputs": []any{map[string]any{"invocation_id": "i0"}}}}
+		}
+		return map[string]any{"dataflow": map[string]any{"stages": []any{map[string]any{"id": "t0", "source": "where A==1", "inputs": []any{map[string]any{"scope_id": "s0"}}}, map[string]any{"id": "t1", "source": "where X has_any(Y)", "inputs": []any{map[string]any{"scope_id": "s1"}}}}}, "expression": map[string]any{"operator": "and", "children": []any{leaf("t0", "s0", "A==1"), leaf("t1", "s1", "X has_any(Y)")}}}
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(map[string]any)
+		want   bool
+	}{
+		{"distinct stages", func(map[string]any) {}, true},
+		{"same stage wrapping", func(m map[string]any) {
+			children := m["expression"].(map[string]any)["children"].([]any)
+			first := children[0].(map[string]any)["scalar"].(map[string]any)
+			first["stage_id"] = "t1"
+			first["input_scope_id"] = "s1"
+		}, false},
+		{"wrong stage", func(m map[string]any) {
+			m["expression"].(map[string]any)["children"].([]any)[1].(map[string]any)["scalar"].(map[string]any)["stage_id"] = "t0"
+		}, false},
+		{"wrong read", func(m map[string]any) {
+			m["expression"].(map[string]any)["children"].([]any)[1].(map[string]any)["scalar"].(map[string]any)["input_scope_id"] = "s0"
+		}, false},
+		{"not wrapper", func(m map[string]any) {
+			e := m["expression"].(map[string]any)
+			m["expression"] = map[string]any{"operator": "not", "children": []any{e}}
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := makeBody()
+			tc.change(m)
+			if got := authoredScalarAt(m, "i0", "X has_any(Y)", "scalar", 1, "where X has_any(Y)", 0); got != tc.want {
+				t.Fatalf("got %t want %t", got, tc.want)
+			}
+		})
+	}
+	t.Run("missing OR child", func(t *testing.T) {
+		m := makeBody()
+		children := m["expression"].(map[string]any)["children"].([]any)
+		children[1] = map[string]any{"operator": "or", "children": []any{children[1]}}
+		if authoredScalarAt(m, "i0", "X has_any(Y)", "or/0", 1, "where X has_any(Y)", 2) {
+			t.Fatal("missing OR child accepted")
+		}
+	})
+}
