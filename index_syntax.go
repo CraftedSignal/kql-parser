@@ -2,6 +2,7 @@ package kql
 
 import (
 	"context"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -217,7 +218,9 @@ func validSelectorExpression(text string, budget *parseBudget, depth int) bool {
 	// authored dot lets the expression parser reject a missing base or doubled
 	// dot. Token positions preserve whitespace/comments without scanning them
 	// again, and the original source remains untouched for extraction.
-	const validationMember = "kql_index"
+	// The trailing delimiter prevents an authored adjacent token from fusing
+	// with either validation-only member replacement.
+	const validationMember = "kql_index "
 	var projected strings.Builder
 	var offsets []int
 	last, previous := 0, 0
@@ -256,13 +259,29 @@ func validSelectorExpression(text string, budget *parseBudget, depth int) bool {
 		if close <= open || close >= len(text) || !selectorPostfixBracket(text, open, budget) {
 			continue
 		}
-		if !validSelectorExpression(text[open+1:close], budget, depth+1) {
-			return false
-		}
 		edits = appendTemporary(edits, budget, kqlSourceEdit{Start: open, End: close + 1, Parts: []kqlSourcePart{{Text: "." + validationMember}}})
 	}
+	// Bracket pairs include contained selectors. Validate their original
+	// contents recursively, then project only outermost disjoint spans here.
+	// Sorting also makes reverse application independent of map enumeration.
+	sort.Slice(edits, func(i, j int) bool { budget.step(); return edits[i].Start < edits[j].Start })
+	selected := edits[:0]
+	lastEnd := 0
+	for _, edit := range edits {
+		budget.step()
+		if edit.Start < lastEnd {
+			continue // its enclosing selector is validated by the recursion below
+		}
+		if !validSelectorExpression(text[edit.Start+1:edit.End-1], budget, depth+1) {
+			return false
+		}
+		selected = append(selected, edit)
+		lastEnd = edit.End
+	}
+	edits = selected
 	for i := len(edits) - 1; i >= 0; i-- {
 		edit := edits[i]
+		budget.reserveWork(len(text) + 1 + len(validationMember))
 		text = text[:edit.Start] + "." + validationMember + text[edit.End:]
 	}
 

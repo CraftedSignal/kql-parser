@@ -24,30 +24,33 @@ func TestNestedDotIndexPublicSource(t *testing.T) {
 		"tostring(bag[tostring(fields.[ // fake ] .\n 'key'])]) == \"Passive\"",
 		`tostring(bag[tostring(fields.["// [ . key"])]) == "Passive"`,
 	} {
-		t.Run(predicate, func(t *testing.T) {
-			query := "T | where " + predicate
-			if errors := Validate(query); len(errors) != 0 {
-				t.Errorf("valid accessor rejected: %v", errors)
+		t.Run(predicate, func(t *testing.T) { checkNestedDotIndexSource(t, predicate) })
+	}
+}
+
+func checkNestedDotIndexSource(t *testing.T, predicate string) {
+	t.Helper()
+	query := "T | where " + predicate
+	if errors := Validate(query); len(errors) != 0 {
+		t.Errorf("valid accessor rejected: %v", errors)
+	}
+	for api, value := range allQueryAPIs(query) {
+		t.Run(fmt.Sprint(api), func(t *testing.T) {
+			errors, incomplete := queryResultStatus(value)
+			if len(errors) != 0 || incomplete {
+				t.Fatalf("native status: errors=%v incomplete=%v", errors, incomplete)
 			}
-			for api, value := range allQueryAPIs(query) {
-				t.Run(fmt.Sprint(api), func(t *testing.T) {
-					errors, incomplete := queryResultStatus(value)
-					if len(errors) != 0 || incomplete {
-						t.Fatalf("native status: errors=%v incomplete=%v", errors, incomplete)
-					}
-					r := legacyParseResult(t, value)
-					if !reflect.DeepEqual(r.DataSources, []string{"T"}) || r.ExpressionIncomplete || r.Expression == nil || r.Expression.Operator != BooleanScalar || r.Expression.Scalar == nil || r.Expression.Scalar.Text != predicate {
-						t.Fatalf("authored scalar/source lost: %+v", r)
-					}
-					scalar := r.Expression.Scalar
-					if r.Dataflow == nil || len(r.Dataflow.Stages) != 1 {
-						t.Fatalf("missing filter stage: %+v", r.Dataflow)
-					}
-					stage := r.Dataflow.Stages[0]
-					if stage.Command != "where" || stage.Source != "where "+predicate || len(stage.Inputs) != 1 || scalar.StageID != stage.ID || scalar.InputScopeID != stage.Inputs[0].ScopeID || scalar.Pipeline != 0 || scalar.PipeStage != 0 {
-						t.Fatalf("filter ownership: scalar=%+v stage=%+v", scalar, stage)
-					}
-				})
+			r := legacyParseResult(t, value)
+			if !reflect.DeepEqual(r.DataSources, []string{"T"}) || r.ExpressionIncomplete || r.Expression == nil || r.Expression.Operator != BooleanScalar || r.Expression.Scalar == nil || r.Expression.Scalar.Text != predicate {
+				t.Fatalf("authored scalar/source lost: %+v", r)
+			}
+			scalar := r.Expression.Scalar
+			if r.Dataflow == nil || len(r.Dataflow.Stages) != 1 {
+				t.Fatalf("missing filter stage: %+v", r.Dataflow)
+			}
+			stage := r.Dataflow.Stages[0]
+			if stage.Command != "where" || stage.Source != "where "+predicate || len(stage.Inputs) != 1 || scalar.StageID != stage.ID || scalar.InputScopeID != stage.Inputs[0].ScopeID || scalar.Pipeline != 0 || scalar.PipeStage != 0 {
+				t.Fatalf("filter ownership: scalar=%+v stage=%+v", scalar, stage)
 			}
 		})
 	}
@@ -80,7 +83,7 @@ func TestNestedDotIndexDeclarationExtend(t *testing.T) {
 }
 
 func TestNestedDotIndexMalformed(t *testing.T) {
-	for _, inner := range []string{`fields.[]`, `fields.["key"`, `fields.[i +]`, `fields.[i,j]`, `.["key"]`, `fields..["key"]`, `fields.["key]`, `fields.["key"] +`, `fields.[i +]["key"]`, `fields.["key"][]`, `fields./*[fake]*/["key"]`} {
+	for _, inner := range []string{`fields.[]`, `fields.["key"`, `fields.[i +]`, `fields.[i,j]`, `.["key"]`, `fields..["key"]`, `fields.["key]`, `fields.["key"] +`, `fields.[i +]["key"]`, `fields.["key"][]`, `fields./*[fake]*/["key"]`, `fields[other[i +]]`, `fields[other.["key"]other]`, `fields[other["key"]other]`, `fields[other["key"][]]`, `fields[other[i,j]]`} {
 		query := `T | where tostring(bag[tostring(` + inner + `)]) == "Passive"`
 		t.Run(inner, func(t *testing.T) {
 			if errors := Validate(query); len(errors) == 0 {
@@ -113,5 +116,51 @@ func TestNestedDotIndexBounds(t *testing.T) {
 		if len(r.Errors) == 0 || r.Expression != nil || r.Dataflow != nil {
 			t.Fatalf("selector budget leaked authority: %+v", r)
 		}
+	}
+}
+
+// R1 dot-property cases regressed in c509; bracket-only cases expose the same
+// preexisting projection boundary. All suffixes lack a required operator.
+func TestNestedDotIndexProjectionRejectsAdjacentSuffix(t *testing.T) {
+	for _, property := range []string{`fields.["key"]`, `fields["key"]`} {
+		for _, suffix := range []string{`other`, `1`, `and`, `tostring(x)`, " // suffix\n other"} {
+			inner := property + suffix
+			query := `T | where tostring(bag[tostring(` + inner + `)]) == "Passive"`
+			t.Run(inner, func(t *testing.T) {
+				if errors := Validate(query); len(errors) == 0 {
+					t.Error("adjacent suffix validated")
+				}
+				for api, value := range allQueryAPIs(query) {
+					t.Run(fmt.Sprint(api), func(t *testing.T) {
+						errors, _ := queryResultStatus(value)
+						r := legacyParseResult(t, value)
+						if len(errors) == 0 || len(r.Errors) == 0 || hasRecoveredParserPanic(r.Errors) || r.Expression != nil || r.Dataflow != nil {
+							t.Fatalf("malformed suffix published authority: %+v", r)
+						}
+					})
+				}
+			})
+		}
+	}
+}
+
+func TestNestedDotIndexProjectionPreservesLegalContinuation(t *testing.T) {
+	for _, property := range []string{`fields.["key"]`, `fields["key"]`} {
+		for _, suffix := range []string{`+1`, `=="value"`, `.next`, `[0]`, " // legal [fake] .\n +1"} {
+			predicate := `tostring(bag[tostring(` + property + suffix + `)]) == "Passive"`
+			t.Run(property+suffix, func(t *testing.T) { checkNestedDotIndexSource(t, predicate) })
+		}
+	}
+}
+
+func TestNestedDotIndexProjectionIntervalShapes(t *testing.T) {
+	for _, predicate := range []string{
+		`tostring(bag[tostring(fields[other["key"]])]) == "Passive"`,
+		`tostring(bag[tostring(fields[other.["key"]])]) == "Passive"`,
+		`tostring(bag[tostring(fields[other[indices[0]]])]) == "Passive"`,
+		`tostring(bag[tostring(fields[other["key"]][0])]) == "Passive"`,
+		`tostring(bag[strcat(tostring(fields["key"]), tostring(other["next"]))]) == "Passive"`,
+	} {
+		t.Run(predicate, func(t *testing.T) { checkNestedDotIndexSource(t, predicate) })
 	}
 }

@@ -463,7 +463,9 @@ Nested dynamic subscripts accept quoted properties after a dot, for example
 `bag[tostring(fields.["key"])]`, including supported whitespace and line
 comments. Filters retain their authored scalar text and stage/input ownership;
 a scalar `let` map used by an `extend` remains a declaration rather than a
-physical source. Malformed nested selectors remain diagnostic. This syntax
+physical source. Malformed nested selectors and adjacent tokens lacking an
+operator remain diagnostic. Chained and contained selectors retain the same
+authored-source guarantees. This syntax
 support does not evaluate dynamic lookups, infer map values, or establish
 complete binding/dataflow semantics for queries using them. See Microsoft's
 [dynamic accessor reference](https://learn.microsoft.com/en-us/kusto/query/scalar-data-types/dynamic).
