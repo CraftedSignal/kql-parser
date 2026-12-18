@@ -168,12 +168,27 @@
         },
         {
           "path": "search_source_exact_test.go",
-          "symbol": "TestSearchRestorationExactSource, TestSearchExactSourceRejectsFabrication",
+          "symbol": "TestSearchRestorationExactSource",
+          "what_it_asserts": "Restored authenticated search pieces retain exact sub-interval provenance; mismatched text, wrong origin and split-UTF8 exact replacement claims fail."
+        },
+        {
+          "path": "search_source_exact_test.go",
+          "symbol": "TestSearchExactSourceRejectsFabrication",
           "what_it_asserts": "Restored authenticated search pieces retain exact sub-interval provenance; mismatched text, wrong origin and split-UTF8 exact replacement claims fail."
         },
         {
           "path": "search_binding_r1_owner_test.go",
-          "symbol": "TestSearchBindingR1RootAncestry, TestSearchBindingR1SiblingAncestry, TestSearchBindingR1NestedRole",
+          "symbol": "TestSearchBindingR1RootAncestry",
+          "what_it_asserts": "Unmodified public and typed-JSON graphs finalize; one-field root/child foreign-runtime environment substitutions and direct-to-nested operand span transfer deliberately fail shared ancestry/direct-native-role validation, with missing-env and scalar controls retained."
+        },
+        {
+          "path": "search_binding_r1_owner_test.go",
+          "symbol": "TestSearchBindingR1SiblingAncestry",
+          "what_it_asserts": "Unmodified public and typed-JSON graphs finalize; one-field root/child foreign-runtime environment substitutions and direct-to-nested operand span transfer deliberately fail shared ancestry/direct-native-role validation, with missing-env and scalar controls retained."
+        },
+        {
+          "path": "search_binding_r1_owner_test.go",
+          "symbol": "TestSearchBindingR1NestedRole",
           "what_it_asserts": "Unmodified public and typed-JSON graphs finalize; one-field root/child foreign-runtime environment substitutions and direct-to-nested operand span transfer deliberately fail shared ancestry/direct-native-role validation, with missing-env and scalar controls retained."
         },
         {
