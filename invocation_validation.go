@@ -3,6 +3,9 @@ package kql
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/antlr4-go/antlr/v4"
 )
 
 type invocationDataflowIndex struct {
@@ -196,6 +199,12 @@ func validateBindingIdentities(g *QueryBindingGraph, x *invocationDataflowIndex,
 		calls[v.ID] = v
 	}
 	predicateLinks := map[string]string{}
+	predicateOccurrences := map[string]string{}
+	type searchRoleOwner struct {
+		path, stage, input, text, environment string
+		span                                  AuthoredSourceSpan
+	}
+	var searchRoles map[searchRoleOwner]map[AuthoredSourceSpan]antlr.Token
 	for path, result := range x.paths {
 		var visit func(*ConditionExpression)
 		visit = func(node *ConditionExpression) {
@@ -203,12 +212,43 @@ func validateBindingIdentities(g *QueryBindingGraph, x *invocationDataflowIndex,
 			if node == nil {
 				return
 			}
-			if node.Scalar != nil {
-				scalar := node.Scalar
-				for _, link := range scalar.TabularInputs {
+			stage, input, text, kind := "", "", "", "scalar"
+			var links []ScalarTabularInput
+			if scalar := node.Scalar; scalar != nil {
+				stage, input, text, links = scalar.StageID, scalar.InputScopeID, scalar.Text, scalar.TabularInputs
+			}
+			if search := node.Search; search != nil {
+				stage, input, text, links, kind = search.StageID, search.InputScopeID, search.Text, search.TabularInputs, "search"
+			}
+			if len(links) > 0 {
+				var roles map[AuthoredSourceSpan]antlr.Token
+				if search := node.Search; search != nil {
+					if search.SourceSpan == nil {
+						sourceAbort("missing containing search span")
+					}
+					owner := searchRoleOwner{path: path, stage: search.StageID, input: search.InputScopeID, text: search.Text, environment: search.EnvironmentID, span: *search.SourceSpan}
+					var exists bool
+					roles, exists = searchRoles[owner]
+					if !exists {
+						roles = nativeSearchBindingRoles(search.Text, budget)
+						if searchRoles == nil {
+							budget.reserveMetadata(1, 0)
+							searchRoles = make(map[searchRoleOwner]map[AuthoredSourceSpan]antlr.Token)
+						}
+						budget.reserveMetadata(1, 0)
+						searchRoles[owner] = roles
+					}
+				}
+				budget.reserveWork(len(links))
+				seen := map[string]bool{}
+				for _, link := range links {
 					budget.step()
+					if seen[link.InvocationID] {
+						sourceAbort("duplicate predicate occurrence link")
+					}
+					seen[link.InvocationID] = true
 					inv, ok := calls[link.InvocationID]
-					if !ok || link.OperandOrdinal != 0 || link.ColumnOrdinal != 0 || inv.Kind != "let" || inv.ParentID != x.active[result] || scalar.StageID == "" || scalar.InputScopeID == "" {
+					if !ok || link.OperandOrdinal != 0 || link.ColumnOrdinal != 0 || inv.Kind != "let" || inv.ParentID != x.active[result] || stage == "" || input == "" {
 						sourceAbort("invalid scalar tabular input")
 					}
 					if link.Resolution != "lexical" && link.Resolution != "schema_dependent" || inv.PredicateResolution != link.Resolution {
@@ -217,14 +257,27 @@ func validateBindingIdentities(g *QueryBindingGraph, x *invocationDataflowIndex,
 					if link.Resolution == "lexical" && link.ColumnAlternative != nil {
 						sourceAbort("lexical binding has alternative")
 					}
-					if link.Resolution == "schema_dependent" && (link.ColumnAlternative == nil || link.ColumnAlternative.ScopeID != scalar.InputScopeID || link.ColumnAlternative.Kind != "unknown" || link.ColumnAlternative.BindingID != "" || link.ColumnAlternative.BindingQueryPath != "") {
+					if link.Resolution == "schema_dependent" && (link.ColumnAlternative == nil || link.ColumnAlternative.ScopeID != input || link.ColumnAlternative.Kind != "unknown" || link.ColumnAlternative.BindingID != "" || link.ColumnAlternative.BindingQueryPath != "") {
 						sourceAbort("invalid predicate column alternative")
 					}
 					if inv.Complete && (inv.Body == nil || inv.Body.Dataflow == nil || inv.Body.Dataflow.OutputScopeID == "") {
 						sourceAbort("complete scalar tabular input lacks output")
 					}
-					budget.reserveWork(len(path) + len(scalar.StageID) + len(scalar.Text) + 3)
-					owner := path + "#" + scalar.StageID + "#" + scalar.Text
+					if kind == "search" {
+						validateSearchBindingOwner(node.Search, inv, result, envs, declarations, roles, budget)
+					}
+					budget.reserveWork(len(path) + len(stage) + len(text) + 3)
+					owner := path + "#" + stage + "#" + text
+					if kind == "search" {
+						owner += fmt.Sprintf("#search:%d:%d", inv.SourceSpan.StartByte, inv.SourceSpan.EndByte)
+						if prior := predicateOccurrences[owner]; prior != "" && prior != inv.ID {
+							sourceAbort("search occurrence has multiple invocation owners")
+						}
+						if predicateOccurrences[owner] == "" {
+							budget.reserveWork(1 + len(owner))
+						}
+						predicateOccurrences[owner] = inv.ID
+					}
 					if previous := predicateLinks[inv.ID]; previous != "" && previous != owner {
 						sourceAbort("scalar tabular input reused across predicates")
 					}
@@ -395,6 +448,9 @@ func validateBindingIdentities(g *QueryBindingGraph, x *invocationDataflowIndex,
 			if e.Scalar != nil && e.Scalar.EnvironmentID != "" {
 				checkEnvironment(e.Scalar.EnvironmentID, x.active[r])
 			}
+			if e.Search != nil && e.Search.EnvironmentID != "" {
+				checkEnvironment(e.Search.EnvironmentID, x.active[r])
+			}
 			for _, child := range e.Children {
 				budget.step()
 				checkExpression(child)
@@ -552,4 +608,56 @@ func (x *invocationDataflowIndex) bindingReachable(current *ParseResult, ref *Fi
 		return false
 	}
 	return visit(current, ref.ScopeID)
+}
+
+// Structural JSON validation checks retained anchors and graph ownership. Only
+// authored construction authenticates them against the original whole query.
+func validateSearchBindingOwner(search *SearchPredicate, inv BindingInvocation, result *ParseResult, envs map[string]BindingEnvironment, declarations map[string]BindingDeclaration, roles map[AuthoredSourceSpan]antlr.Token, budget *parseBudget) {
+	span := search.SourceSpan
+	if span == nil || span.StartByte < 0 || span.EndByte-span.StartByte != len(search.Text) || !utf8.ValidString(search.Text) || search.EnvironmentID == "" || envs[search.EnvironmentID].ID == "" {
+		sourceAbort("invalid search predicate source owner")
+	}
+	lo, hi := inv.SourceSpan.StartByte-span.StartByte, inv.SourceSpan.EndByte-span.StartByte
+	if lo < 0 || hi > len(search.Text) || lo >= hi || !utf8.ValidString(search.Text[:lo]) || !utf8.ValidString(search.Text[:hi]) {
+		sourceAbort("search operand outside predicate")
+	}
+	token, valid := roles[AuthoredSourceSpan{StartByte: lo, EndByte: hi}]
+	if !valid {
+		sourceAbort("invalid authored search operand")
+	}
+
+	name := scalarBodyName(token, budget)
+	decl := declarations[inv.DeclarationID]
+	if decl.ID == "" || decl.Name != name || !decl.Tabular || decl.Kind != "let" {
+		sourceAbort("search operand declaration mismatch")
+	}
+	visible := false
+	for id := search.EnvironmentID; id != ""; {
+		budget.step()
+		env, ok := envs[id]
+		if !ok {
+			sourceAbort("invalid search environment")
+		}
+		if env.Name == name {
+			visible = env.DeclarationID == decl.ID
+			break
+		}
+		id = env.ParentID
+	}
+	if !visible {
+		sourceAbort("search operand is not lexically visible")
+	}
+	stageOwned := false
+	if result.Dataflow != nil {
+		for _, stage := range result.Dataflow.Stages {
+			budget.step()
+			if stage.ID == search.StageID {
+				stageOwned = stage.Command == "search" && len(stage.Inputs) == 1 && stage.Inputs[0].QueryPath == "" && stage.Inputs[0].ScopeID == search.InputScopeID && strings.Contains(stage.Source, search.Text)
+				break
+			}
+		}
+	}
+	if !stageOwned {
+		sourceAbort("search operand lacks original search input")
+	}
 }

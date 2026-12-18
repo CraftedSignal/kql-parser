@@ -45,6 +45,8 @@ type kqlSourceEdit struct {
 }
 
 type kqlSourcePart struct {
+	// Exact is reserved for restored authenticated source; rewrites default false.
+	Exact        bool
 	Copy         *kqlByteSpan
 	Text         string
 	Origin       kqlByteSpan
@@ -1122,7 +1124,13 @@ func applyKQLSourceEdits(src *kqlMappedSource, edits []kqlSourceEdit, budget *pa
 				continue
 			}
 			budget.outputSize(len(pieces) + 1)
-			pieces = append(pieces, kqlSourcePiece{Text: part.Text, Origin: part.Origin, OccurrenceID: part.OccurrenceID})
+			if part.Exact {
+				budget.reserveWork(len(part.Text))
+				if part.Text != src.Original[part.Origin.Start:part.Origin.End] {
+					sourceAbort("exact source replacement differs from authored bytes")
+				}
+			}
+			pieces = append(pieces, kqlSourcePiece{Text: part.Text, Origin: part.Origin, OccurrenceID: part.OccurrenceID, Exact: part.Exact})
 			builder.WriteString(part.Text)
 		}
 		if edit.Rewrite != "" {

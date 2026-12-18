@@ -7280,7 +7280,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		if source.Binding != nil {
 			bindingAnalysis = source.Binding.session.analysis
 		}
-		referencedLets, unresolvedLetReferences := rootReferencedLetBindings(tree, letStatements, usedTabularFunctions, budget, represented, bindingAnalysis)
+		referencedLets, unresolvedLetReferences := rootReferencedLetBindings(tree, letStatements, usedTabularFunctions, budget, represented, bindingAnalysis, source.Binding, extractor.sourceOwners)
 		// Opaque filtering operators remain relevant after their body acquires
 		// ownership; only portable fallback candidates are removed below.
 		budget.reserveWork(len(referencedLets))
@@ -9475,6 +9475,9 @@ func (e *conditionExtractor) EnterRenameItem(ctx *RenameItemContext) {
 
 // EnterComparisonExpression extracts field comparisons
 func (e *conditionExtractor) EnterComparisonExpression(ctx *ComparisonExpressionContext) {
+	if e.inSearch > 0 {
+		e.recordSearchBindingCandidate(ctx)
+	}
 	if e.inSearch > 0 || !e.ownsDataflow(ctx) {
 		return
 	}
@@ -12044,7 +12047,7 @@ func portableLetPredicatesHaveUnscopedEntries(letPredicates, rootPredicates []Co
 	return false
 }
 
-func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, usedTabularFunctions *tabularUDFUsage, budget *parseBudget, represented map[int]bool, analysis *kqlDeclarationAnalysis) (map[int]bool, bool) {
+func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, usedTabularFunctions *tabularUDFUsage, budget *parseBudget, represented map[int]bool, analysis *kqlDeclarationAnalysis, bindingContext *kqlBindingContext, owners *kqlSourceOwners) (map[int]bool, bool) {
 	referenced := make(map[int]bool)
 	if query == nil || len(bindings) == 0 {
 		return referenced, false
@@ -12347,6 +12350,10 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, use
 				matchSource(source.TableName().GetText())
 			} else if call := source.FunctionCall(); call != nil {
 				handleTabularFunctionCall(call)
+			} else if source.SearchOperator() != nil {
+				if mayHideBinding(bindingContext.predicateTextWithoutOwnedReferences(source.SearchOperator(), owners)) {
+					uncertain = true
+				}
 			} else if source.TabularExpression() == nil && source.MaterializeExpression() == nil && source.Datatable() == nil && mayHideBinding(source.GetText()) {
 				uncertain = true
 			}
@@ -12359,6 +12366,11 @@ func rootReferencedLetBindings(query IQueryContext, bindings []LetStatement, use
 		}
 		for _, operator := range tabular.AllTabularOperator() {
 			budget.step()
+			if search := operator.SearchOperator(); search != nil {
+				if mayHideBinding(bindingContext.predicateTextWithoutOwnedReferences(search, owners)) {
+					uncertain = true
+				}
+			}
 			if invoke := operator.InvokeOperator(); invoke != nil {
 				handleTabularFunctionCall(invoke.FunctionCall())
 			}

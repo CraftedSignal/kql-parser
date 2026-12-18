@@ -594,6 +594,25 @@ and pipeline. No source-table constant, collision rule, or generated output
 binding is invented. See [search remarks](https://learn.microsoft.com/en-us/kusto/query/search-operator#remarks)
 and [project-smart output](https://learn.microsoft.com/en-us/kusto/query/find-operator#output-schema).
 Valid search queries keep their predicates and do not gain parse errors.
+
+A direct search comparison `Key has_any(IDs)` can retain an occurrence-owned
+`TabularInputs` link when `IDs` is one bare canonical tabular `let` operand.
+The search stays one opaque `BooleanSearch`; its linked child owns the body's
+filters and sources. Linked searches also expose their lexical environment and
+containing `SourceSpan`, a half-open UTF-8 byte interval in the root authored
+query. Each invocation's source span identifies its operand occurrence, including
+repeated uses in the same search. Closed pre-search columns take precedence;
+open inputs retain a `schema_dependent` column alternative. Exact quoted/cased
+lexical identity is preserved. An unresolved opaque input or incomplete child
+still withholds the root expression. Search output remains opaque even when its
+operand body is complete. Multiple-value lists, selectors, inline tabular
+operands, functions/formals and unknown `invoke` body output are outside this
+bounded role. These source/ownership links do not evaluate `has_any` or certify
+backend schema or execution. Microsoft's [tabular has_any example](https://learn.microsoft.com/en-us/kusto/query/has-any-operator)
+and Boolean search role motivate this extension; no new SDK/server acceptance is
+claimed. JSON validation checks retained anchors and graph structure; construction
+alone authenticates them against the original whole-query text.
+
 The strict input-event-type helper now returns an empty result for any chain
 containing search, including older JSON graphs that label search as preserving.
 This is a deliberate conservative compatibility change; ordinary where/filter
