@@ -458,6 +458,18 @@ retains its identifier accessors and adds `AllQUOTED_IDENTIFIER` and
 Indexed `table(...)` calls retain the explicitly named table in the inventory,
 while their resulting lineage is opaque. Validation checks for certain malformed
 index expressions before normalization can hide them.
+
+Nested dynamic subscripts accept quoted properties after a dot, for example
+`bag[tostring(fields.["key"])]`, including supported whitespace and line
+comments. Filters retain their authored scalar text and stage/input ownership;
+a scalar `let` map used by an `extend` remains a declaration rather than a
+physical source. Malformed nested selectors and adjacent tokens lacking an
+operator remain diagnostic. Chained and contained selectors retain the same
+authored-source guarantees. This syntax
+support does not evaluate dynamic lookups, infer map values, or establish
+complete binding/dataflow semantics for queries using them. See Microsoft's
+[dynamic accessor reference](https://learn.microsoft.com/en-us/kusto/query/scalar-data-types/dynamic).
+
 Parenthesized and scoped source bases retain their full authored accessor,
 including `(T)[0]`, `(T).Column`, and `database("db").T[0]`; their resulting
 lineage is opaque. Grouping a `let` alias preserves that uncertainty. A union
