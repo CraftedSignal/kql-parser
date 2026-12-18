@@ -204,6 +204,15 @@ and grain. `Dataflow.Complete` describes represented pipeline stage and field
 lineage under this graph model; it is not a general query-equivalence signal
 or a guarantee that rows, multiplicity, order, or grain are preserved.
 
+`reduce [kind=source] by Expr` accepts a scalar expression and optional
+`with threshold=...`, `characters=...` options. Its authored stage and upstream
+input are retained, but its output schema and field lineage remain opaque and
+`Dataflow.Complete` is false. Reduction expressions and options do not become
+row-filter predicates. An upstream `where` keeps its own stage and Boolean
+expression independently of that incomplete dataflow. This support does not
+validate reduction parameter domains or expression types, infer output columns,
+or evaluate string grouping; see [Microsoft's reduce reference](https://learn.microsoft.com/en-us/kusto/query/reduce-operator).
+
 A separately extracted `toscalar` input filter belongs to the scalar query,
 not the surrounding pipeline. When such a filter is present, `Expression` is
 withheld and `ExpressionIncomplete` is true; filter-local

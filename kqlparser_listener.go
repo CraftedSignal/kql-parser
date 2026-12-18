@@ -616,6 +616,9 @@ type KQLParserListener interface {
 	// EnterImplicitInputOperators is called when entering the implicitInputOperators production.
 	EnterImplicitInputOperators(c *ImplicitInputOperatorsContext)
 
+	// EnterReduceOperator is called when entering the reduceOperator production.
+	EnterReduceOperator(c *ReduceOperatorContext)
+
 	// ExitQuery is called when exiting the query production.
 	ExitQuery(c *QueryContext)
 
@@ -1224,4 +1227,7 @@ type KQLParserListener interface {
 
 	// ExitImplicitInputOperators is called when exiting the implicitInputOperators production.
 	ExitImplicitInputOperators(c *ImplicitInputOperatorsContext)
+
+	// ExitReduceOperator is called when exiting the reduceOperator production.
+	ExitReduceOperator(c *ReduceOperatorContext)
 }

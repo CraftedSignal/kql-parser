@@ -1243,3 +1243,9 @@ func (s *BaseKQLParserListener) EnterImplicitInputOperators(ctx *ImplicitInputOp
 
 // ExitImplicitInputOperators is called when production implicitInputOperators is exited.
 func (s *BaseKQLParserListener) ExitImplicitInputOperators(ctx *ImplicitInputOperatorsContext) {}
+
+// EnterReduceOperator is called when production reduceOperator is entered.
+func (s *BaseKQLParserListener) EnterReduceOperator(ctx *ReduceOperatorContext) {}
+
+// ExitReduceOperator is called when production reduceOperator is exited.
+func (s *BaseKQLParserListener) ExitReduceOperator(ctx *ReduceOperatorContext) {}

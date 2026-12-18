@@ -71,11 +71,12 @@ func (p *KQLParser) implicitInputAhead() bool {
     return false
 }
 
-// filter is a WHERE alias only in a tabular-operator position. Keeping it an
-// identifier token preserves scalar calls and columns named filter.
-func (p *KQLParser) filterOperatorAhead() bool {
+// Contextual operators remain identifier tokens outside operator positions.
+// Check the fixed width before materializing the token's text.
+func (p *KQLParser) contextualOperatorAhead(name string) bool {
     token := p.GetTokenStream().LT(1)
-    return token.GetTokenType() == KQLParserIDENTIFIER && token.GetText() == "filter"
+    return token != nil && token.GetTokenType() == KQLParserIDENTIFIER &&
+        token.GetStop()-token.GetStart()+1 == len(name) && token.GetText() == name
 }
 
 // This fixed-width check does not materialize arbitrary authored option text.
@@ -393,6 +394,7 @@ tabularOperator
     | topNestedOperator
     | takeOperator
     | distinctOperator
+    | reduceOperator
     | countOperator
     | joinOperator
     | unionOperator
@@ -426,7 +428,7 @@ tabularOperator
 
 whereOperator
     : WHERE expression
-    | {p.filterOperatorAhead()}? IDENTIFIER expression
+    | {p.contextualOperatorAhead("filter")}? IDENTIFIER expression
     ;
 
 // -----------------------------------------------------------------------------
@@ -1505,4 +1507,12 @@ scanStepAssignments
 // An operator pipeline is a distinct alternative, never a fabricated table.
 implicitInputOperators
     : tabularOperator (PIPE tabularOperator)*
+    ;
+
+// Reduction consumes a scalar expression, never a row-filter predicate. Its
+// output is deliberately handled by the existing opaque dataflow fallback.
+// Reuse the scalar named-option syntax without validating option domains.
+reduceOperator
+    : {p.contextualOperatorAhead("reduce")}? IDENTIFIER (KIND ASSIGN identifier)? BY expression
+      (WITH externalDataOption (COMMA externalDataOption)*)?
     ;
