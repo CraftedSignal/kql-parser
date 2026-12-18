@@ -66,7 +66,10 @@
     "search_tabular_binding_api_test.go": "ed7c659ff54fbc5aef69aaa77971d3393350e7fe8b8dae7c64b800ae2615bb1c",
     "search_tabular_binding_test.go": "09703b93590da85ae53d35f3f5bbeecc2d0c38f7ace88d05b5490e086f657697",
     "search_source_exact_test.go": "9bebb06d031381623e7499395a37992358ee6cd8c4a5538362797aed60a03aea",
-    "testdata/search_tabular_binding_contract.json": "059a42a8c702680c5a9e5bb5aec769f45a37ec689775044816a938e8dc597695"
+    "testdata/search_tabular_binding_contract.json": "059a42a8c702680c5a9e5bb5aec769f45a37ec689775044816a938e8dc597695",
+    "search_binding_r1_owner_test.go": "09e6869137fc7897849360fcc2e5e828eab454150b9c4a8c1818bcbd1585d7a0",
+    "search_binding_r1_roles_test.go": "aa3d65564d13032d42c8f1c363e25e2fc6101a05db27bbd842b22d7b9e1cf027",
+    "search_binding_roles.go": "ef6783c4f073f24c1aeba59fbd3dd35b08902cb288640b4ef401c4377d365580"
   },
   "capabilities": [
     {
@@ -167,6 +170,16 @@
           "path": "search_source_exact_test.go",
           "symbol": "TestSearchRestorationExactSource, TestSearchExactSourceRejectsFabrication",
           "what_it_asserts": "Restored authenticated search pieces retain exact sub-interval provenance; mismatched text, wrong origin and split-UTF8 exact replacement claims fail."
+        },
+        {
+          "path": "search_binding_r1_owner_test.go",
+          "symbol": "TestSearchBindingR1RootAncestry, TestSearchBindingR1SiblingAncestry, TestSearchBindingR1NestedRole",
+          "what_it_asserts": "Unmodified public and typed-JSON graphs finalize; one-field root/child foreign-runtime environment substitutions and direct-to-nested operand span transfer deliberately fail shared ancestry/direct-native-role validation, with missing-env and scalar controls retained."
+        },
+        {
+          "path": "search_binding_r1_roles_test.go",
+          "symbol": "TestSearchBindingR1NativeRoles",
+          "what_it_asserts": "Authored direct grouping/NOT/AND/OR, wrapped/quoted names and comments retain expected native role spans; strings, function/index/nested-search owners and multi-value operands supply no direct role, and malformed/trailing retained predicates fail full consumption. No SDK or backend execution acceptance follows."
         }
       ],
       "evidence_strength": [

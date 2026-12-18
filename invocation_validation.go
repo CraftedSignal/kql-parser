@@ -199,6 +199,11 @@ func validateBindingIdentities(g *QueryBindingGraph, x *invocationDataflowIndex,
 	}
 	predicateLinks := map[string]string{}
 	predicateOccurrences := map[string]string{}
+	type searchRoleOwner struct {
+		path, stage, input, text, environment string
+		span                                  AuthoredSourceSpan
+	}
+	var searchRoles map[searchRoleOwner]map[AuthoredSourceSpan]antlr.Token
 	for path, result := range x.paths {
 		var visit func(*ConditionExpression)
 		visit = func(node *ConditionExpression) {
@@ -215,6 +220,24 @@ func validateBindingIdentities(g *QueryBindingGraph, x *invocationDataflowIndex,
 				stage, input, text, links, kind = search.StageID, search.InputScopeID, search.Text, search.TabularInputs, "search"
 			}
 			if len(links) > 0 {
+				var roles map[AuthoredSourceSpan]antlr.Token
+				if search := node.Search; search != nil {
+					if search.SourceSpan == nil {
+						sourceAbort("missing containing search span")
+					}
+					owner := searchRoleOwner{path: path, stage: search.StageID, input: search.InputScopeID, text: search.Text, environment: search.EnvironmentID, span: *search.SourceSpan}
+					var exists bool
+					roles, exists = searchRoles[owner]
+					if !exists {
+						roles = nativeSearchBindingRoles(search.Text, budget)
+						if searchRoles == nil {
+							budget.reserveMetadata(1, 0)
+							searchRoles = make(map[searchRoleOwner]map[AuthoredSourceSpan]antlr.Token)
+						}
+						budget.reserveMetadata(1, 0)
+						searchRoles[owner] = roles
+					}
+				}
 				budget.reserveWork(len(links))
 				seen := map[string]bool{}
 				for _, link := range links {
@@ -240,7 +263,7 @@ func validateBindingIdentities(g *QueryBindingGraph, x *invocationDataflowIndex,
 						sourceAbort("complete scalar tabular input lacks output")
 					}
 					if kind == "search" {
-						validateSearchBindingOwner(node.Search, inv, result, envs, declarations, budget)
+						validateSearchBindingOwner(node.Search, inv, result, envs, declarations, roles, budget)
 					}
 					budget.reserveWork(len(path) + len(stage) + len(text) + 3)
 					owner := path + "#" + stage + "#" + text
@@ -424,6 +447,9 @@ func validateBindingIdentities(g *QueryBindingGraph, x *invocationDataflowIndex,
 			if e.Scalar != nil && e.Scalar.EnvironmentID != "" {
 				checkEnvironment(e.Scalar.EnvironmentID, x.active[r])
 			}
+			if e.Search != nil && e.Search.EnvironmentID != "" {
+				checkEnvironment(e.Search.EnvironmentID, x.active[r])
+			}
 			for _, child := range e.Children {
 				budget.step()
 				checkExpression(child)
@@ -585,7 +611,7 @@ func (x *invocationDataflowIndex) bindingReachable(current *ParseResult, ref *Fi
 
 // Structural JSON validation checks retained anchors and graph ownership. Only
 // authored construction authenticates them against the original whole query.
-func validateSearchBindingOwner(search *SearchPredicate, inv BindingInvocation, result *ParseResult, envs map[string]BindingEnvironment, declarations map[string]BindingDeclaration, budget *parseBudget) {
+func validateSearchBindingOwner(search *SearchPredicate, inv BindingInvocation, result *ParseResult, envs map[string]BindingEnvironment, declarations map[string]BindingDeclaration, roles map[AuthoredSourceSpan]antlr.Token, budget *parseBudget) {
 	span := search.SourceSpan
 	if span == nil || span.StartByte < 0 || span.EndByte-span.StartByte != len(search.Text) || !utf8.ValidString(search.Text) || search.EnvironmentID == "" || envs[search.EnvironmentID].ID == "" {
 		sourceAbort("invalid search predicate source owner")
@@ -594,7 +620,7 @@ func validateSearchBindingOwner(search *SearchPredicate, inv BindingInvocation, 
 	if lo < 0 || hi > len(search.Text) || lo >= hi || !utf8.ValidString(search.Text[:lo]) || !utf8.ValidString(search.Text[:hi]) {
 		sourceAbort("search operand outside predicate")
 	}
-	token, valid := searchBindingOperandToken(search.Text, lo, hi, budget)
+	token, valid := roles[AuthoredSourceSpan{StartByte: lo, EndByte: hi}]
 	if !valid {
 		sourceAbort("invalid authored search operand")
 	}
@@ -633,36 +659,4 @@ func validateSearchBindingOwner(search *SearchPredicate, inv BindingInvocation, 
 	if !stageOwned {
 		sourceAbort("search operand lacks original search input")
 	}
-}
-
-// Validate the selected name as a whole token in its retained predicate, never
-// as text inside a string/comment or as another same-name function argument.
-func searchBindingOperandToken(text string, lo, hi int, budget *parseBudget) (antlr.Token, bool) {
-	errors := &errorListener{budget: budget}
-	tokens := significantKQLTokens(preflight(text, budget, false, errors).GetAllTokens(), budget)
-	if len(errors.errors) > 0 {
-		return nil, false
-	}
-	positions := newKQLRuneByteIndex(text, budget)
-	for i, token := range tokens {
-		budget.step()
-		a, z := token.GetStart(), token.GetStop()+1
-		if a < 0 || z >= len(positions) || positions[a] != lo || positions[z] != hi {
-			continue
-		}
-		if !isKQLNameToken(token) {
-			return nil, false
-		}
-		left, right := i-1, i+1
-		for left >= 0 && right < len(tokens) && tokens[left].GetTokenType() == KQLLexerLPAREN && tokens[right].GetTokenType() == KQLLexerRPAREN {
-			budget.step()
-			if left > 0 && tokens[left-1].GetTokenType() == KQLLexerHAS_ANY {
-				return token, true
-			}
-			left--
-			right++
-		}
-		return nil, false
-	}
-	return nil, false
 }

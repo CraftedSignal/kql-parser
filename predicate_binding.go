@@ -53,13 +53,11 @@ func (b *kqlDataflowBuilder) attachPredicateBindingInput(candidate predicateBind
 	if input == "" {
 		return
 	}
-	tokens := significantKQLTokens(c.tokens(candidate.operand, b.owners), b.budget)
-	for len(tokens) > 1 && tokens[0].GetTokenType() == KQLLexerLPAREN && matchingParen(tokens, 0, b.budget) == len(tokens)-1 {
-		tokens = tokens[1 : len(tokens)-1]
-	}
-	if len(tokens) != 1 || !isKQLNameToken(tokens[0]) {
+	tokens := barePredicateBindingOperand(c.tokens(candidate.operand, b.owners), b.budget)
+	if len(tokens) == 0 {
 		return
 	}
+
 	name := scalarBodyName(tokens[0], b.budget)
 	binding, _, found := scalarSubqueryLookupScope(c.locals, name, b.budget)
 	if !found {
@@ -178,23 +176,21 @@ func (c *kqlBindingContext) isCompletePredicateInvocation(inv BindingInvocation)
 }
 
 func (e *conditionExtractor) recordSearchBindingCandidate(ctx *ComparisonExpressionContext) {
-	if e.bindingContext == nil || !e.ownsDataflow(ctx) || ctx.HAS_ANY() == nil || ctx.ExpressionList() == nil {
+	if e.bindingContext == nil || !e.ownsDataflow(ctx) {
 		return
 	}
-	if _, direct := ctx.GetParent().(*SearchAtomContext); !direct {
+	operand := directSearchBindingOperand(ctx, e.budget)
+	if operand == nil {
 		return
 	}
-	operands := ctx.ExpressionList().AllExpression()
-	if len(operands) != 1 {
-		return
-	}
+
 	for parent := ctx.GetParent(); parent != nil; parent = parent.GetParent() {
 		e.budget.step()
 		if search, ok := parent.(*SearchOperatorContext); ok {
 			leaf := e.searchLeaves[search]
 			if leaf != nil {
 				e.budget.reserveWork(1)
-				e.predicateCandidates = append(e.predicateCandidates, predicateBindingCandidate{operand: operands[0], leaf: leaf, predicate: search.SearchPredicate()})
+				e.predicateCandidates = append(e.predicateCandidates, predicateBindingCandidate{operand: operand, leaf: leaf, predicate: search.SearchPredicate()})
 			}
 			return
 		}
