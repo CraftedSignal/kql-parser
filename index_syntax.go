@@ -211,6 +211,41 @@ func validSelectorExpression(text string, budget *parseBudget, depth int) bool {
 	if len(tokens) >= 1 && tokens[0].GetTokenType() == KQLLexerNOT && (len(tokens) == 1 || tokens[1].GetTokenType() == antlr.TokenEOF) {
 		return true
 	}
+	// A quoted property after a dot is a path selector, not another postfix
+	// subscript. Validate its complete quoted-name spelling with the shared
+	// decoder, then project only that token to a harmless member. Keeping the
+	// authored dot lets the expression parser reject a missing base or doubled
+	// dot. Token positions preserve whitespace/comments without scanning them
+	// again, and the original source remains untouched for extraction.
+	const validationMember = "kql_index"
+	var projected strings.Builder
+	var offsets []int
+	last, previous := 0, 0
+	for _, token := range tokens {
+		budget.step()
+		if token.GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		kind := token.GetTokenType()
+		if previous == KQLLexerDOT && kind == KQLLexerQUOTED_IDENTIFIER {
+			if _, ok := decodedColumnName(token.GetText(), budget); ok {
+				if offsets == nil {
+					budget.reserveWork(len(text))
+					offsets = newKQLRuneByteIndex(text, budget)
+				}
+				start, end := offsets[token.GetStart()], offsets[token.GetStop()+1]
+				projected.WriteString(text[last:start])
+				budget.reserveWork(len(validationMember))
+				projected.WriteString(validationMember)
+				last = end
+			}
+		}
+		previous = kind
+	}
+	if last > 0 {
+		projected.WriteString(text[last:])
+		text = projected.String()
+	}
 	// The generated lexer can emit an unfinished QUOTED_IDENTIFIER prefix for
 	// nested selectors (for example `[p[1e]`). Use source bracket pairs to
 	// identify postfix brackets without relying on that lossy token boundary.
@@ -224,11 +259,11 @@ func validSelectorExpression(text string, budget *parseBudget, depth int) bool {
 		if !validSelectorExpression(text[open+1:close], budget, depth+1) {
 			return false
 		}
-		edits = appendTemporary(edits, budget, kqlSourceEdit{Start: open, End: close + 1, Parts: []kqlSourcePart{{Text: ".kql_index"}}})
+		edits = appendTemporary(edits, budget, kqlSourceEdit{Start: open, End: close + 1, Parts: []kqlSourcePart{{Text: "." + validationMember}}})
 	}
 	for i := len(edits) - 1; i >= 0; i-- {
 		edit := edits[i]
-		text = text[:edit.Start] + ".kql_index" + text[edit.End:]
+		text = text[:edit.Start] + "." + validationMember + text[edit.End:]
 	}
 
 	listener := &errorListener{budget: budget}

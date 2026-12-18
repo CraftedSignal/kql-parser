@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "99b0f78521cda128d3b48ae096b94d66542ac12566764d02a240c325fcaa4a22",
+    "README.md": "758eb8f1fb117faaf6402445fe78ba849a19fdaa4d13d58da757c1bfdc8767a9",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -61,7 +61,8 @@
     "predicate_wildcard_aggregate_test.go": "bffa909c9de70358b7ba46fa81af85baa96e2e83157c9c9911c977327e84b1e8",
     "expression.go": "1fe2656df60d022dafe41860f66efffae96fe53ed1eb591437a80ccae73c0763",
     "externaldata_source_test.go": "e8348044f88932fc88ca0b8b05951974964411c15626c5d513f522801020ae76",
-    "externaldata_api_test.go": "efbb1920a0bc61c7251acb253229f6ffdf868e8694c539a9613fa864ce3ee4df"
+    "externaldata_api_test.go": "efbb1920a0bc61c7251acb253229f6ffdf868e8694c539a9613fa864ce3ee4df",
+    "nested_dot_index_test.go": "423e646b05f70f66180432e76fbdd343fec028fc002cd21843ad7ab780b2b3d9"
   },
   "capabilities": [
     {
@@ -94,6 +95,11 @@
           "path": "property_postfix_api_test.go",
           "symbol": "TestPropertyPostfixOriginalAllAPIs",
           "what_it_asserts": "Five source-hashed originals across eight APIs preserve available root predicates, scalar source, ordered stages and authored binding expressions; case 978 child membership dependency remains unresolved."
+        },
+        {
+          "path": "nested_dot_index_test.go",
+          "symbol": "TestNestedDotIndexPublicSource",
+          "what_it_asserts": "Eleven independently authored nested/standalone accessor controls preserve complete scalar source and T source/stage/input ownership across all eight public APIs and typed JSON; a separate scalar-let/extend control retains authored output expression and downstream equality roles. Malformed nested controls remain diagnostic; dynamic lookup evaluation and whole-query binding completeness are not established."
         }
       ],
       "evidence_strength": [
