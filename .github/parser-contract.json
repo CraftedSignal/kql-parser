@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "af39eec81afc192547262c3e8d7330171f7541511b7e6f51f5884e7163346754",
+    "README.md": "ebbcab8c28abebc516130e4f3fd66ad06893a9f15fd9692e4a123b83849c3b16",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -62,7 +62,11 @@
     "expression.go": "1fe2656df60d022dafe41860f66efffae96fe53ed1eb591437a80ccae73c0763",
     "externaldata_source_test.go": "e8348044f88932fc88ca0b8b05951974964411c15626c5d513f522801020ae76",
     "externaldata_api_test.go": "efbb1920a0bc61c7251acb253229f6ffdf868e8694c539a9613fa864ce3ee4df",
-    "nested_dot_index_test.go": "220b583edd7f875e7a14d7186118a8633f78ec5ae6bf305a69b21ef0bba2c446"
+    "nested_dot_index_test.go": "220b583edd7f875e7a14d7186118a8633f78ec5ae6bf305a69b21ef0bba2c446",
+    "search_tabular_binding_api_test.go": "ed7c659ff54fbc5aef69aaa77971d3393350e7fe8b8dae7c64b800ae2615bb1c",
+    "search_tabular_binding_test.go": "09703b93590da85ae53d35f3f5bbeecc2d0c38f7ace88d05b5490e086f657697",
+    "search_source_exact_test.go": "9bebb06d031381623e7499395a37992358ee6cd8c4a5538362797aed60a03aea",
+    "testdata/search_tabular_binding_contract.json": "059a42a8c702680c5a9e5bb5aec769f45a37ec689775044816a938e8dc597695"
   },
   "capabilities": [
     {
@@ -153,6 +157,16 @@
           "path": "externaldata_api_test.go",
           "symbol": "TestExternaldataOptionsContinuationAcrossAPIs",
           "what_it_asserts": "Eight public paths preserve exact externaldata constructor ownership across newline/comment option continuations in direct, let and nested projected sources; an independent datatable control checks the authoritative projection read chain separately from legacy name hints."
+        },
+        {
+          "path": "search_tabular_binding_api_test.go",
+          "symbol": "TestSearchTabularBindingContract",
+          "what_it_asserts": "Eighteen independently authored source/role controls across eight public APIs and typed JSON preserve occurrence-owned bare tabular-let has_any search operands, exact predicate/operand spans, lexical and column-alternative resolution, child ownership and conservative opaque-input/unknown-invoke boundaries; search output remains opaque. This is bounded ownership evidence, not SDK/catalog or backend execution acceptance."
+        },
+        {
+          "path": "search_source_exact_test.go",
+          "symbol": "TestSearchRestorationExactSource, TestSearchExactSourceRejectsFabrication",
+          "what_it_asserts": "Restored authenticated search pieces retain exact sub-interval provenance; mismatched text, wrong origin and split-UTF8 exact replacement claims fail."
         }
       ],
       "evidence_strength": [

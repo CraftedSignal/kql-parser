@@ -43,6 +43,7 @@ type kqlBindingSession struct {
 	evaluations         map[string]invocationEvaluation
 	handled             map[invocationOccurrence]bool
 	invalidOwnership    bool
+	predicateReferences map[invocationOccurrence]string
 	predicateOwners     map[string]predicateBindingOwner
 	pendingPredicate    invocationOccurrence
 	analysis            *kqlDeclarationAnalysis
@@ -67,6 +68,8 @@ func newKQLBindingSession(query string, analysis *kqlDeclarationAnalysis, budget
 	s := &kqlBindingSession{analysis: analysis, authored: query, runeBytes: runeBytes, budget: budget, graph: &QueryBindingGraph{Complete: true}, envIDs: map[*scalarSubqueryScope]string{}, formalOwners: map[*scalarSubqueryScope]invocationFormalOwner{}, actuals: map[*scalarSubqueryScope]invocationActual{}, declarations: map[string]int{}, flows: map[string]*QueryDataflow{}, bindingSources: map[*QueryDataflow]map[string]string{}, active: map[string]bool{}, handled: map[invocationOccurrence]bool{}, evaluations: map[string]invocationEvaluation{}}
 	budget.reserveWork(3)
 	s.predicateOwners = make(map[string]predicateBindingOwner)
+	budget.reserveWork(1)
+	s.predicateReferences = make(map[invocationOccurrence]string)
 	s.resultParents = make(map[string]string)
 	s.declarationOrdinals = make(map[string]int)
 	s.childRanges = make(map[string][]kqlByteSpan)

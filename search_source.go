@@ -355,7 +355,7 @@ func (p *searchProtection) restore(query string, budget *parseBudget, recorders 
 			var parts []kqlSourcePart
 			for _, piece := range recorder.Source.Protected[entry.marker] {
 				budget.step()
-				parts = append(parts, kqlSourcePart{Text: piece.Text, Origin: piece.Origin, OccurrenceID: piece.OccurrenceID})
+				parts = append(parts, kqlSourcePart{Text: piece.Text, Origin: piece.Origin, OccurrenceID: piece.OccurrenceID, Exact: piece.Exact})
 			}
 			if len(parts) == 0 {
 				sourceAbort("search marker lost protected source")

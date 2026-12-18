@@ -9,14 +9,20 @@ import (
 // SearchPredicate is an opaque, source-preserved tabular search. Consumers must
 // handle the search operator and its scope, or explicitly report it unsupported.
 type SearchPredicate struct {
-	StageID      string   `json:"stage_id,omitempty"`
-	InputScopeID string   `json:"input_scope_id,omitempty"`
-	Text         string   `json:"text"`
-	Kind         string   `json:"kind,omitempty"`
-	Scope        string   `json:"scope"`
-	TableSources []string `json:"table_sources,omitempty"`
-	PipeStage    int      `json:"pipe_stage"`
-	Pipeline     int      `json:"pipeline"`
+	// Dependency metadata is optional; the search text and output stay opaque.
+	// SourceSpan contains the authored predicate in root-query UTF-8 byte coordinates.
+
+	TabularInputs []ScalarTabularInput `json:"tabular_inputs,omitempty"`
+	EnvironmentID string               `json:"environment_id,omitempty"`
+	SourceSpan    *AuthoredSourceSpan  `json:"source_span,omitempty"`
+	StageID       string               `json:"stage_id,omitempty"`
+	InputScopeID  string               `json:"input_scope_id,omitempty"`
+	Text          string               `json:"text"`
+	Kind          string               `json:"kind,omitempty"`
+	Scope         string               `json:"scope"`
+	TableSources  []string             `json:"table_sources,omitempty"`
+	PipeStage     int                  `json:"pipe_stage"`
+	Pipeline      int                  `json:"pipeline"`
 }
 
 func cloneSearchPredicate(search *SearchPredicate, budget *parseBudget) *SearchPredicate {
@@ -28,6 +34,13 @@ func cloneSearchPredicate(search *SearchPredicate, budget *parseBudget) *SearchP
 	budget.reserveMetadataStrings(0, search.StageID, search.InputScopeID)
 	copy := *search
 	copy.TableSources = cloneSemanticStrings(search.TableSources, budget)
+	budget.reserveMetadataStrings(0, search.EnvironmentID)
+	copy.TabularInputs = clonePredicateTabularInputs(search.TabularInputs, budget)
+	if search.SourceSpan != nil {
+		budget.reserveMetadata(1, 0)
+		span := *search.SourceSpan
+		copy.SourceSpan = &span
+	}
 	return &copy
 }
 
@@ -170,7 +183,7 @@ func equalSearchPredicate(a, b *SearchPredicate, budget *parseBudget) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
-	if a.Text != b.Text || a.Kind != b.Kind || a.Scope != b.Scope || a.PipeStage != b.PipeStage || a.Pipeline != b.Pipeline || a.StageID != b.StageID || a.InputScopeID != b.InputScopeID || len(a.TableSources) != len(b.TableSources) {
+	if a.EnvironmentID != b.EnvironmentID || (a.SourceSpan == nil) != (b.SourceSpan == nil) || a.SourceSpan != nil && *a.SourceSpan != *b.SourceSpan || !equalPredicateTabularInputs(a.TabularInputs, b.TabularInputs, budget) || a.Text != b.Text || a.Kind != b.Kind || a.Scope != b.Scope || a.PipeStage != b.PipeStage || a.Pipeline != b.Pipeline || a.StageID != b.StageID || a.InputScopeID != b.InputScopeID || len(a.TableSources) != len(b.TableSources) {
 		return false
 	}
 	for i := range a.TableSources {

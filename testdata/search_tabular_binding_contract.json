@@ -1,0 +1,421 @@
+{
+  "frozen_before_implementation": true,
+  "timestamp_utc": "2026-12-18T03:38:32.016954+00:00",
+  "derivation": "Authored source/ownership requirements, not expected values recorded from proposed implementation. Existing audit probes establish baseline only. Spans calculated from explicitly selected occurrences in authored strings, not native parser output.",
+  "status": "proposal; root must choose final contract before implementation",
+  "cases": [
+    {
+      "id": "search-open",
+      "query": "let IDs=T|where Flag==\"bad\"|project Key; search in (U) Key has_any(IDs)",
+      "expected": {
+        "links": 1,
+        "resolution": "schema_dependent",
+        "column_alternative": "pre-search input scope, kind unknown",
+        "owned_body_filter": "Flag==\"bad\"",
+        "outer_filter": "BooleanSearch exact text; no root Condition for Flag",
+        "root_expression_incomplete": false,
+        "root_dataflow_complete": false,
+        "binding_graph_complete": true
+      },
+      "expected_operand_spans": [
+        {
+          "authored_text": "IDs",
+          "start_byte": 67,
+          "end_byte": 70
+        }
+      ],
+      "expected_root_sources": [
+        "T",
+        "U"
+      ],
+      "expected_search_predicate_span": {
+        "start_byte": 55,
+        "end_byte": 71,
+        "text": "Key has_any(IDs)"
+      }
+    },
+    {
+      "id": "search-closed-absence",
+      "query": "let IDs=T|where Flag==\"bad\"|project Key; datatable(Key:string)[\"needle\"] | search Key has_any(IDs)",
+      "expected": {
+        "links": 1,
+        "resolution": "lexical",
+        "column_alternative": null,
+        "root_expression_incomplete": false,
+        "root_dataflow_complete": false
+      },
+      "expected_operand_spans": [
+        {
+          "authored_text": "IDs",
+          "start_byte": 94,
+          "end_byte": 97
+        }
+      ],
+      "expected_root_sources": [
+        "T"
+      ],
+      "expected_search_predicate_span": {
+        "start_byte": 82,
+        "end_byte": 98,
+        "text": "Key has_any(IDs)"
+      }
+    },
+    {
+      "id": "search-closed-collision",
+      "query": "let IDs=T|where Flag==\"bad\"|project Key; datatable(Key:string,IDs:dynamic)[\"needle\",dynamic([\"bad\"])] | search Key has_any(IDs)",
+      "expected": {
+        "links": 0,
+        "invocations_for_IDs": 0,
+        "reason": "closed pre-search row column wins; no lexical evaluation",
+        "root_expression_incomplete": false,
+        "root_dataflow_complete": false,
+        "fallback_suppression": "only the proved column occurrence"
+      },
+      "expected_operand_spans": []
+    },
+    {
+      "id": "search-repeated-one-leaf",
+      "query": "let IDs=T|where Flag==\"bad\"|project Key; search in (U) Key has_any(IDs) or Other has_any(IDs)",
+      "expected": {
+        "links": 2,
+        "distinct_invocations": true,
+        "distinct_body_objects": true,
+        "same_declaration_id": true,
+        "link_order": "source occurrence order",
+        "operand_ordinals": [
+          0,
+          0
+        ],
+        "column_ordinals": [
+          0,
+          0
+        ],
+        "root_expression_incomplete": false,
+        "outer_expression_leaves": 1,
+        "root_dataflow_complete": false
+      },
+      "expected_operand_spans": [
+        {
+          "authored_text": "IDs",
+          "start_byte": 67,
+          "end_byte": 70
+        },
+        {
+          "authored_text": "IDs",
+          "start_byte": 89,
+          "end_byte": 92
+        }
+      ],
+      "expected_root_sources": [
+        "T",
+        "U"
+      ],
+      "expected_search_predicate_span": {
+        "start_byte": 55,
+        "end_byte": 93,
+        "text": "Key has_any(IDs) or Other has_any(IDs)"
+      }
+    },
+    {
+      "id": "search-two-stages",
+      "query": "let IDs=T|where Flag==\"bad\"|project Key; U|search Key has_any(IDs)|search Other has_any(IDs)",
+      "expected": {
+        "links": 1,
+        "first_resolution": "schema_dependent",
+        "second_links": 0,
+        "second_input_scope": "opaque first search output",
+        "second_diagnostic": "unresolved_predicate_binding: predicate operand row scope is opaque",
+        "root_expression_incomplete": true,
+        "root_dataflow_complete": false,
+        "binding_graph_complete": false,
+        "reason": "reuse existing unknown-scope policy; do not broaden unknown search-output scope into a schema-dependent open physical input",
+        "linked_operand_indices": [
+          0
+        ]
+      },
+      "expected_operand_spans": [
+        {
+          "authored_text": "IDs",
+          "start_byte": 62,
+          "end_byte": 65
+        },
+        {
+          "authored_text": "IDs",
+          "start_byte": 88,
+          "end_byte": 91
+        }
+      ],
+      "expected_search_predicate_span": {
+        "start_byte": 50,
+        "end_byte": 66,
+        "text": "Key has_any(IDs)"
+      }
+    },
+    {
+      "id": "search-quoted-unicode",
+      "query": "let ['資料']=T|where Flag==\"bad\"|project Key; search in (U) Key has_any( /* IDs fake */ ['資料'] )",
+      "expected": {
+        "links": 1,
+        "resolution": "schema_dependent",
+        "decoded_declaration": "資料",
+        "span_encoding": "UTF-8 byte half-open, excludes surrounding comment/trivia",
+        "root_expression_incomplete": false
+      },
+      "expected_operand_spans": [
+        {
+          "authored_text": "['資料']",
+          "start_byte": 90,
+          "end_byte": 100
+        }
+      ],
+      "expected_root_sources": [
+        "T",
+        "U"
+      ],
+      "expected_search_predicate_span": {
+        "start_byte": 62,
+        "end_byte": 102,
+        "text": "Key has_any( /* IDs fake */ ['資料'] )"
+      }
+    },
+    {
+      "id": "search-inner-shadow",
+      "query": "let IDs=T|where Flag==\"outer\"|project Key; let F=(){let IDs=V|where Flag==\"inner\"|project Key; search in (U) Key has_any(IDs)}; F()",
+      "expected": {
+        "search_links": 1,
+        "search_result_path": "/binding_graph/invocations/0/body",
+        "IDs_parent_invocation": "F invocation",
+        "IDs_declaration": "inner authored IDs declaration",
+        "IDs_body_filter": "Flag==\"inner\"",
+        "outer_IDs_invocations": 0,
+        "required_reachable_dependency_sources": [
+          "V",
+          "U"
+        ],
+        "forbidden_dependency_source": "T",
+        "inventory_note": "Global authored-source inventory policy stays unchanged; no exact root inventory assertion for unused outer declarations",
+        "root_expression_incomplete": true,
+        "binding_graph_complete": false,
+        "reason": "F body search output remains opaque; existing source invocation retains body and withholds outer predicate authority."
+      },
+      "expected_operand_spans": [
+        {
+          "authored_text": "IDs",
+          "start_byte": 121,
+          "end_byte": 124
+        }
+      ],
+      "expected_search_predicate_span": {
+        "start_byte": 109,
+        "end_byte": 125,
+        "text": "Key has_any(IDs)"
+      }
+    },
+    {
+      "id": "search-scalar-shadow",
+      "query": "let IDs=T|where Flag==\"outer\"|project Key; let F=(){let IDs=dynamic([\"inner\"]); search in (U) Key has_any(IDs)}; F()",
+      "expected": {
+        "tabular_IDs_links": 0,
+        "outer_IDs_invocations": 0,
+        "reason": "inner scalar declaration shadows outer tabular let; no dependency through spelling alone",
+        "root_dataflow_complete": false
+      },
+      "expected_operand_spans": []
+    },
+    {
+      "id": "search-case-sensitive",
+      "query": "let IDs=T|where Flag==\"bad\"|project Key; search in (U) Key has_any(ids)",
+      "expected": {
+        "links": 0,
+        "IDs_invocations": 0,
+        "reason": "distinct canonical lexical identity; no fabricated IDs evaluation"
+      },
+      "expected_operand_spans": []
+    },
+    {
+      "id": "search-literal-comment",
+      "query": "let IDs=T|where Flag==\"bad\"|project Key; search in (U) Key has_any(\"IDs\") // has_any(IDs)",
+      "expected": {
+        "links": 0,
+        "IDs_invocations": 0,
+        "root_expression_incomplete": false
+      },
+      "expected_operand_spans": []
+    },
+    {
+      "id": "search-unused",
+      "query": "let IDs=T|where Flag==\"bad\"|project Key; search in (U) Key has_any(\"bad\")",
+      "expected": {
+        "links": 0,
+        "IDs_invocations": 0,
+        "root_expression_incomplete": false
+      },
+      "expected_operand_spans": []
+    },
+    {
+      "id": "search-selector-unsupported",
+      "query": "let IDs=T|where Flag==\"bad\"|project Key; search in (U) Key has_any(IDs[0])",
+      "expected": {
+        "links": 0,
+        "root_expression_incomplete": true,
+        "reason": "postfix operand excluded; retain possible dependency warning"
+      },
+      "expected_operand_spans": []
+    },
+    {
+      "id": "search-multiple-operands-unsupported",
+      "query": "let IDs=T|where Flag==\"bad\"|project Key; search in (U) Key has_any(IDs,\"literal\")",
+      "expected": {
+        "links": 0,
+        "root_expression_incomplete": true,
+        "reason": "multi-value expression list outside accepted role; preserve existing conservative handling"
+      },
+      "expected_operand_spans": []
+    },
+    {
+      "id": "search-mixed-owned-opaque",
+      "query": "let IDs=T|where Flag==\"bad\"|project Key; search in (U) Key has_any(IDs) and Other(IDs)",
+      "expected": {
+        "links": 1,
+        "root_expression_incomplete": true,
+        "reason": "second unsupported occurrence must retain warning despite first owned occurrence",
+        "forbidden": "global deletion of all references to IDs after owning one use"
+      },
+      "expected_operand_spans": [
+        {
+          "authored_text": "IDs",
+          "start_byte": 67,
+          "end_byte": 70
+        }
+      ],
+      "expected_search_predicate_span": {
+        "start_byte": 55,
+        "end_byte": 86,
+        "text": "Key has_any(IDs) and Other(IDs)"
+      }
+    },
+    {
+      "id": "search-unknown-invoke",
+      "query": "let IDs=T|where Flag==\"bad\"|invoke SeenBy()|project Key; search in (U) Key has_any(IDs)",
+      "expected": {
+        "links": 1,
+        "owned_body_filter": "Flag==\"bad\"",
+        "root_expression_incomplete": true,
+        "invocation_complete": false,
+        "binding_graph_complete": false,
+        "root_dataflow_complete": false,
+        "retained_diagnostic": "unrepresented invoke output",
+        "root_conditions_for_Flag": 0
+      },
+      "expected_operand_spans": [
+        {
+          "authored_text": "IDs",
+          "start_byte": 83,
+          "end_byte": 86
+        }
+      ],
+      "expected_root_sources": [
+        "T",
+        "U"
+      ],
+      "expected_search_predicate_span": {
+        "start_byte": 71,
+        "end_byte": 87,
+        "text": "Key has_any(IDs)"
+      }
+    },
+    {
+      "id": "where-open-unchanged",
+      "query": "let IDs=T|where Flag==\"bad\"|project Key; U|where Key has_any(IDs)",
+      "expected": {
+        "links": 1,
+        "resolution": "schema_dependent",
+        "root_expression_incomplete": false,
+        "existing_scalar_JSON": "byte-for-byte same after canonical encoding; omit newly optional search-only spans",
+        "body_owned": true
+      },
+      "expected_operand_spans": [
+        {
+          "authored_text": "IDs",
+          "start_byte": 61,
+          "end_byte": 64
+        }
+      ],
+      "expected_root_sources": [
+        "T",
+        "U"
+      ]
+    },
+    {
+      "id": "where-collision-unchanged",
+      "query": "let IDs=T|where Flag==\"bad\"|project Key; datatable(Key:string,IDs:dynamic)[\"needle\",dynamic([\"bad\"])]|where Key has_any(IDs)",
+      "expected": {
+        "links": 0,
+        "root_expression_incomplete": false,
+        "existing_scalar_JSON": "unchanged"
+      },
+      "expected_operand_spans": []
+    },
+    {
+      "id": "where-repeated-unchanged",
+      "query": "let IDs=T|where Flag==\"bad\"|project Key; U|where Key has_any(IDs) or Other has_any(IDs)",
+      "expected": {
+        "links": 2,
+        "distinct_invocations": true,
+        "existing_scalar_JSON": "unchanged"
+      },
+      "expected_operand_spans": [
+        {
+          "authored_text": "IDs",
+          "start_byte": 61,
+          "end_byte": 64
+        },
+        {
+          "authored_text": "IDs",
+          "start_byte": 83,
+          "end_byte": 86
+        }
+      ],
+      "expected_root_sources": [
+        "T",
+        "U"
+      ]
+    }
+  ],
+  "cross_cutting_controls": [
+    {
+      "id": "shared-metadata-clones",
+      "expected": "Mutating a cloned search link, alternative or span cannot mutate sibling occurrence or separately extracted query; equalSearchPredicate changes on link invocation/resolution/span/ordinal differences."
+    },
+    {
+      "id": "all-eight-APIs-and-typed-JSON",
+      "expected": "Search links, exact bytes, parent body path, environments, graph ownership and incomplete flags survive extract/semantic/context/declaration variants and typed JSON roundtrip."
+    },
+    {
+      "id": "structural-forgery",
+      "expected_reject": [
+        "missing invocation",
+        "orphan predicate resolution",
+        "wrong declaration/environment",
+        "wrong parent query path",
+        "link borrowing where stage",
+        "link borrowing post-search output scope",
+        "same invocation reused at distinct spans",
+        "same mutable body pointer across occurrences",
+        "link/invocation span disagreement",
+        "span outside predicate",
+        "span cuts UTF-8 bytes",
+        "wrong lexical spelling",
+        "invalid operand/column ordinal",
+        "missing or wrong-scope schema alternative",
+        "lexical link with alternative",
+        "complete invocation without body output"
+      ]
+    },
+    {
+      "id": "shared-bounds",
+      "expected": "Canceled requests and each applicable tiny input/token/work/output/metadata/nesting limit reject atomically with errors and no Conditions, Expression, Dataflow or BindingGraph; source/owner bookkeeping cannot use a fresh independent budget. Exhaust deterministic finite grammar roles before mutation."
+    }
+  ],
+  "source_inventory_assertion": "expected_root_sources is exact set equality; preserve existing product emission order rather than invent a new ordering contract."
+}
