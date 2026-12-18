@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "1af8e23b337f86a4f0dad4108f3c94e705509fc626ed3718d75052cb466522ca",
+    "README.md": "537fff07ad5d9a35167198b16ee19b4c9f0906a1a6f5e08f73e1575a75194b38",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -70,7 +70,11 @@
     "search_binding_r1_owner_test.go": "09e6869137fc7897849360fcc2e5e828eab454150b9c4a8c1818bcbd1585d7a0",
     "search_binding_r1_roles_test.go": "aa3d65564d13032d42c8f1c363e25e2fc6101a05db27bbd842b22d7b9e1cf027",
     "search_binding_roles.go": "ef6783c4f073f24c1aeba59fbd3dd35b08902cb288640b4ef401c4377d365580",
-    "extend_scalar_source_test.go": "a60d2e5d321876ceef28bc9327b5703d8d6afee8453e79977ee2590c3d36dd61"
+    "extend_scalar_source_test.go": "a60d2e5d321876ceef28bc9327b5703d8d6afee8453e79977ee2590c3d36dd61",
+    "make_series_lineage.go": "05cd587256ee6e95662ad0160c95dac928ee739f4a1d1ced7395ac7daf3e4fd1",
+    "make_series_lineage_test.go": "7504454c0345016f880ce8d38e0bec7274c7e07d44a52c13fd9691afff6fb412",
+    "dataflow.go": "7cf01f0a93ff6e050544cefd38e5ba6b4e1ad7c0eb0fe8ae5c3b382943cfb3e3",
+    "make_series_ownership_test.go": "0f67e40efc8f3d677038a4f0bf8ea3293ae598cc626cacb72127de6a89cc8fe6"
   },
   "capabilities": [
     {
@@ -206,7 +210,7 @@
     },
     {
       "id": "kql.stage-lineage",
-      "contract": "Dataflow completeness describes represented stage and field lineage, separately from predicate completeness and query execution. Supported distinct named outputs retain authored order and input ownership; standalone * retains the field environment. Explicit extend scalar-reference assignments with proved closed-input row absence have no row SourceField; known row columns retain precedence and unresolved/open roles retain their prior attribution.",
+      "contract": "Dataflow completeness describes represented stage and field lineage, separately from predicate completeness and query execution. Supported distinct named outputs retain authored order and input ownership; standalone * retains the field environment. Explicit extend scalar-reference assignments with proved closed-input row absence have no row SourceField; known row columns retain precedence and unresolved/open roles retain their prior attribution. Bounded make-series main syntax with one explicit sum alias, direct input-column argument/axis, an authored positive documented duration literal and optional one explicit direct-column group alias uses project/assignment output ownership in group, metric, axis order; downstream binding references have no physical-row SourceField hint. Unsupported or ambiguous forms remain wholly opaque.",
       "declared_status": "partial",
       "doc_ref": "README.md; docs/superpowers/specs/2026-12-12-invocation-dataflow.md; docs/superpowers/specs/2026-12-12-constructor-lineage.md",
       "evidence": [
@@ -289,13 +293,48 @@
           "path": "extend_scalar_source_test.go",
           "symbol": "TestExtendScalarSourceRequestBounds",
           "what_it_asserts": "Canceled and tiny work/metadata requests reject atomically without conditions, dataflow or binding graph."
+        },
+        {
+          "path": "make_series_lineage_test.go",
+          "symbol": "TestMakeSeriesLineagePublic",
+          "what_it_asserts": "Independently authored public queries preserve group/metric/axis derived output order, exact expression/source and downstream ownership without physical hints."
+        },
+        {
+          "path": "make_series_lineage_test.go",
+          "symbol": "TestMakeSeriesLineagePositiveDurationLiterals",
+          "what_it_asserts": "Finite documented positive duration spellings retain the bounded authored token shape and output ownership; no range/backend evaluation."
+        },
+        {
+          "path": "make_series_lineage_test.go",
+          "symbol": "TestMakeSeriesLineageUnsupported",
+          "what_it_asserts": "One-change unsupported syntax/role/name/duration neighbors preserve accepted opaque incomplete output with no partial binding publication."
+        },
+        {
+          "path": "make_series_lineage_test.go",
+          "symbol": "TestMakeSeriesLineageClosedOutput",
+          "what_it_asserts": "An upstream input field excluded from the named series outputs is absent downstream and cannot resolve through the closed scope."
+        },
+        {
+          "path": "make_series_lineage_test.go",
+          "symbol": "TestMakeSeriesLineageForeignSourceHint",
+          "what_it_asserts": "Represented invocation body outputs retain foreign binding identity and no physical-row SourceField at the caller."
+        },
+        {
+          "path": "make_series_lineage_test.go",
+          "symbol": "TestMakeSeriesLineageValidatorRejectsCorruption",
+          "what_it_asserts": "Independent represented-source/inventory/read-role and physical-hint corruptions are deliberately rejected by structural finalization."
+        },
+        {
+          "path": "make_series_ownership_test.go",
+          "symbol": "TestMakeSeriesLineageOwnershipRejectsCorruption",
+          "what_it_asserts": "Three independently frozen parser-result corruptions reject opaque-effect downgrade, output-scope pipeline mismatch and a second stage owning the same closed output scope."
         }
       ],
       "evidence_strength": [
         "semantic",
         "shape"
       ],
-      "remaining_gap": "Constructor completeness describes declared column ownership, not general row-value syntax, constant/type validation, coercion or row evaluation. Unnamed print outputs and unrepresented constructor shapes remain opaque. General aggregation, join, multiplicity, ordering and backend semantics remain partial. Distinct computed automatic names, unresolved scalar roles, catalog validity, row deduplication and multiplicity remain outside represented field lineage."
+      "remaining_gap": "Constructor completeness describes declared column ownership, not general row-value syntax, constant/type validation, coercion or row evaluation. Unnamed print outputs and unrepresented constructor shapes remain opaque. General aggregation, join, multiplicity, ordering and backend semantics remain partial. Distinct computed automatic names, unresolved scalar roles, catalog validity, row deduplication and multiplicity remain outside represented field lineage. Make-series arrays, element/schema types, binning/range/domain validation, row/group evaluation, automatic names, general aggregates/options/expressions and backend execution remain unsupported. Token-shape positivity does not establish a valid backend duration."
     },
     {
       "id": "kql.incomplete",

@@ -1,0 +1,267 @@
+package kql
+
+import (
+	"context"
+	"strings"
+	"testing"
+)
+
+// Expected roles are independently frozen before implementation, from the
+// documented main syntax and root's bounded feature direction. These drive real
+// public parser entry points, not planner helpers or recorded parser output.
+type makeSeriesExpectedOutput struct{ field, expression string }
+
+type makeSeriesPublicView struct {
+	errors       []string
+	flow         *QueryDataflow
+	conditions   []Condition
+	aggregations []Aggregation
+}
+
+func makeSeriesPublicViews(query string) map[string]makeSeriesPublicView {
+	p, s := ExtractConditions(query), AnalyzeQuery(query)
+	return map[string]makeSeriesPublicView{
+		"extract":  {p.Errors, p.Dataflow, p.Conditions, p.Aggregations},
+		"semantic": {s.Errors, s.Dataflow, s.Conditions, s.Aggregations},
+	}
+}
+
+func checkMakeSeriesPublic(t *testing.T, v makeSeriesPublicView, source string, outputs []makeSeriesExpectedOutput) DataflowStage {
+	t.Helper()
+	if len(v.errors) != 0 || v.flow == nil || !v.flow.Complete {
+		t.Fatalf("wanted complete bounded lineage: errors=%v flow=%+v", v.errors, v.flow)
+	}
+	var stage *DataflowStage
+	for i := range v.flow.Stages {
+		if v.flow.Stages[i].Command == "make-series" {
+			stage = &v.flow.Stages[i]
+			break
+		}
+	}
+	if stage == nil || stage.Effect != "project" || stage.Source != source || len(stage.Inputs) != 1 || stage.Inputs[0].QueryPath != "" || len(stage.BindingIDs) != len(outputs) {
+		t.Fatalf("authored make-series owner: %+v", stage)
+	}
+	var scope *FieldScope
+	for i := range v.flow.Scopes {
+		if v.flow.Scopes[i].ID == stage.OutputScopeID {
+			scope = &v.flow.Scopes[i]
+			break
+		}
+	}
+	if scope == nil || scope.Mode != "closed" || scope.ParentID != stage.Inputs[0].ScopeID || len(scope.BindingIDs) != len(outputs) || len(scope.RemovedFields) != 0 {
+		t.Fatalf("closed output-name inventory: %+v", scope)
+	}
+	if len(v.aggregations) != 0 {
+		t.Fatalf("make-series fabricated summarize metadata: %+v", v.aggregations)
+	}
+	for i, want := range outputs {
+		var binding *FieldBinding
+		for j := range v.flow.Bindings {
+			if v.flow.Bindings[j].ID == stage.BindingIDs[i] {
+				binding = &v.flow.Bindings[j]
+				break
+			}
+		}
+		if binding == nil || binding.StageID != stage.ID || binding.Ordinal != i || binding.Kind != "assignment" || binding.Field != want.field || binding.Expression != want.expression || binding.InputScopeID != stage.Inputs[0].ScopeID || binding.DeclaredType != "" || scope.BindingIDs[i] != binding.ID {
+			t.Fatalf("output %d expected %+v, got %+v", i, want, binding)
+		}
+	}
+	return *stage
+}
+
+func TestMakeSeriesLineagePublic(t *testing.T) {
+	for _, tc := range []struct {
+		name, query, source string
+		outputs             []makeSeriesExpectedOutput
+	}{
+		{"audited_main", "T | make-series Series=sum(V) on TS step 1h by GroupAlias=G", "make-series Series=sum(V) on TS step 1h by GroupAlias=G", []makeSeriesExpectedOutput{{"GroupAlias", "G"}, {"Series", "sum(V)"}, {"TS", "TS"}}},
+		{"no_group", "T | make-series Series=sum(V) on TS step 1h", "make-series Series=sum(V) on TS step 1h", []makeSeriesExpectedOutput{{"Series", "sum(V)"}, {"TS", "TS"}}},
+		{"renamed_main", "T | make-series Total=sum(Amount) on Time step 2h by Department=Dept", "make-series Total=sum(Amount) on Time step 2h by Department=Dept", []makeSeriesExpectedOutput{{"Department", "Dept"}, {"Total", "sum(Amount)"}, {"Time", "Time"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for api, v := range makeSeriesPublicViews(tc.query) {
+				t.Run(api, func(t *testing.T) { checkMakeSeriesPublic(t, v, tc.source, tc.outputs) })
+			}
+			for i, out := range tc.outputs {
+				query := tc.query + " | where " + out.field + "==1"
+				for api, v := range makeSeriesPublicViews(query) {
+					t.Run(api+"/"+out.field, func(t *testing.T) {
+						stage := checkMakeSeriesPublic(t, v, tc.source, tc.outputs)
+						if len(v.conditions) != 1 {
+							t.Fatalf("expected one owned predicate: %+v", v.conditions)
+						}
+						c := v.conditions[0]
+						if c.Field != out.field || !c.IsComputed || c.SourceField != "" || c.InputScopeID != stage.OutputScopeID || c.FieldBinding == nil || c.FieldBinding.Kind != "binding" || c.FieldBinding.BindingID != stage.BindingIDs[i] || c.FieldBinding.BindingQueryPath != "" {
+							t.Fatalf("derived binding incorrectly attributed to row source: %+v", c)
+						}
+					})
+				}
+			}
+		})
+	}
+}
+
+func TestMakeSeriesLineagePositiveDurationLiterals(t *testing.T) {
+	for _, literal := range []string{"1d", "1h", "30m", "1s", "0.5h", "1ms", "1tick", "1ticks", "1microsecond", "1microseconds", "time(00:00:01)", "timespan(0.00:00:00.001)"} {
+		t.Run(literal, func(t *testing.T) {
+			source := "make-series Series=sum(V) on TS step " + literal
+			for api, v := range makeSeriesPublicViews("T | " + source) {
+				t.Run(api, func(t *testing.T) {
+					checkMakeSeriesPublic(t, v, source, []makeSeriesExpectedOutput{{"Series", "sum(V)"}, {"TS", "TS"}})
+				})
+			}
+		})
+	}
+}
+
+func TestMakeSeriesLineageUnsupported(t *testing.T) {
+	for _, tc := range []struct{ name, query string }{
+		{"alternate_range", "T | make-series Series=sum(V) on TS in range(0, 10, 1)"},
+		{"complex_argument", "T | make-series Series=sum(V * 2) on TS step 1h by GroupAlias=G"},
+		{"missing_alias", "T | make-series sum(V) on TS step 1h by GroupAlias=G"},
+		{"wrong_function", "T | make-series Series=avg(V) on TS step 1h by GroupAlias=G"},
+		{"two_metrics", "T | make-series Series=sum(V), Other=sum(G) on TS step 1h by GroupAlias=G"},
+		{"two_args", "T | make-series Series=sum(V,G) on TS step 1h by GroupAlias=G"},
+		{"complex_axis", "T | make-series Series=sum(V) on TS+1h step 1h by GroupAlias=G"},
+		{"complex_group", "T | make-series Series=sum(V) on TS step 1h by GroupAlias=G+1"},
+		{"unaliased_group", "T | make-series Series=sum(V) on TS step 1h by G"},
+		{"two_groups", "T | make-series Series=sum(V) on TS step 1h by GroupAlias=G, Other=H"},
+		{"missing_step", "T | make-series Series=sum(V) on TS by GroupAlias=G"},
+		{"evaluated_step", "T | make-series Series=sum(V) on TS step 1h+1h by GroupAlias=G"},
+		{"integer_step", "T | make-series Series=sum(V) on TS step 1 by GroupAlias=G"},
+		{"zero_step", "T | make-series Series=sum(V) on TS step 0h by GroupAlias=G"},
+		{"negative_step", "T | make-series Series=sum(V) on TS step -1h by GroupAlias=G"},
+		{"grammar_only_month_step", "T | make-series Series=sum(V) on TS step 1M by GroupAlias=G"},
+		{"grammar_only_year_step", "T | make-series Series=sum(V) on TS step 1y by GroupAlias=G"},
+		{"null_step", "T | make-series Series=sum(V) on TS step timespan(null) by GroupAlias=G"},
+		{"zero_long_step", "T | make-series Series=sum(V) on TS step time(00:00:00) by GroupAlias=G"},
+		{"wrapped_step", "T | make-series Series=sum(V) on TS step (1h) by GroupAlias=G"},
+		{"group_metric_collision", "T | make-series Series=sum(V) on TS step 1h by Series=G"},
+		{"metric_axis_collision", "T | make-series TS=sum(V) on TS step 1h by GroupAlias=G"},
+		{"default", "T | make-series Series=sum(V) default=0 on TS step 1h by GroupAlias=G"},
+		{"from", "T | make-series Series=sum(V) on TS from datetime(2026-01-01) step 1h by GroupAlias=G"},
+		{"to", "T | make-series Series=sum(V) on TS to datetime(2026-01-02) step 1h by GroupAlias=G"},
+		{"parameter", "T | make-series kind=nonempty Series=sum(V) on TS step 1h by GroupAlias=G"},
+		{"scalar_argument", "let V=1; T | make-series Series=sum(V) on TS step 1h by GroupAlias=G"},
+		{"scalar_axis", "let TS=datetime(2026-01-01); T | make-series Series=sum(V) on TS step 1h by GroupAlias=G"},
+		{"scalar_group", "let G=1; T | make-series Series=sum(V) on TS step 1h by GroupAlias=G"},
+		{"scalar_step", "let stride=1h; T | make-series Series=sum(V) on TS step stride by GroupAlias=G"},
+		{"shadowed_sum", "let sum=(x:long){x}; T | make-series Series=sum(V) on TS step 1h by GroupAlias=G"},
+		{"zero_fractional_step", "T | make-series Series=sum(V) on TS step 0.0h by GroupAlias=G"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for api, v := range makeSeriesPublicViews(tc.query) {
+				t.Run(api, func(t *testing.T) {
+					// These are syntactically valid unsupported shapes, not malformed inputs.
+					if len(v.errors) != 0 {
+						t.Fatalf("unsupported syntax changed acceptance: %v", v.errors)
+					}
+					if v.flow == nil || v.flow.Complete {
+						t.Fatalf("unsupported output certified: %+v", v.flow)
+					}
+					var stage *DataflowStage
+					for i := range v.flow.Stages {
+						if v.flow.Stages[i].Command == "make-series" {
+							stage = &v.flow.Stages[i]
+							break
+						}
+					}
+					if stage == nil || stage.Effect != "opaque" || len(stage.BindingIDs) != 0 {
+						t.Fatalf("unsupported partial stage: %+v", stage)
+					}
+					for _, b := range v.flow.Bindings {
+						if b.StageID == stage.ID {
+							t.Fatalf("unsupported partial binding: %+v", b)
+						}
+					}
+					found := false
+					for _, d := range v.flow.Diagnostics {
+						if d.StageID == stage.ID && d.Code == "unsupported_stage_dataflow" {
+							found = true
+						}
+					}
+					if !found {
+						t.Fatalf("opaque stage lacks explicit diagnostic: %+v", v.flow.Diagnostics)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestMakeSeriesLineageClosedOutput(t *testing.T) {
+	for api, v := range makeSeriesPublicViews("T | make-series Series=sum(V) on TS step 1h by GroupAlias=G | where V==1") {
+		t.Run(api, func(t *testing.T) {
+			if len(v.errors) != 0 || v.flow == nil || v.flow.Complete || len(v.conditions) != 1 || v.conditions[0].FieldBinding == nil || v.conditions[0].FieldBinding.Kind != "absent" || v.conditions[0].SourceField != "" {
+				t.Fatalf("input V leaked through series output: %+v", v)
+			}
+		})
+	}
+}
+
+func TestMakeSeriesLineageForeignSourceHint(t *testing.T) {
+	query := "let F=(X:(V:long,TS:datetime,G:string)){X | make-series Series=sum(V) on TS step 1h by GroupAlias=G}; F(T) | where Series==1"
+	p, s := ExtractConditions(query), AnalyzeQuery(query)
+	for api, v := range map[string]makeSeriesPublicView{"extract": {p.Errors, p.Dataflow, p.Conditions, p.Aggregations}, "semantic": {s.Errors, s.Dataflow, s.Conditions, s.Aggregations}} {
+		t.Run(api, func(t *testing.T) {
+			if len(v.errors) != 0 || v.flow == nil || !v.flow.Complete || len(v.conditions) != 1 {
+				t.Fatalf("foreign lineage prerequisite: %+v", v)
+			}
+			c := v.conditions[0]
+			if c.FieldBinding == nil || c.FieldBinding.Kind != "binding" || c.FieldBinding.BindingQueryPath != "/binding_graph/invocations/0/body" || !c.IsComputed || c.SourceField != "" {
+				t.Fatalf("foreign series source hint: %+v", c)
+			}
+		})
+	}
+	if p.BindingGraph == nil || len(p.BindingGraph.Invocations) != 1 || p.BindingGraph.Invocations[0].Body == nil {
+		t.Fatalf("missing foreign body: %+v", p.BindingGraph)
+	}
+	body := p.BindingGraph.Invocations[0].Body
+	stage := checkMakeSeriesPublic(t, makeSeriesPublicView{body.Errors, body.Dataflow, body.Conditions, body.Aggregations}, "make-series Series=sum(V) on TS step 1h by GroupAlias=G", []makeSeriesExpectedOutput{{"GroupAlias", "G"}, {"Series", "sum(V)"}, {"TS", "TS"}})
+	if p.Conditions[0].FieldBinding.BindingID != stage.BindingIDs[1] {
+		t.Fatalf("foreign output owner mismatch: %+v", p.Conditions[0])
+	}
+}
+
+// Public Validate accepts source text, not reconstructed results. Like existing
+// externaldata specs, this isolated structural boundary uses a real public
+// parse, then applies independently specified corruption before finalization.
+func TestMakeSeriesLineageValidatorRejectsCorruption(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(*ParseResult)
+	}{
+		{"false effect", func(r *ParseResult) { r.Dataflow.Stages[0].Effect = "assign" }},
+		{"missing axis", func(r *ParseResult) {
+			r.Dataflow.Bindings = r.Dataflow.Bindings[:2]
+			r.Dataflow.Stages[0].BindingIDs = r.Dataflow.Stages[0].BindingIDs[:2]
+			r.Dataflow.Scopes[1].BindingIDs = r.Dataflow.Scopes[1].BindingIDs[:2]
+		}},
+		{"axis passthrough", func(r *ParseResult) { r.Dataflow.Bindings[2].Kind = "passthrough" }},
+		{"output alias read", func(r *ParseResult) { r.Dataflow.Bindings[0].Expression = "GroupAlias" }},
+		{"duplicate name", func(r *ParseResult) { r.Dataflow.Bindings[2].Field = "Series" }},
+		{"wrong function", func(r *ParseResult) {
+			r.Dataflow.Stages[0].Source = "make-series Series=avg(V) on TS step 1h by GroupAlias=G"
+		}},
+		{"zero step", func(r *ParseResult) {
+			r.Dataflow.Stages[0].Source = "make-series Series=sum(V) on TS step 0h by GroupAlias=G"
+		}},
+		{"physical hint", func(r *ParseResult) { r.Conditions[0].SourceField = "V" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := ExtractConditions("T | make-series Series=sum(V) on TS step 1h by GroupAlias=G | where Series==1")
+			checkMakeSeriesPublic(t, makeSeriesPublicView{r.Errors, r.Dataflow, r.Conditions, r.Aggregations}, "make-series Series=sum(V) on TS step 1h by GroupAlias=G", []makeSeriesExpectedOutput{{"GroupAlias", "G"}, {"Series", "sum(V)"}, {"TS", "TS"}})
+			tc.change(r)
+			budget, cancel := newParseBudget(context.Background(), defaultParseLimits())
+			defer cancel()
+			defer func() {
+				v := recover()
+				failure, ok := v.(budgetAbort)
+				if !ok || !strings.Contains(failure.err.Error(), "dataflow source unavailable") {
+					t.Fatalf("expected controlled structural rejection, got %T %v", v, v)
+				}
+			}()
+			finalizeDataflow(r, budget)
+		})
+	}
+}

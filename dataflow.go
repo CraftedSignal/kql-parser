@@ -517,7 +517,7 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 		stage.Effect = "opaque"
 	case ctx.ExtendOperator() != nil:
 		stage.Effect = "assign"
-	case ctx.ProjectOperator() != nil || ctx.DistinctOperator() != nil:
+	case ctx.ProjectOperator() != nil || ctx.DistinctOperator() != nil || ctx.MakeSeriesOperator() != nil:
 		stage.Effect = "project"
 	case ctx.ProjectRenameOperator() != nil:
 		stage.Effect = "rename"
@@ -573,7 +573,15 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 			}
 		}
 	case "project":
-		if projection := ctx.ProjectOperator(); projection != nil {
+		if ctx.MakeSeriesOperator() != nil {
+			outputs, represented := b.planMakeSeries(source, input)
+			if !represented {
+				stage.Effect = "opaque"
+				break
+			}
+			mode = "closed"
+			b.publishExplicitOutputs(&stage, input, outputs)
+		} else if projection := ctx.ProjectOperator(); projection != nil {
 			mode = "closed"
 			if projection.ProjectItemList() == nil || b.projectHasUnaliasedIntegerLiteral(projection.ProjectItemList()) {
 				stage.Effect = "opaque"
@@ -1233,7 +1241,7 @@ func (b *kqlDataflowBuilder) annotate(conditions []Condition) {
 			}
 			binding := bindingFlow.Bindings[index]
 			condition.IsComputed = binding.Kind != "passthrough" || b.lookupBindingInput(binding, bindingFlow, condition.FieldBinding.BindingQueryPath).Kind == "binding"
-			if binding.Kind == "generated" {
+			if binding.Kind == "generated" || makeSeriesBinding(bindingFlow, binding, b.budget) {
 				condition.SourceField = ""
 			} else if condition.IsComputed {
 				sources := b.bindingSources
@@ -1623,8 +1631,12 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 						}
 					}
 				}
-				if binding.Kind == "generated" {
-					sourceAbort("generated field has physical source hint")
+				ownerFlow := flow
+				if ref.BindingQueryPath != "" {
+					ownerFlow = index.resolve(current, ref.BindingQueryPath).Dataflow
+				}
+				if binding.Kind == "generated" || makeSeriesBinding(ownerFlow, binding, budget) {
+					sourceAbort("derived field has physical source hint")
 				}
 			}
 			checkOperand(condition.RHS)
@@ -1768,6 +1780,9 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 		}
 		for _, stage := range flow.Stages {
 			budget.step()
+			if stage.Command == makeSeriesCommand {
+				validateMakeSeriesStage(flow, stage, scopes[stage.OutputScopeID], outputOwnerCounts[stage.OutputScopeID], ownedBindingCounts[stage.ID], budget)
+			}
 			if stage.Effect == "generate" {
 				scope := scopes[stage.OutputScopeID]
 				if stage.PipeStage != -1 || len(stage.Inputs) != 0 || !hasKQLSourceOperatorPrefix(stage.Source, stage.Command, budget) || !constructorTypedSchema(stage.Command) && stage.Command != "print" && stage.Command != "range" || scope.Mode != "closed" || scope.ParentID != "" || scope.Pipeline != stage.Pipeline || len(scope.BindingIDs) != len(stage.BindingIDs) || len(stage.BindingIDs) == 0 || scope.Target != nil || scope.Source != "" || len(scope.RemovedFields) != 0 {
