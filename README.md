@@ -929,6 +929,11 @@ retained binding identity and order. The new selector path remains opaque for un
 patterns, or inputs without a proven closed schema. Exact-only `project-away`
 retains its legacy behavior on open and closed inputs, including unmatched
 literal names. `distinct` preserves ordered named field lineage when its operand roles are represented; standalone `*` retains the input field environment, including open inputs. Unknown scalar-versus-column roles, duplicate names, wildcard mixtures, and unrepresented computed output names remain opaque. Physical-input bindings do not prove catalog existence. Distinct expressions retain their authored syntax during normalization. This records field lineage, not row deduplication semantics.
+For explicit `extend` assignments that reference a proved lexical scalar, a
+provably closed input with no same-named row column yields no row `SourceField`.
+The assignment retains its authored expression and binding owner. Known row
+columns take precedence; open inputs and unresolved scalar roles retain their
+existing conservative attribution. This does not establish backend evaluation.
 The exported `project-reorder` quoted-token accessor and parse-tree shape are
 unchanged; quoted list selectors add accessors without replacing existing ones.
 

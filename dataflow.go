@@ -563,7 +563,14 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 			if !ok {
 				sourceAbort("extend RHS lacks authored occurrence")
 			}
-			b.addExpressionBinding(&stage, b.authoredIdentifier(item.ColumnName()), expression, input, item.Expression())
+			field := b.authoredIdentifier(item.ColumnName())
+			if output, represented := b.planExplicitOutput(field, expression, input, item.Expression(), true); represented {
+				b.publishExplicitOutputs(&stage, input, []explicitOutput{output})
+			} else {
+				// Extend retains its existing assignment for unresolved roles. Only
+				// positive scalar ownership may suppress a row-source attribution.
+				b.addExpressionBinding(&stage, field, expression, input, item.Expression())
+			}
 		}
 	case "project":
 		if projection := ctx.ProjectOperator(); projection != nil {
