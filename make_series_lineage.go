@@ -8,22 +8,34 @@ import (
 
 const makeSeriesCommand = "make-series"
 
+// makeSeriesPlan separates a zero-argument count from a present sum input,
+// including a decoded empty name. Absence is never inferred from string value.
+type makeSeriesPlan struct {
+	outputs        []explicitOutput
+	callee         string
+	metricInput    string
+	hasMetricInput bool
+}
+
 // makeSeriesOutputs proves only an authored finite output-name inventory. It
 // never evaluates a duration, aggregation, array element, or input schema.
 // Reading the original stage, rather than a normalized tree, excludes inserted
 // steps and the alternate range syntax. The same plan validates public graphs.
-func makeSeriesOutputs(source string, budget *parseBudget) ([]explicitOutput, bool) {
+func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool) {
+	var plan makeSeriesPlan
 	tokens := significantKQLTokens(searchTokens(source, budget), budget)
 	if len(tokens) > 0 && tokens[len(tokens)-1].GetTokenType() == antlr.TokenEOF {
 		tokens = tokens[:len(tokens)-1]
 	}
-	if len(tokens) != 11 && len(tokens) != 15 {
-		return nil, false
+	if len(tokens) < 10 || len(tokens) > 15 {
+		return plan, false
 	}
 	kind := func(i, t int) bool { return tokens[i].GetTokenType() == t }
-	if !kind(0, KQLLexerMAKE_SERIES) || !kind(2, KQLLexerASSIGN) || tokens[3].GetText() != "sum" || !kind(3, KQLLexerIDENTIFIER) || !kind(4, KQLLexerLPAREN) || !kind(6, KQLLexerRPAREN) || !kind(7, KQLLexerON) || !kind(9, KQLLexerSTEP) {
-		return nil, false
+	if !kind(0, KQLLexerMAKE_SERIES) || !kind(2, KQLLexerASSIGN) || !kind(4, KQLLexerLPAREN) {
+		return plan, false
 	}
+	// COUNT is accepted only as the count callee. Name slots deliberately keep
+	// the existing IDENTIFIER/QUOTED_IDENTIFIER envelope for both aggregates.
 	name := func(i int) (string, bool) {
 		if !kind(i, KQLLexerIDENTIFIER) && !kind(i, KQLLexerQUOTED_IDENTIFIER) {
 			return "", false
@@ -33,27 +45,53 @@ func makeSeriesOutputs(source string, budget *parseBudget) ([]explicitOutput, bo
 		}
 		return decodedColumnName(tokens[i].GetText(), budget)
 	}
+	plan.callee = tokens[3].GetText()
+	close := 0
+	switch plan.callee {
+	case "sum":
+		if !kind(3, KQLLexerIDENTIFIER) || !kind(6, KQLLexerRPAREN) {
+			return plan, false
+		}
+		close = 6
+		plan.hasMetricInput = true
+		var ok bool
+		plan.metricInput, ok = name(5)
+		if !ok || plan.metricInput == "" {
+			return plan, false
+		}
+	case "count":
+		if !kind(3, KQLLexerCOUNT) || !kind(5, KQLLexerRPAREN) {
+			return plan, false
+		}
+		close = 5
+	default:
+		return plan, false
+	}
+	budget.reserveMetadataStrings(0, plan.callee, plan.metricInput)
+	suffixEnd := close + 5
+	if len(tokens) != suffixEnd && len(tokens) != suffixEnd+4 {
+		return plan, false
+	}
+	if !kind(close+1, KQLLexerON) || !kind(close+3, KQLLexerSTEP) {
+		return plan, false
+	}
 	metric, ok := name(1)
 	if !ok || metric == "" {
-		return nil, false
+		return plan, false
 	}
-	_, ok = name(5)
-	if !ok {
-		return nil, false
-	}
-	axis, ok := name(8)
+	axis, ok := name(close + 2)
 	if !ok || axis == "" {
-		return nil, false
+		return plan, false
 	}
-	step := tokens[10]
+	step := tokens[close+4]
 	switch step.GetTokenType() {
 	case KQLLexerTIMESPAN_SHORT:
 		if strings.HasSuffix(step.GetText(), "M") || strings.HasSuffix(step.GetText(), "y") {
-			return nil, false
+			return plan, false
 		}
 	case KQLLexerTIMESPAN_LITERAL:
 	default:
-		return nil, false
+		return plan, false
 	}
 	positive := false
 	for _, c := range step.GetText() {
@@ -63,7 +101,7 @@ func makeSeriesOutputs(source string, budget *parseBudget) ([]explicitOutput, bo
 		}
 	}
 	if !positive {
-		return nil, false
+		return plan, false
 	}
 	budget.reserveWork(len(source))
 	runes := []rune(source)
@@ -79,53 +117,58 @@ func makeSeriesOutputs(source string, budget *parseBudget) ([]explicitOutput, bo
 	}
 	budget.reserveWork(3)
 	outputs := make([]explicitOutput, 0, 3)
-	if len(tokens) == 15 {
-		if !kind(11, KQLLexerBY) || !kind(13, KQLLexerASSIGN) {
-			return nil, false
+	if len(tokens) == suffixEnd+4 {
+		if !kind(suffixEnd, KQLLexerBY) || !kind(suffixEnd+2, KQLLexerASSIGN) {
+			return plan, false
 		}
-		group, valid := name(12)
+		group, valid := name(suffixEnd + 1)
 		if !valid || group == "" {
-			return nil, false
+			return plan, false
 		}
-		if _, valid = name(14); !valid {
-			return nil, false
+		if _, valid = name(suffixEnd + 3); !valid {
+			return plan, false
 		}
-		outputs = append(outputs, explicitOutput{field: group, kind: "assignment", expression: expression(14, 14)})
+		outputs = append(outputs, explicitOutput{field: group, kind: "assignment", expression: expression(suffixEnd+3, suffixEnd+3)})
 	}
-	outputs = append(outputs, explicitOutput{field: metric, kind: "assignment", expression: expression(3, 6)}, explicitOutput{field: axis, kind: "assignment", expression: expression(8, 8)})
+	outputs = append(outputs, explicitOutput{field: metric, kind: "assignment", expression: expression(3, close)}, explicitOutput{field: axis, kind: "assignment", expression: expression(close+2, close+2)})
 	for i, out := range outputs {
 		for j := 0; j < i; j++ {
 			budget.step()
 			if outputs[j].field == out.field {
-				return nil, false
+				return plan, false
 			}
 		}
 	}
-	return outputs, true
+	plan.outputs = outputs
+	return plan, true
 }
 
 func (b *kqlDataflowBuilder) planMakeSeries(source, input string) ([]explicitOutput, bool) {
-	outputs, ok := makeSeriesOutputs(source, b.budget)
+	plan, ok := makeSeriesOutputs(source, b.budget)
 	if !ok {
 		return nil, false
 	}
-	// A user binding named sum must not silently become the documented builtin.
-	if scalar, uncertain := b.lexicalScalar("sum"); scalar || uncertain {
+	// Guard only the actual authored callee; unrelated lexical bindings do not
+	// change the other aggregate's builtin identity.
+	if scalar, uncertain := b.lexicalScalar(plan.callee); scalar || uncertain {
 		return nil, false
 	}
-	for i, out := range outputs {
-		expression := out.expression
-		if i == len(outputs)-2 {
-			tokens := significantKQLTokens(searchTokens(expression, b.budget), b.budget)
-			expression = tokens[2].GetText()
+	for i, out := range plan.outputs {
+		var name string
+		if i == len(plan.outputs)-2 {
+			if !plan.hasMetricInput {
+				continue
+			}
+			name = plan.metricInput
+		} else {
+			name = decodeKQLIdentifier(out.expression, b.budget)
 		}
-		name := decodeKQLIdentifier(expression, b.budget)
 		kind, scalar, valid := b.explicitReference(name, input)
 		if !valid || scalar || kind != "passthrough" {
 			return nil, false
 		}
 	}
-	return outputs, true
+	return plan.outputs, true
 }
 
 func makeSeriesBinding(flow *QueryDataflow, binding FieldBinding, budget *parseBudget) bool {
@@ -156,7 +199,8 @@ func validateMakeSeriesStage(flow *QueryDataflow, stage DataflowStage, scope Fie
 		}
 		sourceAbort("opaque make-series lacks unsupported-stage diagnostic")
 	}
-	outputs, ok := makeSeriesOutputs(stage.Source, budget)
+	plan, ok := makeSeriesOutputs(stage.Source, budget)
+	outputs := plan.outputs
 	if !ok || stage.Effect != "project" || scope.Mode != "closed" || len(stage.BindingIDs) != len(outputs) || len(scope.BindingIDs) != len(outputs) || bindingOwners != len(outputs) {
 		sourceAbort("invalid represented make-series inventory")
 	}
