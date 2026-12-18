@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "537fff07ad5d9a35167198b16ee19b4c9f0906a1a6f5e08f73e1575a75194b38",
+    "README.md": "82c77d72cd6a68b8f9dd387325da2c07b0d4691037cc12ec340d2e8f3d37acea",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -71,10 +71,11 @@
     "search_binding_r1_roles_test.go": "aa3d65564d13032d42c8f1c363e25e2fc6101a05db27bbd842b22d7b9e1cf027",
     "search_binding_roles.go": "ef6783c4f073f24c1aeba59fbd3dd35b08902cb288640b4ef401c4377d365580",
     "extend_scalar_source_test.go": "a60d2e5d321876ceef28bc9327b5703d8d6afee8453e79977ee2590c3d36dd61",
-    "make_series_lineage.go": "05cd587256ee6e95662ad0160c95dac928ee739f4a1d1ced7395ac7daf3e4fd1",
+    "make_series_lineage.go": "0376371357095a404a96295573717f064d7b105c5230e3514ee98ea3f01610be",
     "make_series_lineage_test.go": "7504454c0345016f880ce8d38e0bec7274c7e07d44a52c13fd9691afff6fb412",
     "dataflow.go": "7cf01f0a93ff6e050544cefd38e5ba6b4e1ad7c0eb0fe8ae5c3b382943cfb3e3",
-    "make_series_ownership_test.go": "0f67e40efc8f3d677038a4f0bf8ea3293ae598cc626cacb72127de6a89cc8fe6"
+    "make_series_ownership_test.go": "0f67e40efc8f3d677038a4f0bf8ea3293ae598cc626cacb72127de6a89cc8fe6",
+    "make_series_count_lineage_test.go": "25cd90a7aa930a7aa63253105970b885cfb8ccc2b178bd69b105bf3d50683bfc"
   },
   "capabilities": [
     {
@@ -210,7 +211,7 @@
     },
     {
       "id": "kql.stage-lineage",
-      "contract": "Dataflow completeness describes represented stage and field lineage, separately from predicate completeness and query execution. Supported distinct named outputs retain authored order and input ownership; standalone * retains the field environment. Explicit extend scalar-reference assignments with proved closed-input row absence have no row SourceField; known row columns retain precedence and unresolved/open roles retain their prior attribution. Bounded make-series main syntax with one explicit sum alias, direct input-column argument/axis, an authored positive documented duration literal and optional one explicit direct-column group alias uses project/assignment output ownership in group, metric, axis order; downstream binding references have no physical-row SourceField hint. Unsupported or ambiguous forms remain wholly opaque.",
+      "contract": "Dataflow completeness describes represented stage and field lineage, separately from predicate completeness and query execution. Supported distinct named outputs retain authored order and input ownership; standalone * retains the field environment. Explicit extend scalar-reference assignments with proved closed-input row absence have no row SourceField; known row columns retain precedence and unresolved/open roles retain their prior attribution. Bounded make-series main syntax with one explicit sum(direct input-column) or zero-argument count() alias, a direct input-column axis, an authored positive documented duration literal and optional one explicit direct-column group alias uses project/assignment output ownership in group, metric, axis order. Count has no metric column leaf but retains actual upstream rowset input ownership; downstream binding references have no physical-row SourceField hint. Selected-callee lexical ambiguity, unsupported argument/name tokens and all other excluded forms remain wholly opaque.",
       "declared_status": "partial",
       "doc_ref": "README.md; docs/superpowers/specs/2026-12-12-invocation-dataflow.md; docs/superpowers/specs/2026-12-12-constructor-lineage.md",
       "evidence": [
@@ -328,6 +329,36 @@
           "path": "make_series_ownership_test.go",
           "symbol": "TestMakeSeriesLineageOwnershipRejectsCorruption",
           "what_it_asserts": "Three independently frozen parser-result corruptions reject opaque-effect downgrade, output-scope pipeline mismatch and a second stage owning the same closed output scope."
+        },
+        {
+          "path": "make_series_count_lineage_test.go",
+          "symbol": "TestMakeSeriesCountLineagePublicAndJSON",
+          "what_it_asserts": "Independently authored grouped/no-group/renamed/trivia and closed-upstream fixtures across public extraction/semantic DTOs and typed JSON preserve count rowset dependency, exact ordered derived outputs, and selected-callee lexical compatibility."
+        },
+        {
+          "path": "make_series_count_lineage_test.go",
+          "symbol": "TestMakeSeriesCountLineageDownstreamAndJSON",
+          "what_it_asserts": "Local group/count/axis predicates across both APIs and typed JSON retain stage-owned computed binding identity and no physical-row SourceField hint."
+        },
+        {
+          "path": "make_series_count_lineage_test.go",
+          "symbol": "TestMakeSeriesCountLineageForeignAndJSON",
+          "what_it_asserts": "Invoked body group/count/axis outputs retain foreign binding paths/IDs and no physical source hint across both public APIs and typed JSON."
+        },
+        {
+          "path": "make_series_count_lineage_test.go",
+          "symbol": "TestMakeSeriesCountLineageClosedOutputAndJSON",
+          "what_it_asserts": "The independently enumerated closed count output inventory excludes unrelated upstream fields and retains the absent-field diagnostic across DTO/typed JSON views."
+        },
+        {
+          "path": "make_series_count_lineage_test.go",
+          "symbol": "TestMakeSeriesCountLineageOpaqueBoundariesAndJSON",
+          "what_it_asserts": "Thirty-six independently authored grammar-valid excluded call/name/step/role neighbors, including quoted-empty arguments and native COUNT name slots, remain opaque with an owned diagnostic and no partial bindings."
+        },
+        {
+          "path": "make_series_count_lineage_test.go",
+          "symbol": "TestMakeSeriesCountLineageValidatorCorruptions",
+          "what_it_asserts": "Eleven explicitly separated preimplementation parser-result corruptions reject count source/inventory/kind/read-scope, local/foreign physical hints, opaque downgrade/diagnostic and output-owner inconsistencies."
         }
       ],
       "evidence_strength": [
