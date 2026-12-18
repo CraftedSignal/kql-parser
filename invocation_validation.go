@@ -2,9 +2,10 @@ package kql
 
 import (
 	"fmt"
-	"github.com/antlr4-go/antlr/v4"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/antlr4-go/antlr/v4"
 )
 
 type invocationDataflowIndex struct {
