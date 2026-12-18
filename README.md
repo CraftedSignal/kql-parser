@@ -259,9 +259,27 @@ stage source; it is not asserted equivalent to the main syntax's endpoint or
 binning behavior. A result alias named `kind` (for example, `kind=count()`)
 remains distinct from the parameter. Unsupported kind values are diagnosed;
 parameters after the axis clause are not documented syntax. This syntax support
-does not model series-array lineage or add summarize aggregation metadata:
-`make-series` remains an opaque dataflow stage, and downstream bindings are
-unknown. See Microsoft's [make-series reference](https://learn.microsoft.com/en-us/kusto/query/make-series-operator).
+does not add summarize aggregation metadata. Bounded field lineage is represented
+for exactly one explicit `Alias=sum(Column)` with a direct column axis, an authored
+positive duration literal, and optionally one explicit `GroupAlias=Column`.
+The stage uses `Effect: "project"` with derived `assignment` bindings in group,
+metric, axis order and a closed output-name inventory. Each binding reads the
+actual upstream row scope and retains its exact authored expression; downstream
+references resolve to those bindings without a physical-row `SourceField` hint.
+Neither `project` nor `assignment` here asserts scalar values or row preservation.
+
+The step must be one native grammar duration literal with a nonzero digit:
+documented short units `d`, `h`, `m`, `s`, `ms`, `tick(s)`, `microsecond(s)`, or
+an unsigned `time(...)` / `timespan(...)` clock literal. This is a token-shape
+check, not range, type, or backend evaluation. Grammar-only `M`/`y`, zero/null,
+signs, surrounding parentheses, expressions and scalar parameters remain opaque.
+So do missing/normalized steps, alternate range syntax, options, axis bounds,
+defaults, multiple metrics/groups, automatic names, duplicate decoded output
+names, complex column expressions and unresolved/scalar input roles. A lexical
+binding named `sum` prevents assuming the documented builtin. Unsupported stages
+retain their authored source and explicit incomplete/opaque output with no
+partial bindings. Arrays, element types, binning, grouping values, row counts
+and backend execution remain outside the represented field-lineage contract. See Microsoft's [make-series reference](https://learn.microsoft.com/en-us/kusto/query/make-series-operator).
 Generated `MakeSeriesOperator` and `MakeSeriesOnClause` accessors keep their
 existing signatures; manually implemented parser-context interfaces are unchanged.
 
@@ -444,8 +462,8 @@ implement the added accessor. See [Microsoft's sample-distinct reference](https:
 `make-series` aggregation requires `=`. Their generated `PrintArg` and
 `MakeSeriesItem` contexts retain their existing `Identifier` accessors and add
 `QUOTED_IDENTIFIER`; custom implementations of those generated interfaces
-must implement the added accessor. Generated source and series output lineage
-remain opaque.
+must implement the added accessor. Quoted names follow the same bounded lineage rules as ordinary names;
+unsupported forms remain opaque.
 
 Unscoped indexed source expressions, including dotted expressions with
 bracket-quoted components, can be dynamic property accesses. Without schema
