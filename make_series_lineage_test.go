@@ -119,7 +119,7 @@ func TestMakeSeriesLineageUnsupported(t *testing.T) {
 		{"alternate_range", "T | make-series Series=sum(V) on TS in range(0, 10, 1)"},
 		{"complex_argument", "T | make-series Series=sum(V * 2) on TS step 1h by GroupAlias=G"},
 		{"missing_alias", "T | make-series sum(V) on TS step 1h by GroupAlias=G"},
-		{"wrong_function", "T | make-series Series=avg(V) on TS step 1h by GroupAlias=G"},
+		{"wrong_function", "T | make-series Series=dcount(V) on TS step 1h by GroupAlias=G"},
 		{"two_metrics", "T | make-series Series=sum(V), Other=sum(G) on TS step 1h by GroupAlias=G"},
 		{"two_args", "T | make-series Series=sum(V,G) on TS step 1h by GroupAlias=G"},
 		{"complex_axis", "T | make-series Series=sum(V) on TS+1h step 1h by GroupAlias=G"},
