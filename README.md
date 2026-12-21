@@ -261,9 +261,11 @@ remains distinct from the parameter. Unsupported kind values are diagnosed;
 parameters after the axis clause are not documented syntax. This syntax support
 does not add summarize aggregation metadata. Bounded field lineage is represented
 for exactly one explicit `Alias=sum(Column)`, `Alias=min(Column)`,
-`Alias=max(Column)`, `Alias=avg(Column)`, or zero-argument `Alias=count()` with a direct column axis,
+`Alias=max(Column)`, `Alias=avg(Column)`, `Alias=dcount(Column)`,
+`Alias=stdev(Column)`, `Alias=variance(Column)`, `Alias=variancep(Column)`,
+or zero-argument `Alias=count()` with a direct column axis,
 an authored positive duration literal, and optionally one explicit
-`GroupAlias=Column`. The sum/min/max/avg forms require one genuine nonempty direct
+`GroupAlias=Column`. The sum/min/max/avg/dcount/stdev/variance/variancep forms require one genuine nonempty direct
 column argument. The count result has no metric column argument; it still depends
 on the actual upstream rowset, just like the other derived outputs. A present
 argument, including a quoted empty name, is not `count()`.
@@ -284,11 +286,14 @@ names, complex column expressions and unresolved/scalar input roles. `count(V)`,
 `countif(...)` and differently spelled/quoted callees remain outside this bounded
 lineage support. Admitting the native `count` call does not expand the represented
 alias/axis/group name-token envelope. Callees must be bare lowercase `sum`,
-`min`, `max`, `avg`, or `count`. A lexical binding for the selected callee prevents
+`min`, `max`, `avg`, `dcount`, `stdev`, `variance`, `variancep`, or `count`.
+A lexical binding for the selected callee prevents
 assuming that builtin; an unrelated binding for another callee does not block
 the selected call. Unsupported stages
 retain their authored source and explicit incomplete/opaque output with no
-partial bindings. Arrays, element types, binning, grouping values, row counts
+partial bindings. The numeric callees add lineage only; distinct counts, statistical
+values/formulas, accuracy, coercion and null/missing behavior remain unproved.
+Arrays, element types, binning, grouping values, row counts
 and backend execution remain outside the represented field-lineage contract. See Microsoft's [make-series reference](https://learn.microsoft.com/en-us/kusto/query/make-series-operator).
 Generated `MakeSeriesOperator` and `MakeSeriesOnClause` accessors keep their
 existing signatures; manually implemented parser-context interfaces are unchanged.
