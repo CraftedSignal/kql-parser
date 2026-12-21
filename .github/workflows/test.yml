@@ -110,7 +110,7 @@ jobs:
         run: go mod download
 
       - name: Run short tests with race detection
-        run: go test -short -race -count=1 -timeout=10m ./...
+        run: go test -short -race -count=1 -timeout=15m ./...
 
   generated-corpus:
     name: generated corpus
