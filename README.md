@@ -618,11 +618,23 @@ create declarations or caller filters. This establishes no row-value validity.
 Constructor-bearing functions require actual local-let terminators before local
 binding evaluation. Empty lists `[]` and `[ ]`, nonconstructor aliases and captures
 retain their existing ownership. Externaldata gains no new raw admission claim.
-The exact newly frozen local `"x]y"` split-token neighbor remains explicitly
-unimplemented under the POST-RED scope adjudication; its exclusion is not a
-blanket rejection of previously supported constructor sources. Historical failed
-row-value assumptions remain retained and are explicitly superseded by the R1
-source/value adjudication, without changing their original queries or RED.
+The retained local `"x]y"` split-token constructor case is explicitly promoted
+under later independently frozen source expectations. Original failed fixtures,
+RED and unsupported adjudication remain historical evidence. Original-source
+preflight authenticates a complete datatable schema and extends a partial data
+token before publication, preserving exact source offsets and subsequent local,
+function and caller tokens. Only that authored-source stream selects this mode;
+generated lexer, default preflight, raw grammar, Validate and batch syntax gain
+no new admission guarantee. Normal, opaque-statement and exact-retry declaration
+analysis share the same source-backed stream and retain their original guards.
+
+Bounded direct/local/outer/captured/nested controls retain ordered generated
+columns, exact source and independently checked caller equality through separate
+body/reference graphs. Single/double, verbatim, obfuscated, backtick and adjacent
+comment string controls exercise source extent, not row evaluation; triple double
+quotes remain existing parser compatibility. Newly extended tokens enforce work,
+input, token and nesting bounds with the existing string/comment-aware scanner.
+Already-whole opaque tokens retain their earlier resource policy.
 
 These are declared-column/source and positive equality with grouped AND/OR
 ownership guarantees. They establish no compatible values/types, constructor row

@@ -14,23 +14,24 @@ import (
 // not transitive dependency discovery. Spans refer to its comment-free inventory
 // text, never to the query/dataflow source published to callers.
 type sourcePatternScan struct {
-	text           string
-	original       string
-	spans          []kqlByteSpan
-	patterns       []string
-	patternSpans   map[kqlByteSpan]bool
-	patternValues  map[kqlByteSpan]string
-	seen           map[kqlByteSpan]bool
-	patternSeen    map[string]bool
-	budget         *parseBudget
-	wrappers       []sourceWrapper
-	exact          []sourceOccurrence
-	letNames       map[string]bool
-	collectExact   bool
-	aliases        []sourceAliasBinding
-	aliasSpans     map[kqlByteSpan]bool
-	functionBodies []kqlByteSpan
-	wrappersOnly   bool
+	constructorProofs *constructorExtentOwner
+	text              string
+	original          string
+	spans             []kqlByteSpan
+	patterns          []string
+	patternSpans      map[kqlByteSpan]bool
+	patternValues     map[kqlByteSpan]string
+	seen              map[kqlByteSpan]bool
+	patternSeen       map[string]bool
+	budget            *parseBudget
+	wrappers          []sourceWrapper
+	exact             []sourceOccurrence
+	letNames          map[string]bool
+	collectExact      bool
+	aliases           []sourceAliasBinding
+	aliasSpans        map[kqlByteSpan]bool
+	functionBodies    []kqlByteSpan
+	wrappersOnly      bool
 }
 
 func authoredDataSourcePatterns(query string, budget *parseBudget, tokenLists ...[]antlr.Token) *sourcePatternScan {
@@ -38,8 +39,20 @@ func authoredDataSourcePatterns(query string, budget *parseBudget, tokenLists ..
 }
 
 func authoredDataSourcePatternsWithAliases(query string, budget *parseBudget, inherited []sourceAliasBinding, tokenLists ...[]antlr.Token) *sourcePatternScan {
+	return authoredDataSourcePatternsScan(query, budget, inherited, nil, tokenLists...)
+}
+
+func authoredDataSourcePatternsFromStream(stream *antlr.CommonTokenStream, budget *parseBudget, inherited []sourceAliasBinding) *sourcePatternScan {
+	owner := authoredConstructorProofs(stream, budget)
+	if owner == nil {
+		sourceAbort(invalidDatatableExtent)
+	}
+	return authoredDataSourcePatternsScan(owner.input.original, budget, inherited, owner, stream.GetAllTokens())
+}
+
+func authoredDataSourcePatternsScan(query string, budget *parseBudget, inherited []sourceAliasBinding, owner *constructorExtentOwner, tokenLists ...[]antlr.Token) *sourcePatternScan {
 	budget.step()
-	scan := &sourcePatternScan{text: query, original: query, patternSpans: map[kqlByteSpan]bool{}, seen: map[kqlByteSpan]bool{}, patternSeen: map[string]bool{}, budget: budget}
+	scan := &sourcePatternScan{constructorProofs: owner, text: query, original: query, patternSpans: map[kqlByteSpan]bool{}, seen: map[kqlByteSpan]bool{}, patternSeen: map[string]bool{}, budget: budget}
 	var tokens []antlr.Token
 	if len(tokenLists) > 0 {
 		tokens = tokenLists[0]
@@ -440,7 +453,18 @@ func (s *sourcePatternScan) selector(text string, offset int) {
 			authored := s.original[offset:]
 			close := findKQLMatchingParen(authored, at, s.budget)
 			if close >= 0 {
-				_, _, end := membershipConstructorEnd(authored, close+1, command == "externaldata", s.budget)
+				var end int
+				reused := false
+				if s.constructorProofs != nil && command == "datatable" {
+					start := membershipSkipTrivia(authored, close+1, s.budget)
+					if absolute, ok := s.constructorProofs.end(offset, offset+at, offset+close, offset+start, false); ok {
+						end = absolute - offset
+						reused = true
+					}
+				}
+				if !reused {
+					_, _, end = membershipConstructorEnd(authored, close+1, command == "externaldata", s.budget)
+				}
 				s.add(authored[:end], offset, false)
 			}
 			return

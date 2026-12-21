@@ -3,9 +3,12 @@ package kql
 import (
 	"context"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/antlr4-go/antlr/v4"
 )
+
+const invalidDatatableExtent = "unproved original datatable data extent"
 
 // Authored declaration ownership is independent of literal row syntax. Every
 // authored declaration parser, including exact recovery, uses this one factory.
@@ -29,30 +32,12 @@ func validateDatatableRowsToken(parser *KQLParser, token antlr.Token) {
 		defer cancel()
 	}
 	text, authentic := datatableDataTokenText(token, budget)
+	authentic = authentic && token.GetTokenIndex() >= 0
 	if parser.authoredDatatableSource {
 		if !authentic {
-			sourceAbort("unproved original datatable data extent")
+			sourceAbort(invalidDatatableExtent)
 		}
-		// Broad lexer tokens can end at an inner bracket. Prove the complete
-		// data extent from original source without changing parser ownership.
-		input := token.GetInputStream()
-		width := input.Size() - token.GetStart()
-		if width <= 0 || token.GetStop() >= input.Size() {
-			sourceAbort("unproved original datatable data extent")
-		}
-		if width > budget.limits.maxInputBytes {
-			budget.reject("input bytes")
-		}
-		budget.reserveWork(width)
-		suffix := input.GetText(token.GetStart(), input.Size()-1)
-		budget.input(suffix)
-		if !strings.HasPrefix(suffix, text) {
-			sourceAbort("unproved original datatable data extent")
-		}
-		start, end, tail := membershipConstructorEnd(suffix, 0, false, budget)
-		if start != 0 || end < len(text) || end > len(suffix) || tail != end {
-			sourceAbort("unproved original datatable data extent")
-		}
+		originalDatatableDataExtent(token, text, budget, nil)
 		return
 	}
 	if authentic && validDatatableLiteralRows(text, budget) {
@@ -63,20 +48,57 @@ func validateDatatableRowsToken(parser *KQLParser, token antlr.Token) {
 
 func datatableDataTokenText(token antlr.Token, budget *parseBudget) (string, bool) {
 	budget.step()
-	if token == nil || token.GetTokenType() != KQLLexerQUOTED_IDENTIFIER || token.GetTokenIndex() < 0 || token.GetStart() < 0 || token.GetStop() < token.GetStart() || token.GetInputStream() == nil {
+	if token == nil || token.GetTokenType() != KQLLexerQUOTED_IDENTIFIER || token.GetStart() < 0 || token.GetStop() < token.GetStart() || token.GetInputStream() == nil || token.GetStop() >= token.GetInputStream().Size() {
 		return "", false
 	}
-	width := token.GetStop() - token.GetStart() + 1
-	if width > budget.limits.maxInputBytes {
-		budget.reject("input bytes")
-	}
-	budget.reserveWork(width)
-	text := token.GetInputStream().GetText(token.GetStart(), token.GetStop())
-	budget.input(text)
-	if len(text) < 2 || text[0] != '[' || text[len(text)-1] != ']' || text != token.GetText() {
+
+	text := constructorInputText(token.GetInputStream(), token.GetStart(), token.GetStop(), budget)
+	tokenText := constructorTextRead(token.GetInputStream(), token.GetStart(), token.GetStop(), budget, token.GetText)
+	if len(text) < 2 || text[0] != '[' || text[len(text)-1] != ']' || text != tokenText {
 		return "", false
 	}
+
 	return text, true
+}
+
+// One original-source extent owner for unpublished lexer output and published
+// parser tokens. Index/role admission remains each caller's responsibility.
+func originalDatatableDataExtent(token antlr.Token, prefix string, budget *parseBudget, observe func(int)) int {
+	end, _, _ := originalDatatableDataExtentPositions(token, prefix, budget, observe)
+	return end
+}
+
+func originalDatatableDataExtentPositions(token antlr.Token, prefix string, budget *parseBudget, observe func(int)) (int, int, int) {
+	input := token.GetInputStream()
+	var suffix string
+	byteStart := -1
+	if owned, ok := input.(*budgetCharStream); ok && owned.sourceOwned {
+		lo, _ := kqlRuneSpanToBytes(owned.original, token.GetStart(), token.GetStart(), budget)
+		if lo < 0 {
+			sourceAbort(invalidDatatableExtent)
+		}
+		byteStart = lo
+		suffix = owned.original[lo:]
+	} else {
+		suffix = constructorInputText(input, token.GetStart(), input.Size()-1, budget)
+	}
+	if !strings.HasPrefix(suffix, prefix) {
+		sourceAbort(invalidDatatableExtent)
+	}
+	start, end := membershipConstructorDataObserved(suffix, 0, budget, observe)
+	if start != 0 || end < len(prefix) || end > len(suffix) {
+		sourceAbort(invalidDatatableExtent)
+	}
+	// Original prefix authentication already establishes this native rune endpoint.
+	if end == len(prefix) {
+		return token.GetStop() + 1, byteStart, byteStart + end
+	}
+	budget.reserveWork(end)
+	width := utf8.RuneCountInString(suffix[:end])
+	if width > input.Size()-token.GetStart() {
+		sourceAbort(invalidDatatableExtent)
+	}
+	return token.GetStart() + width, byteStart, byteStart + end
 }
 
 // This is a raw grammar proof only, never a prerequisite for source columns.

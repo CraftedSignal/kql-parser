@@ -159,6 +159,13 @@ func localConstructorError(r *ParseResult, value any, tc localConstructorCase) e
 }
 
 func localConstructorResultError(r *ParseResult, value any, tc localConstructorCase, final *ParseResult) error {
+	columns := []BindingColumn{{Name: tc.field, Type: "long"}}
+	if tc.name == "bracket-string" {
+		columns = append(columns, BindingColumn{Name: "B", Type: "string"})
+	}
+	return localConstructorResultColumnsError(r, value, tc, final, columns)
+}
+func localConstructorResultColumnsError(r *ParseResult, value any, tc localConstructorCase, final *ParseResult, columns []BindingColumn) error {
 	bad := func(s string) error { return fmt.Errorf("local constructor: %s", s) }
 	if final == nil || len(final.Dataflow.Stages) != 1 {
 		return bad("constructor stage inventory")
@@ -167,19 +174,24 @@ func localConstructorResultError(r *ParseResult, value any, tc localConstructorC
 	if stage.Command != "datatable" || stage.Source != tc.source || stage.Effect != "generate" || len(stage.Inputs) != 0 || stage.PipeStage != -1 || stage.OutputScopeID != final.Dataflow.OutputScopeID {
 		return bad("constructor source owner")
 	}
-	if len(final.Dataflow.Bindings) != len(stage.BindingIDs) || len(stage.BindingIDs) == 0 {
+	if len(final.Dataflow.Bindings) != len(stage.BindingIDs) || len(stage.BindingIDs) != len(columns) {
 		return bad("constructor binding inventory")
 	}
+
 	var binding *FieldBinding
-	for i := range final.Dataflow.Bindings {
+	for i, want := range columns {
 		b := &final.Dataflow.Bindings[i]
+		if b.Field != want.Name || b.Kind != "generated" || b.DeclaredType != want.Type || b.Expression != "" || b.StageID != stage.ID || b.Ordinal != i || b.InputScopeID != "" || b.ID != stage.BindingIDs[i] {
+			return bad("ordered generated columns")
+		}
 		if b.Field == tc.field {
 			binding = b
 		}
 	}
-	if binding == nil || binding.Kind != "generated" || binding.DeclaredType != "long" || binding.Expression != "" || binding.StageID != stage.ID || binding.Ordinal != 0 || binding.InputScopeID != "" {
-		return bad("generated column")
+	if binding == nil {
+		return bad("generated predicate column")
 	}
+
 	closed := false
 	for _, s := range final.Dataflow.Scopes {
 		if s.ID == stage.OutputScopeID && s.Mode == "closed" && reflect.DeepEqual(s.BindingIDs, stage.BindingIDs) {
@@ -235,9 +247,6 @@ func localConstructorResultError(r *ParseResult, value any, tc localConstructorC
 
 func TestLocalConstructorFunctionBodyOwnership(t *testing.T) {
 	for _, tc := range localConstructorCases() {
-		if tc.name == "bracket-string" {
-			continue
-		} // Explicit root POST-RED split-token exclusion.
 		t.Run(tc.name, func(t *testing.T) {
 			mvExpandEach(t, tc.query, func(t *testing.T, r *ParseResult, value any) {
 				if err := localConstructorError(r, value, tc); err != nil {
@@ -248,13 +257,12 @@ func TestLocalConstructorFunctionBodyOwnership(t *testing.T) {
 	}
 }
 
-// Root POST-RED scope adjudication preserves the exact failed source fixture.
-// Split-token constructor data remains an unimplemented source-valid neighbor.
+// Explicit later split-token promotion; historical fixture/RED/adjudication stay.
 func TestLocalConstructorFunctionBodyRetainedSplitNeighbor(t *testing.T) {
 	tc := localConstructorCases()[12]
-	mvExpandEach(t, tc.query, func(t *testing.T, r *ParseResult, _ any) {
-		if len(r.Errors) == 0 && (!r.ExpressionIncomplete || r.Expression != nil || r.Dataflow != nil && r.Dataflow.Complete) {
-			t.Fatal("split-token neighbor fabricated complete ownership")
+	mvExpandEach(t, tc.query, func(t *testing.T, r *ParseResult, value any) {
+		if err := localConstructorError(r, value, tc); err != nil {
+			t.Fatal(err)
 		}
 	})
 }
@@ -464,6 +472,9 @@ func localConstructorR1Cases() []localConstructorR1Case {
 	}
 }
 func localConstructorR1Error(r *ParseResult, value any, tc localConstructorR1Case) error {
+	return localConstructorR1ColumnsError(r, value, tc, []BindingColumn{{Name: "A", Type: "long"}}, "A", false)
+}
+func localConstructorR1ColumnsError(r *ParseResult, value any, tc localConstructorR1Case, columns []BindingColumn, field string, grouped bool) error {
 	bad := func(s string) error { return fmt.Errorf("R1 source owner: %s", s) }
 	if r == nil || len(r.Errors) != 0 || r.ExpressionIncomplete || r.Dataflow == nil || !r.Dataflow.Complete || r.BindingGraph == nil || !r.BindingGraph.Complete {
 		return bad("incomplete source")
@@ -484,7 +495,7 @@ func localConstructorR1Error(r *ParseResult, value any, tc localConstructorR1Cas
 		hi := lo + len(want.name)
 		start = hi
 		body := hi + 1 + strings.LastIndex(want.expression, want.body)
-		if d.ID == "" || ids[d.ID] || d.Name != want.name || d.Kind != want.kind || d.Expression != want.expression || len(d.Formals) != 0 || d.EnvironmentID == "" || d.NameSpan != (AuthoredSourceSpan{StartByte: lo, EndByte: hi}) || d.ExpressionSpan != (AuthoredSourceSpan{StartByte: hi + 1, EndByte: hi + 1 + len(want.expression)}) || d.BodySpan != (AuthoredSourceSpan{StartByte: body, EndByte: body + len(want.body)}) {
+		if d.ID == "" || ids[d.ID] || d.Name != strings.TrimSuffix(strings.TrimPrefix(want.name, "['"), "']") || d.Kind != want.kind || d.Expression != want.expression || len(d.Formals) != 0 || d.EnvironmentID == "" || d.NameSpan != (AuthoredSourceSpan{StartByte: lo, EndByte: hi}) || d.ExpressionSpan != (AuthoredSourceSpan{StartByte: hi + 1, EndByte: hi + 1 + len(want.expression)}) || d.BodySpan != (AuthoredSourceSpan{StartByte: body, EndByte: body + len(want.body)}) {
 			return bad("declaration source/identity")
 		}
 		ids[d.ID] = true
@@ -502,7 +513,7 @@ func localConstructorR1Error(r *ParseResult, value any, tc localConstructorR1Cas
 		if i == 0 && inv.ParentID != "" || i > 0 && inv.ParentID != previous.ID {
 			return bad("parent owner")
 		}
-		source := d.Name
+		source := tc.declarations[ordinal].name
 		if d.Kind == "function" {
 			source += "()"
 		}
@@ -532,7 +543,11 @@ func localConstructorR1Error(r *ParseResult, value any, tc localConstructorR1Cas
 		previous = inv
 		final = target
 	}
-	return localConstructorResultError(r, value, localConstructorCase{name: tc.name, query: tc.query, field: "A", source: tc.source, chain: names}, final)
+	name := tc.name
+	if grouped {
+		name = "grouped"
+	}
+	return localConstructorResultColumnsError(r, value, localConstructorCase{name: name, query: tc.query, field: field, source: tc.source, chain: names}, final, columns)
 }
 func TestLocalConstructorR1SourceOwnership(t *testing.T) {
 	for _, tc := range localConstructorR1Cases() {

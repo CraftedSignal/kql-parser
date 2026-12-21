@@ -603,9 +603,39 @@ func membershipSkipTrivia(text string, at int, budget *parseBudget) int {
 // Read raw bytes because a multiline bracket body is not one lexer token.
 // Whole string/comment regions may themselves contain commas and brackets.
 func membershipConstructorData(text string, afterSchema int, budget *parseBudget) (start, end int) {
+	return membershipConstructorDataObserved(text, afterSchema, budget, nil)
+}
+func membershipConstructorDataObserved(text string, afterSchema int, budget *parseBudget, observe func(int)) (start, end int) {
+	var status constructorDataStatus
+	start, end, status = scanConstructorData(text, afterSchema, budget, observe)
+	switch status {
+	case constructorDataInvalidStart:
+		membershipFailure("invalid tabular constructor data")
+	case constructorDataInvalidString:
+		membershipFailure("invalid constructor string")
+	case constructorDataUnbalanced:
+		membershipFailure("unbalanced tabular constructor data")
+	}
+	return
+}
+
+type constructorDataStatus uint8
+
+const (
+	constructorDataComplete constructorDataStatus = iota
+	constructorDataInvalidStart
+	constructorDataInvalidString
+	constructorDataUnbalanced
+)
+
+// Structural failure is explicit; resource/cancellation failures still propagate.
+func scanConstructorData(text string, afterSchema int, budget *parseBudget, observe func(int)) (start, end int, status constructorDataStatus) {
 	start = membershipSkipTrivia(text, afterSchema, budget)
 	if start >= len(text) || text[start] != '[' {
-		membershipFailure("invalid tabular constructor data")
+		return start, 0, constructorDataInvalidStart
+	}
+	if observe != nil {
+		observe(KQLLexerLBRACKET)
 	}
 	depth := 1
 	for i := start + 1; i < len(text); {
@@ -619,10 +649,27 @@ func membershipConstructorData(text string, afterSchema int, budget *parseBudget
 		}
 		if token, ok := compoundStringAt(text, i, budget); ok {
 			if !token.valid {
-				membershipFailure("invalid constructor string")
+				return start, 0, constructorDataInvalidString
 			}
 			i = token.end
 			continue
+		}
+
+		if observe != nil {
+			switch text[i] {
+			case '[':
+				observe(KQLLexerLBRACKET)
+			case ']':
+				observe(KQLLexerRBRACKET)
+			case '(':
+				observe(KQLLexerLPAREN)
+			case ')':
+				observe(KQLLexerRPAREN)
+			case '{':
+				observe(KQLLexerLBRACE)
+			case '}':
+				observe(KQLLexerRBRACE)
+			}
 		}
 		switch text[i] {
 		case '[':
@@ -630,13 +677,12 @@ func membershipConstructorData(text string, afterSchema int, budget *parseBudget
 		case ']':
 			depth--
 			if depth == 0 {
-				return start, i + 1
+				return start, i + 1, constructorDataComplete
 			}
 		}
 		i++
 	}
-	membershipFailure("unbalanced tabular constructor data")
-	return 0, 0
+	return start, 0, constructorDataUnbalanced
 }
 
 type membershipConstructorSpan struct{ start, end int }

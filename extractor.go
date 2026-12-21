@@ -5157,52 +5157,18 @@ func replaceDatatableWithData(query string, recorders ...*kqlSourceRecorder) str
 			break
 		}
 
-		// Now look for the data block: [ ... ]
-		// Skip whitespace after closing paren
-		dataStart := closeParen
-		for dataStart < len(query) && (query[dataStart] == ' ' || query[dataStart] == '\t' || query[dataStart] == '\n' || query[dataStart] == '\r') {
-			dataStart++
-		}
-
-		// Check if there's a bracket data block
-		if dataStart < len(query) && query[dataStart] == '[' {
-			// Find the closing bracket
-			bracketDepth := 1
-			dataEnd := dataStart + 1
-			inString := false
-			stringChar := byte(0)
-			for dataEnd < len(query) && bracketDepth > 0 {
-				c := query[dataEnd]
-				if !inString {
-					switch c {
-					case '"', '\'':
-						inString = true
-						stringChar = c
-					case '[':
-						bracketDepth++
-					case ']':
-						bracketDepth--
-					}
-				} else {
-					if c == stringChar && (dataEnd == 0 || query[dataEnd-1] != '\\') {
-						inString = false
-					}
-				}
-				dataEnd++
+		// Use the shared structural owner; inability to replace remains benign.
+		_, dataEnd, status := scanConstructorData(query, closeParen, budget, nil)
+		if status == constructorDataComplete {
+			b.WriteString(query[lastCopied:idx])
+			b.WriteString("DatatableResult")
+			if recorder != nil {
+				recorder.Replace(idx, dataEnd, "DatatableResult", "replaceDatatableWithData")
 			}
-
-			if bracketDepth == 0 {
-				// Replace datatable(...) [ data ] with DatatableResult
-				b.WriteString(query[lastCopied:idx])
-				b.WriteString("DatatableResult")
-				if recorder != nil {
-					recorder.Replace(idx, dataEnd, "DatatableResult", "replaceDatatableWithData")
-				}
-				lastCopied = dataEnd
-				searchFrom = dataEnd
-				changed = true
-				continue
-			}
+			lastCopied = dataEnd
+			searchFrom = dataEnd
+			changed = true
+			continue
 		}
 
 		// No bracket data, just move past this datatable
@@ -6952,7 +6918,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	query := source.Authored
 	rejectInvalidUTF8(query, budget)
 	selectorInventory := &kqlSelectorPreflight{}
-	rawStream := preflight(query, budget, false, nil, selectorInventory)
+	rawStream := preflightAuthoredSource(query, budget, false, nil, selectorInventory)
 	if !validEntityGroupDeclarations(rawStream.GetAllTokens(), budget) {
 		budget.reserveOutput(1)
 		return &ParseResult{Conditions: []Condition{}, Errors: []string{"invalid entity_group declaration"}}
@@ -7058,7 +7024,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 	}
 
-	selectors := authoredDataSourcePatternsWithAliases(query, budget, source.SourceAliases, rawStream.GetAllTokens())
+	selectors := authoredDataSourcePatternsFromStream(rawStream, budget, source.SourceAliases)
 	extractor := &conditionExtractor{
 		budget:              budget,
 		emptyColumnStages:   emptyColumns,

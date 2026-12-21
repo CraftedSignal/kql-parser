@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "25faf9e65076d0678caecbd4aed7706a721dfc07a5945ef37605adb3b19b17d1",
+    "README.md": "2d25d0181225d5bfbfc50720988e31c8d6e4ec590f0ce99f7e9184240177d568",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -88,11 +88,17 @@
     "mv_expand_quoted_test.go": "b38b70e230a2364b3486c74005f4ba7060f94c37409099bd96998bb6ba326a67",
     "testdata/mv_expand_lineage_source_expectations.json": "f683a4a2b06cda9e019b34fdb19b5660e9bd0e7523f6bf12006a7c5b4e11c0f2",
     "legacy_function_body_source_test.go": "06a29410e5edddccb7fed64f6f612547f3f86aa50cb5aa54acca5b55458bc3e4",
-    "local_constructor_function_body_test.go": "00f7dd98cdc518c6403933357c3594d3f811c04b88eb6056edc85af9a3a39587",
+    "local_constructor_function_body_test.go": "6a85251864f70aa4e319159627fe6125b95b5a696a636c29a7e92f58d660c8a4",
     "KQLParser.g4": "299a1450827c357b64e57055d0001b1fbcc9422f67e6e811992b925aa75f7e66",
     "binding_analysis.go": "1e3b464c77e79dcc9b1daf862271db331c456f5d5b88bb83ebd5a3965b15fa59",
-    "datatable_rows.go": "4a17f7c6b80c68c312da544e78b7ecffc2d9928f400538343ffb50cae168f926",
-    "constructor_source.go": "630f0bf85c916675408452c5aa5510b60756323db274bb6ab6ef8c4cb9eb153b"
+    "datatable_rows.go": "c06be8ab452d5a1bf44034ef876ad34b8adfd5dbb896b334faf34b49a5cdc827",
+    "constructor_source.go": "9709391d94889306f55e9532a7be0cf471c5f8a4a133ef5f026d6e875296c1d8",
+    "local_constructor_split_token_test.go": "fde5929cbf3e2c25c9ef16f0fed17c274da46d18c68d1fbfc5ed258982da34c5",
+    "limits.go": "1b790ee80b82737707d3b6bc78e8e9ebc6f1202139607b7ce9e126795ae37b1a",
+    "extractor.go": "10f5a8df5b7d73eb952fa6b21a7fe14aca13751c84cd712fcb56a5c7e95ce122",
+    "constructor_tokens.go": "4ef88afe0f37f66f137f1b0a69d45658a2497aafc7000aa61d12fb717d9857be",
+    "membership_source.go": "431fffed7833c357c47d8bed3481aaa24bc16246f2c9713c1fc3b298093167b4",
+    "datasource_patterns.go": "4e43cec2cdef4c95cc8a96cdaba5c94105e0965c40a7206f02474deb1aa5ee69"
   },
   "capabilities": [
     {
@@ -257,7 +263,7 @@
         {
           "path": "local_constructor_function_body_test.go",
           "symbol": "TestLocalConstructorFunctionBodyOwnership",
-          "what_it_asserts": "Twelve original independently frozen source cases and four separately pre-repair frozen empty-list compatibility cases through eight APIs and typed JSON require exact distinct outer/function/local declaration spans, zero actuals, separate local-let/nested-function body references, authenticated zero-input closed datatable columns and downstream typed positive equality with grouped AND/OR ownership. Source columns/type spelling are not row evaluation or backend validity."
+          "what_it_asserts": "Thirteen original source cases, including the later explicitly promoted exact retained split-token case, and four empty-list compatibility cases require exact distinct outer/function/local declaration spans, zero actuals, separate body references, authenticated closed datatable columns and downstream typed positive equality/grouped AND/OR through eight APIs and typed JSON. Historical unsupported freeze/RED remain retained."
         },
         {
           "path": "local_constructor_function_body_test.go",
@@ -282,7 +288,7 @@
         {
           "path": "local_constructor_function_body_test.go",
           "symbol": "TestLocalConstructorFunctionBodyRetainedSplitNeighbor",
-          "what_it_asserts": "One exact bracket-string split-token constructor neighbor retains explicit POST-RED unimplemented status without relabeling its earlier failed source expectation, malformedness or vendor validity."
+          "what_it_asserts": "The exact retained bracket-string query now requires complete source/declaration/body/generated-column/caller ownership under later explicit source-authored promotion. Original failed expectation/RED/unsupported adjudication remain immutable; this is not prior support or backend validity."
         },
         {
           "path": "local_constructor_function_body_test.go",
@@ -293,13 +299,53 @@
           "path": "local_constructor_function_body_test.go",
           "symbol": "TestLocalConstructorR1DefaultRawLiteralSyntax",
           "what_it_asserts": "Default NewKQLParser remains a strict raw literal-list path: unsupported signed, opaque and structural interiors emit diagnostics; simple and empty literal lists retain zero-error full-consumption proof. Raw diagnostics do not assert vendor invalidity."
+        },
+        {
+          "path": "local_constructor_split_token_test.go",
+          "symbol": "TestLocalConstructorSplitTokenPublic",
+          "what_it_asserts": "Eighteen independently frozen direct/local/outer/captured/nested/opaque, quoted-schema, first/later string and Unicode/trivia source cases retain exact declarations, body/reference chains, ordered generated A/B and full typed caller leaves through eight APIs and typed JSON; triple-double quote remains compatibility only."
+        },
+        {
+          "path": "local_constructor_split_token_test.go",
+          "symbol": "TestLocalConstructorSplitTokenSourcePositions",
+          "what_it_asserts": "Independent original rune offsets, line/column, source/input pair, sequential indices and exact data/full following local/function/caller tail are checked on authored-only source token production."
+        },
+        {
+          "path": "local_constructor_split_token_test.go",
+          "symbol": "TestLocalConstructorSplitTokenDefaultAndRoles",
+          "what_it_asserts": "Default preflight keeps its original partial token; false triggers in names/literals/member/index/callee/formals and externaldata/raw-LBRACKET exclusions preserve default token identities and positions."
+        },
+        {
+          "path": "local_constructor_split_token_test.go",
+          "symbol": "TestLocalConstructorSplitTokenMalformed",
+          "what_it_asserts": "Frozen incomplete schema/data extent/local terminator/trailing-source controls withhold complete root ownership; no blanket malformed row-value or vendor-invalidity claim."
+        },
+        {
+          "path": "local_constructor_split_token_test.go",
+          "symbol": "TestLocalConstructorSplitTokenFiniteOwnership",
+          "what_it_asserts": "Six independent ordered-column/type/name/source-owner/data-end corruptions across eight APIs and typed JSON reject; existing1248Condition/160owner domains remain."
+        },
+        {
+          "path": "local_constructor_split_token_test.go",
+          "symbol": "TestLocalConstructorSplitTokenFinitePositions",
+          "what_it_asserts": "Four independent data-end/tail-offset/tail-line/token-index corruptions reject against the frozen original-source oracle."
+        },
+        {
+          "path": "local_constructor_split_token_test.go",
+          "symbol": "TestLocalConstructorSplitTokenResources",
+          "what_it_asserts": "Canceled/tiny-work/token/nesting extraction returns diagnostics without partial authority; newly extended deep payloads are bounded while already-whole opaque data retains its prior policy."
+        },
+        {
+          "path": "local_constructor_split_token_test.go",
+          "symbol": "TestLocalConstructorSplitTokenExtentIdentity",
+          "what_it_asserts": "Same-input/budget/raw-stream structural extent records require original token objects, ordered assigned indices, keyword/schema/data endpoints; transplanted identities, endpoint mutations, absent/default/generic/externaldata owners miss reuse. This is a private source-inventory optimization, never membership value/schema/URI/options validation."
         }
       ],
       "evidence_strength": [
         "semantic",
         "shape"
       ],
-      "remaining_gap": "Backend catalog/type validation, opaque or recursive evaluation and general execution equivalence remain unsupported; unknown physical controls do not assert reference catalog acceptance. Six retained local-datatable shadow controls are explicitly promoted under source-authored expectations; historical failed freezes/RED and exclusions remain immutable. Default raw constructor literal proof and authored source ownership are separate: signed and balanced opaque source controls do not promote raw grammar, row-value validity, type compatibility or evaluation. Externaldata has no new raw admission guarantee. The exact local bracket-string neighbor remains source-valid but unimplemented under explicit POST-RED scope adjudication; that exclusion does not supersede prior supported top-level constructor ownership. Contextual mvapply spelling remains parser compatibility only, with no vendor alias or supported stage/output execution claim."
+      "remaining_gap": "Backend catalog/type validation, opaque or recursive evaluation and general execution equivalence remain unsupported; unknown physical controls do not assert reference catalog acceptance. Six retained local-datatable shadow controls are explicitly promoted under source-authored expectations; historical failed freezes/RED and exclusions remain immutable. Default raw constructor literal proof and authored source ownership are separate: signed and balanced opaque source controls do not promote raw grammar, row-value validity, type compatibility or evaluation. Externaldata has no new raw admission guarantee. The exact retained local bracket-string source is explicitly promoted in a later authored-source token lane; original unsupported adjudication/RED remain immutable. Authored-only original-stream token extension does not promote generated/default lexer, raw grammar, Validate/batch or arbitrary constructor-body syntax. Contextual mvapply spelling remains parser compatibility only, with no vendor alias or supported stage/output execution claim."
     },
     {
       "id": "kql.stage-lineage",

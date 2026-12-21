@@ -187,6 +187,7 @@ type budgetLexer struct {
 	budget            *parseBudget
 	charge            bool
 	selectorInventory *kqlSelectorPreflight
+	constructorTokens *constructorTokenState
 	tokens            int
 	delimiters        []int
 }
@@ -194,6 +195,9 @@ type budgetLexer struct {
 func (l *budgetLexer) NextToken() antlr.Token {
 	l.budget.step()
 	token := l.Lexer.NextToken()
+	if l.constructorTokens != nil {
+		token = l.constructorTokens.next(l, token)
+	}
 	kind := token.GetTokenType()
 	if l.selectorInventory != nil {
 		l.selectorInventory.observe(token, l.budget)
@@ -215,31 +219,81 @@ func (l *budgetLexer) NextToken() antlr.Token {
 		}
 		l.budget.tokens++
 	}
-	switch kind {
-	case KQLLexerLPAREN, KQLLexerLBRACKET, KQLLexerLBRACE:
-		if len(l.delimiters) >= l.budget.limits.maxNestingDepth {
-			l.budget.reject("nesting depth")
-		}
-		l.delimiters = append(l.delimiters, kind)
-	case KQLLexerRPAREN:
-		if len(l.delimiters) > 0 && l.delimiters[len(l.delimiters)-1] == KQLLexerLPAREN {
-			l.delimiters = l.delimiters[:len(l.delimiters)-1]
-		}
-	case KQLLexerRBRACKET:
-		if len(l.delimiters) > 0 && l.delimiters[len(l.delimiters)-1] == KQLLexerLBRACKET {
-			l.delimiters = l.delimiters[:len(l.delimiters)-1]
-		}
-	case KQLLexerRBRACE:
-		if len(l.delimiters) > 0 && l.delimiters[len(l.delimiters)-1] == KQLLexerLBRACE {
-			l.delimiters = l.delimiters[:len(l.delimiters)-1]
-		}
+
+	var allowed bool
+	l.delimiters, allowed = advanceKQLDelimiter(l.delimiters, kind, l.budget)
+	if !allowed {
+		l.budget.reject("nesting depth")
 	}
+
 	return token
 }
 
+// The lexer and newly extended source tokens share one resource delimiter owner.
+// A false result leaves a bounded stack and does not classify row syntax.
+func advanceKQLDelimiter(stack []int, kind int, budget *parseBudget) ([]int, bool) {
+	switch kind {
+	case KQLLexerLPAREN, KQLLexerLBRACKET, KQLLexerLBRACE:
+		if len(stack) >= budget.limits.maxNestingDepth {
+			return stack, false
+		}
+		stack = appendTemporary(stack, budget, kind)
+	case KQLLexerRPAREN, KQLLexerRBRACKET, KQLLexerRBRACE:
+		open := KQLLexerLPAREN
+		if kind == KQLLexerRBRACKET {
+			open = KQLLexerLBRACKET
+		}
+		if kind == KQLLexerRBRACE {
+			open = KQLLexerLBRACE
+		}
+		if len(stack) > 0 && stack[len(stack)-1] == open {
+			stack = stack[:len(stack)-1]
+		}
+	}
+	return stack, true
+}
+
 type budgetCharStream struct {
+	constructorExtents []constructorExtentProof
+	authoredStream     *antlr.CommonTokenStream
+	original           string
+	sourceOwned        bool
+	asciiView          bool
 	antlr.CharStream
 	budget *parseBudget
+}
+
+// Authored extraction has already rejected invalid UTF8. Equal byte/rune sizes
+// then prove ASCII, allowing immutable slices without changing native bounds.
+func (s *budgetCharStream) textView(start, stop int) (string, bool) {
+	if !s.asciiView {
+		return "", false
+	}
+	s.budget.check()
+	size := s.Size()
+	if stop >= size {
+		stop = size - 1
+	}
+	if start >= size {
+		return "", true
+	}
+	// Delegate invalid intervals to retain the native slice/panic behavior.
+	if start < 0 || stop < start-1 {
+		return "", false
+	}
+	return s.original[start : stop+1], true
+}
+func (s *budgetCharStream) GetText(start, stop int) string {
+	if text, ok := s.textView(start, stop); ok {
+		return text
+	}
+	return s.CharStream.GetText(start, stop)
+}
+func (s *budgetCharStream) GetTextFromInterval(interval antlr.Interval) string {
+	if text, ok := s.textView(interval.Start, interval.Stop); ok {
+		return text
+	}
+	return s.CharStream.GetTextFromInterval(interval)
 }
 
 func (s *budgetCharStream) LA(i int) int { s.budget.step(); return s.CharStream.LA(i) }
@@ -259,19 +313,32 @@ func (s *budgetTokenStream) Get(i int) antlr.Token {
 }
 
 func preflight(query string, b *parseBudget, charge bool, listener *errorListener, inventories ...*kqlSelectorPreflight) *antlr.CommonTokenStream {
+	return preflightMode(query, b, charge, listener, false, inventories...)
+}
+func preflightAuthoredSource(query string, b *parseBudget, charge bool, listener *errorListener, inventories ...*kqlSelectorPreflight) *antlr.CommonTokenStream {
+	return preflightMode(query, b, charge, listener, true, inventories...)
+}
+func preflightMode(query string, b *parseBudget, charge bool, listener *errorListener, authored bool, inventories ...*kqlSelectorPreflight) *antlr.CommonTokenStream {
 	b.input(query)
-	input := &budgetCharStream{CharStream: antlr.NewInputStream(query), budget: b}
+	input := &budgetCharStream{CharStream: antlr.NewInputStream(query), budget: b, original: query, sourceOwned: true}
+	input.asciiView = authored && len(query) == input.Size()
 	lexer := NewKQLLexer(input)
 	lexer.RemoveErrorListeners()
 	if listener != nil {
 		lexer.AddErrorListener(listener)
 	}
 	limited := &budgetLexer{Lexer: lexer, budget: b, charge: charge, source: query}
+	if authored {
+		limited.constructorTokens = &constructorTokenState{lexer: lexer}
+	}
 	if len(inventories) > 0 {
 		limited.selectorInventory = inventories[0]
 	}
 	stream := antlr.NewCommonTokenStream(limited, antlr.TokenDefaultChannel)
 	stream.Fill()
+	if authored {
+		input.authoredStream = stream
+	}
 	stream.Seek(0)
 	b.check()
 	return stream
