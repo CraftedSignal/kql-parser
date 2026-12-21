@@ -636,6 +636,16 @@ quotes remain existing parser compatibility. Newly extended tokens enforce work,
 input, token and nesting bounds with the existing string/comment-aware scanner.
 Already-whole opaque tokens retain their earlier resource policy.
 
+Six frozen schema line-comment cases retain ordered A:long/B:string source and
+caller ownership in direct, top-level-let and local-function roles. Comment
+parentheses before the first column, between columns and before the actual close
+are ignored through LF/CRLF, including Unicode comment text. Normalization uses
+the shared lexical-region-aware parenthesis matcher and preserves the complete
+constructor and following source tail. Unmatched schema/comment-to-EOF controls
+withhold complete ownership; keyword-like identifiers and string contents retain
+their existing role. These bounded source assertions establish no row-value, type
+compatibility or backend execution guarantee.
+
 These are declared-column/source and positive equality with grouped AND/OR
 ownership guarantees. They establish no compatible values/types, constructor row
 evaluation, coercion, null/missing behavior or backend execution. The generated
