@@ -15,9 +15,9 @@ import (
 // proof, wrong upstream owner, physical hints, leaked inputs or Boolean shape
 // changes must fail. No type inference, aggregate values or backend claim.
 type conditionalSeriesCase struct {
-	name, query, classification, source string
-	outputs                             []makeSeriesExpectedOutput
-	foreign, groupedPredicate           bool
+	name, query, classification, source  string
+	outputs                              []makeSeriesExpectedOutput
+	foreign, groupedPredicate, provedRow bool
 }
 
 func conditionalSeriesCases() []conditionalSeriesCase {
@@ -292,6 +292,11 @@ func TestMakeSeriesConditionalLineagePublicAndJSON(t *testing.T) {
 	if len(cases) != 148 {
 		t.Fatalf("frozen case count: %d", len(cases))
 	}
+	conditionalSeriesCheckCases(t, cases)
+}
+
+func conditionalSeriesCheckCases(t *testing.T, cases []conditionalSeriesCase) {
+	t.Helper()
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			countifSeriesEach(t, tc.query, func(t *testing.T, o extremaObservation, value any) {
@@ -346,7 +351,7 @@ func TestMakeSeriesConditionalLineagePublicAndJSON(t *testing.T) {
 				}
 				stage := extremaRepresented(t, owner, tc.source, tc.outputs, false)
 				conditionalCheckActualInput(t, value, owner, stage, tc.foreign)
-				if tc.name == "root-proved-row_column_precedence" {
+				if tc.name == "root-proved-row_column_precedence" || tc.provedRow {
 					found := false
 					for _, binding := range owner.flow.Bindings {
 						if binding.Field == "Flag" && binding.Expression == "true" && binding.Kind == "assignment" {
@@ -425,34 +430,47 @@ func TestMakeSeriesConditionalLineageClosedOutputAndJSON(t *testing.T) {
 		outputs := []makeSeriesExpectedOutput{{"Team", "Host"}, {"Series", callee + "(Value,Flag)"}, {"T", "T"}}
 		for _, field := range []string{"Value", "Flag"} {
 			t.Run(callee+"/"+field, func(t *testing.T) {
-				countifSeriesEach(t, "Events | "+source+" | where "+field+"==1", func(t *testing.T, o extremaObservation, _ any) {
-					stage := extremaRepresented(t, o.root, source, outputs, true)
-					if len(o.root.conditions) != 1 {
-						t.Fatal("missing absent-column filter")
-					}
-					c := o.root.conditions[0]
-					if c.Field != field || c.FieldBinding == nil || c.FieldBinding.Kind != "absent" || c.FieldBinding.ScopeID != stage.OutputScopeID || c.FieldBinding.BindingID != "" {
-						t.Fatalf("input column leaked past series closed output: %+v", c)
-					}
-					found := false
-					for _, d := range o.root.flow.Diagnostics {
-						if d.Code == "field_not_in_scope" && d.StageID == c.StageID {
-							found = true
-						}
-					}
-					if !found {
-						t.Fatal("absent field lacks owned diagnostic")
-					}
-				})
+				conditionalSeriesCheckClosedOutput(t, "Events | "+source+" | where "+field+"==1", source, outputs, field)
 			})
 		}
 	}
 }
 
+func conditionalSeriesCheckClosedOutput(t *testing.T, query, source string, outputs []makeSeriesExpectedOutput, field string) {
+	t.Helper()
+	countifSeriesEach(t, query, func(t *testing.T, o extremaObservation, _ any) {
+		stage := extremaRepresented(t, o.root, source, outputs, true)
+		if len(o.root.conditions) != 1 {
+			t.Fatal("missing absent-column filter")
+		}
+		c := o.root.conditions[0]
+		if c.Field != field || c.FieldBinding == nil || c.FieldBinding.Kind != "absent" || c.FieldBinding.ScopeID != stage.OutputScopeID || c.FieldBinding.BindingID != "" {
+			t.Fatalf("input column leaked past series closed output: %+v", c)
+		}
+		found := false
+		for _, d := range o.root.flow.Diagnostics {
+			if d.Code == "field_not_in_scope" && d.StageID == c.StageID {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatal("absent field lacks owned diagnostic")
+		}
+		if c.InputScopeID != stage.OutputScopeID || c.FieldBinding.BindingQueryPath != "" || c.SourceField != "" {
+			t.Fatalf("absent field changed owner or acquired physical source hint: %+v", c)
+		}
+	})
+}
+
 func TestMakeSeriesConditionalLineageValidatorCorruptions(t *testing.T) {
+	conditionalSeriesCheckValidatorCorruptions(t, "sumif")
+}
+
+func conditionalSeriesCheckValidatorCorruptions(t *testing.T, callee string) {
+	t.Helper()
 	for _, corruption := range []string{"lost-source-predicate", "swapped-source-arguments", "lost-binding-predicate", "swapped-binding-arguments", "different-binding-predicate", "wrong-input-owner", "output-owner", "local-physical-hint", "foreign-physical-hint"} {
 		t.Run(corruption, func(t *testing.T) {
-			source := "make-series Series=sumif(Value,Flag) on T step 1h by Team=Host"
+			source := "make-series Series=" + callee + "(Value,Flag) on T step 1h by Team=Host"
 			query := "Events | project T,Value,Flag,Host | " + source + " | where Series == 1"
 			foreign := corruption == "foreign-physical-hint"
 			if foreign {
@@ -466,7 +484,7 @@ func TestMakeSeriesConditionalLineageValidatorCorruptions(t *testing.T) {
 				}
 				owner = r.BindingGraph.Invocations[0].Body
 			}
-			outputs := []makeSeriesExpectedOutput{{"Team", "Host"}, {"Series", "sumif(Value,Flag)"}, {"T", "T"}}
+			outputs := []makeSeriesExpectedOutput{{"Team", "Host"}, {"Series", callee + "(Value,Flag)"}, {"T", "T"}}
 			rootView := makeSeriesPublicView{r.Errors, r.Dataflow, r.Conditions, r.Aggregations}
 			observation := extremaObservation{root: rootView}
 			if foreign {
@@ -482,20 +500,20 @@ func TestMakeSeriesConditionalLineageValidatorCorruptions(t *testing.T) {
 					break
 				}
 			}
-			if metric == nil || metric.Expression != "sumif(Value,Flag)" {
+			if metric == nil || metric.Expression != callee+"(Value,Flag)" {
 				t.Fatal("missing independent metric baseline")
 			}
 			switch corruption {
 			case "lost-source-predicate":
-				stage.Source = "make-series Series=sumif(Value) on T step 1h by Team=Host"
+				stage.Source = "make-series Series=" + callee + "(Value) on T step 1h by Team=Host"
 			case "swapped-source-arguments":
-				stage.Source = "make-series Series=sumif(Flag,Value) on T step 1h by Team=Host"
+				stage.Source = "make-series Series=" + callee + "(Flag,Value) on T step 1h by Team=Host"
 			case "lost-binding-predicate":
-				metric.Expression = "sumif(Value)"
+				metric.Expression = callee + "(Value)"
 			case "swapped-binding-arguments":
-				metric.Expression = "sumif(Flag,Value)"
+				metric.Expression = callee + "(Flag,Value)"
 			case "different-binding-predicate":
-				metric.Expression = "sumif(Value,Other)"
+				metric.Expression = callee + "(Value,Other)"
 			case "wrong-input-owner":
 				for _, s := range owner.Dataflow.Scopes {
 					if s.Mode == "input" && s.Source == "Events" {

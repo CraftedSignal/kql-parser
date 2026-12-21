@@ -52,7 +52,7 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 			return plan, false
 		}
 		close = 6
-	case "sumif", "avgif", "minif", "maxif":
+	case "sumif", "avgif", "minif", "maxif", "dcountif", "varianceif", "variancepif":
 		if !kind(3, KQLLexerIDENTIFIER) || !kind(6, KQLLexerCOMMA) || !kind(8, KQLLexerRPAREN) {
 			return plan, false
 		}
