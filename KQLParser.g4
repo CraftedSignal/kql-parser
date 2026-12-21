@@ -842,7 +842,7 @@ parseKvParam
 // -----------------------------------------------------------------------------
 
 mvExpandOperator
-    : MV_EXPAND mvExpandKind? mvExpandParams? mvExpandItemList limitClause?
+    : (MV_EXPAND | {p.contextualOperatorAhead("mvexpand")}? IDENTIFIER) mvExpandKind? mvExpandParams? mvExpandItemList limitClause?
     ;
 
 mvExpandKind
@@ -874,7 +874,7 @@ limitClause
 // -----------------------------------------------------------------------------
 
 mvApplyOperator
-    : MV_APPLY mvApplyItemList mvApplyOnClause? LPAREN tabularExpression RPAREN
+    : (MV_APPLY | {p.contextualOperatorAhead("mvapply")}? IDENTIFIER) mvApplyItemList mvApplyOnClause? LPAREN tabularExpression RPAREN
     ;
 
 mvApplyItemList

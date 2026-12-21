@@ -560,8 +560,9 @@ func TestMVExpandLineageValidatorRejectsOpaqueCorruption(t *testing.T) {
 
 // R1 source expectations were frozen before the repair's native RED/fix. A
 // declared visible formal column remains known when its actual is open; this
-// fact is separate from row attribution. Root post-RED adjudication preserves
-// the separate legacy-in-function exclusion, not a pre-native legacy promise.
+// fact is separate from row attribution. The later independently frozen legacy
+// function-body repair promotes the four retained legacy queries to body owners;
+// the original R1 failed freeze and exclusion adjudication remain historical.
 // Omitting/removing the name must not
 // become a blanket formal ban. Neither spelling asserts collision execution.
 func TestMVExpandLineageDeclaredFormalIndexCollision(t *testing.T) {
@@ -583,19 +584,7 @@ func TestMVExpandLineageDeclaredFormalIndexCollision(t *testing.T) {
 						t.Fatalf("missing actual invocation graph: %+v", root)
 					}
 					invocation := root.BindingGraph.Invocations[0]
-					if command == "mvexpand" {
-						// These exact legacy queries are excluded before expansion
-						// admission. Preserve that existing boundary explicitly.
-						if invocation.Complete || invocation.Body != nil || root.BindingGraph.Complete || !root.ExpressionIncomplete || root.Dataflow == nil || root.Dataflow.Complete || len(root.Dataflow.Bindings) != 0 || len(root.Conditions) != 0 {
-							t.Fatal("legacy declaration exclusion fabricated a body/output")
-						}
-						for _, diagnostic := range invocation.Diagnostics {
-							if diagnostic.Code == "unsupported_binding_dataflow" && diagnostic.Message == "function declaration ownership is incomplete" {
-								return
-							}
-						}
-						t.Fatal("legacy declaration exclusion lost its exact diagnostic")
-					}
+
 					if invocation.Body == nil {
 						t.Fatal("modern invocation lost body owner")
 					}
