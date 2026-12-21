@@ -80,7 +80,7 @@
     "make_series_avg_lineage_test.go": "f14d6c84768285b8db50a81024d9260331b658d96839bfb0f81c5ae789bac1f7",
     "make_series_numeric_lineage_test.go": "a7ce9c7117badf2fc6446e30d0cba1d3df7770d0a7f716ebb55b27caeec5f2f7",
     "make_series_countif_lineage_test.go": "d56dd36b72f110604040abe0dd89b9a47ea4ac69333c77e0a5861b04e3d71e53",
-    "make_series_conditional_lineage_test.go": "8d3397c3d1695abf75f487e9c65376d2912940dc17c419b87724e4ca1190ff5f"
+    "make_series_conditional_lineage_test.go": "e41a6c34e61ad9fcef1a2516757a70543727a894a92d801d914f6937b1dcff5e"
   },
   "capabilities": [
     {
@@ -458,7 +458,7 @@
         {
           "path": "make_series_conditional_lineage_test.go",
           "symbol": "TestMakeSeriesConditionalLineagePublicAndJSON",
-          "what_it_asserts": "The independently frozen148exact cases (21 admitted and127 excluded/malformed/normalized/upstream-unproved) preserve exact two-column expressions, ordered derived outputs, actual projected/formal upstream ownership, selected-callee guards, proved row precedence, repeated arguments and positive grouped equality Boolean shape across eight APIs and typed JSON. The original upstream-unproved root fixture remains explicitly negative after documented precondition adjudication; no case is skipped or denominator removed."
+          "what_it_asserts": "The independently frozen148exact cases (21 admitted and127 excluded/malformed/normalized/upstream-unproved) preserve exact two-column expressions, ordered derived outputs, actual projected/formal upstream ownership, selected-callee guards, proved row precedence, repeated arguments and positive grouped equality Boolean shape across eight APIs and typed JSON. The original upstream-unproved root fixture remains explicitly negative after documented precondition adjudication; no case is skipped or denominator removed. Grouped equality literals independently require authored flat values and exact number/string/unevaluated datetime RHS source, kind, value and type; copied actual-output display/source/kind/value/type corruptions and semantic embedded-literal disagreements fail the same guard or fingerprint."
         },
         {
           "path": "make_series_conditional_lineage_test.go",

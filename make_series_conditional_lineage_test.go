@@ -247,6 +247,46 @@ func conditionalExpressionFingerprint(value any, conditions []Condition) any {
 	}
 }
 
+// These literal expectations come from the frozen authored query, not a DTO.
+// Typed datetime remains unevaluated: its Operand.Value is empty, while the
+// legacy flat display retains the authored constructor (extractValue).
+func conditionalGroupedLiteralMatches(condition Condition, index int) bool {
+	values := []string{"1", "a", "datetime(2026-01-01)"}
+	rhs := []Operand{
+		{Kind: OperandNumber, Source: "1", Value: "1"},
+		{Kind: OperandString, Source: `"a"`, Value: "a"},
+		{Kind: OperandTyped, Source: "datetime(2026-01-01)", Type: "datetime"},
+	}
+	return index >= 0 && index < len(values) && condition.Operator == "==" && !condition.Negated && condition.ValueReference == "" && len(condition.Alternatives) == 0 && condition.Value == values[index] && reflect.DeepEqual(condition.RHS, &rhs[index])
+}
+
+// Exercise the exact same independent guard against copied real public output.
+func conditionalGroupedLiteralSensitivity(t *testing.T, conditions []Condition) {
+	t.Helper()
+	for i, original := range conditions {
+		for _, part := range []string{"display", "source", "kind", "value", "type"} {
+			corrupt := original
+			rhs := *original.RHS
+			corrupt.RHS = &rhs
+			switch part {
+			case "display":
+				corrupt.Value = "wrong-display"
+			case "source":
+				rhs.Source = "wrong-source"
+			case "kind":
+				rhs.Kind = OperandField
+			case "value":
+				rhs.Value = "wrong-value"
+			case "type":
+				rhs.Type = "wrong-type"
+			}
+			if conditionalGroupedLiteralMatches(corrupt, i) {
+				t.Fatalf("independent literal guard accepted leaf%d/%s corruption", i, part)
+			}
+		}
+	}
+}
+
 func TestMakeSeriesConditionalLineagePublicAndJSON(t *testing.T) {
 	cases := conditionalSeriesCases()
 	if len(cases) != 148 {
@@ -335,13 +375,36 @@ func TestMakeSeriesConditionalLineagePublicAndJSON(t *testing.T) {
 					}
 					for i, ordinal := range []int{1, 0, 2} {
 						c := o.root.conditions[i]
+						if !conditionalGroupedLiteralMatches(c, i) {
+							t.Fatalf("source-authored grouped literal %d changed: %+v RHS=%+v", i, c, c.RHS)
+						}
 						if c.Field != []string{"Series", "Team", "T"}[i] || c.Operator != "==" || !c.IsComputed || c.SourceField != "" || c.InputScopeID != stage.OutputScopeID || c.FieldBinding == nil || c.FieldBinding.Kind != "binding" || c.FieldBinding.BindingQueryPath != "" || c.FieldBinding.ScopeID != stage.OutputScopeID || c.FieldBinding.BindingID != stage.BindingIDs[ordinal] {
 							t.Fatalf("grouped output ownership: %+v", c)
 						}
 					}
+					conditionalGroupedLiteralSensitivity(t, o.root.conditions)
 					want := &ConditionExpression{Operator: BooleanAnd, Children: []*ConditionExpression{{Operator: BooleanOr, Children: []*ConditionExpression{{Operator: BooleanCondition, ConditionIndex: 0}, {Operator: BooleanCondition, ConditionIndex: 1}}}, {Operator: BooleanCondition, ConditionIndex: 2}}}
 					if !reflect.DeepEqual(conditionalExpressionFingerprint(value, o.root.conditions), fingerprintConditionExpression(want, o.root.conditions)) {
 						t.Fatal("authored AND(OR(...),...) shape changed")
+					}
+					// Semantic expression leaves are separate public values: an unchanged
+					// guarded flat list cannot mask a wrong embedded literal.
+					if semantic, ok := value.(*SemanticQuery); ok {
+						leaves := []*SemanticExpression{semantic.Expression.Children[0].Children[0], semantic.Expression.Children[0].Children[1], semantic.Expression.Children[1]}
+						expected := fingerprintConditionExpression(want, o.root.conditions)
+						for i, leaf := range leaves {
+							original := leaf.Condition
+							corrupt := *original
+							rhs := *original.RHS
+							rhs.Source = "wrong-semantic-literal"
+							corrupt.RHS = &rhs
+							leaf.Condition = &corrupt
+							accepted := reflect.DeepEqual(fingerprintSemanticExpression(semantic.Expression), expected)
+							leaf.Condition = original
+							if accepted {
+								t.Fatalf("semantic embedded literal%d disagreement accepted", i)
+							}
+						}
 					}
 					// A different grouping of the same leaves must not satisfy this oracle.
 					wrong := &ConditionExpression{Operator: BooleanOr, Children: []*ConditionExpression{{Operator: BooleanAnd, Children: []*ConditionExpression{{Operator: BooleanCondition, ConditionIndex: 0}, {Operator: BooleanCondition, ConditionIndex: 1}}}, {Operator: BooleanCondition, ConditionIndex: 2}}}
