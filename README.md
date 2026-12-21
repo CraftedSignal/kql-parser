@@ -597,10 +597,31 @@ and formal positions. `filter` remains an existing contextual alias. Admitting a
 `mvapply` function body adds no supported mv-apply stage/output semantics or
 vendor alias claim. The modern and legacy expansion limits remain distinct.
 
-The retained local-constructor shadow controls still stop before body creation
-with `unsupported_binding_dataflow` and `function declaration ownership is
-incomplete`. Their source-owner expectations remain unresolved; conservative
-withholding does not prove correct shadow resolution or vendor invalidity.
+The six retained local-datatable shadow queries are now explicitly promoted:
+`mvexpand`, `mvapply`, `filter`, `mvexpandSuffix`, `prefixmvapply` and `MVEXPAND`
+retain distinct outer/local declarations, a separate local-let invocation beneath
+F, exact local constructor source and generated-column ownership through the
+caller filter. Their historical failed expectations, RED and POST-RED exclusions
+remain evidence of the earlier gap; this later promotion does not rewrite them.
+
+Raw datatable declaration admission is bounded to one original coalesced bracket
+token in datatable's data position, with its interior proved by the existing
+literal-list grammar and full consumption. Failed proof remains attached to the
+original token even through declaration recovery. Datatable-bearing declarations
+also require unrecovered authored declaration syntax when an authored parser
+context is available; token-only inventory remains separate. Empty literal lists
+`[]` and `[ ]` preserve declared-column ownership. Nonconstructor local aliases
+and captures keep their existing behavior. Externaldata and broader signed,
+typed-call, trailing-comma and split-token row material gain no raw declaration
+admission guarantee. The exact newly frozen `"x]y"` split-token neighbor remains
+an explicitly unimplemented boundary under a later POST-RED scope adjudication;
+conservative withholding proves neither malformed source nor vendor invalidity.
+
+These are declared-column/source and positive equality with grouped AND/OR
+ownership guarantees. They establish no compatible values/types, constructor row
+evaluation, coercion, null/missing behavior or backend execution. The generated
+`Datatable` context adds `QUOTED_IDENTIFIER` for the data-position alternative;
+custom implementations of that generated interface must add the accessor.
 
 The generated `MvExpandOperator` and `MvApplyOperator` contexts retain existing
 accessors and add `IDENTIFIER` for contextual spellings. Custom implementations

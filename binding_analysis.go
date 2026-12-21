@@ -20,6 +20,7 @@ type kqlDeclarationAnalysis struct {
 	declarations          []*scalarSubqueryScope
 	contexts              map[int]antlr.Tree
 	ambiguousDeclarations map[int]bool
+	invalidDatatableRows  map[int]bool
 }
 
 // analyzeKQLAuthoredDeclarations avoids adaptive prediction over a declaration
@@ -116,6 +117,7 @@ func analyzeKQLDeclarations(tree antlr.Tree, tokens []antlr.Token, budget *parse
 
 func analyzeKQLDeclarationInventory(tree antlr.Tree, statements []IStatementContext, parser antlr.Parser, tokens []antlr.Token, budget *parseBudget) *kqlDeclarationAnalysis {
 	analysis := &kqlDeclarationAnalysis{tokens: tokens, contexts: make(map[int]antlr.Tree), ambiguousDeclarations: make(map[int]bool)}
+	analysis.recordDatatableRowFailures(parser, budget)
 	viewDefinitions := make(map[int]bool)
 	astScalarFormal := make(map[int]bool)
 	var parameterScope *scalarSubqueryScope
@@ -193,7 +195,7 @@ func analyzeKQLDeclarationInventory(tree antlr.Tree, statements []IStatementCont
 	var parseBinding func([]antlr.Token, *scalarSubqueryScope, string, *scalarSubqueryScope, int) scalarSubqueryBinding
 	parseBinding = func(rhs []antlr.Token, env *scalarSubqueryScope, id string, captured *scalarSubqueryScope, declarationToken int) scalarSubqueryBinding {
 		budget.reserveMetadata(3, 0)
-		entry := scalarSubqueryBinding{rhs: rhs, env: env, localEnv: captured, captureEnv: captured, id: id}
+		entry := scalarSubqueryBinding{rhs: rhs, env: env, localEnv: captured, captureEnv: captured, id: id, declarationIncomplete: analysis.hasInvalidDatatableRows(rhs, budget)}
 		if open, close, bodyClose, candidate := tabularFunctionShape(rhs, budget); candidate {
 			// Earlier unsupported statement syntax may recover past a later authored
 			// declaration. Recover that exact declaration's AST role from the original
@@ -215,6 +217,7 @@ func analyzeKQLDeclarationInventory(tree antlr.Tree, statements []IStatementCont
 						errors := &errorListener{budget: budget}
 						parser.AddErrorListener(errors)
 						recovered := parser.LetStatement()
+						analysis.recordDatatableRowFailures(parser, budget)
 						var nameToken antlr.Token
 						if recovered.Identifier() != nil {
 							nameToken = recovered.Identifier().GetStart()
@@ -235,7 +238,7 @@ func analyzeKQLDeclarationInventory(tree antlr.Tree, statements []IStatementCont
 			declaration, hasContext = analysis.contexts[declarationToken].(interface {
 				FunctionParameters() IFunctionParametersContext
 			})
-			entry.declarationIncomplete = !hasContext || close > open+1 && declaration.FunctionParameters() == nil || bodyClose != len(rhs)-1
+			entry.declarationIncomplete = analysis.hasInvalidDatatableRows(rhs, budget) || !hasContext || close > open+1 && declaration.FunctionParameters() == nil || bodyClose != len(rhs)-1
 			entry.function = true
 			entry.bareCall = parametersAllowBareCall(rhs[open+1:close], budget)
 			entry.tabular = provenTabularFunctionBody(rhs, close, bodyClose, budget)
@@ -343,6 +346,15 @@ func analyzeKQLDeclarationInventory(tree antlr.Tree, statements []IStatementCont
 					binding, found = scalarSubqueryLookup(env, name, budget)
 				}
 				entry.scalarFormalResult = found && !binding.tabular && (binding.formal || binding.scalarFormalResult)
+			}
+		}
+		// DATATABLE is a constructor keyword, never a generic identifier. Only
+		// its authored declarations require unrecovered syntax here; unrelated
+		// legacy declaration recovery retains its established behavior.
+		if parser != nil && containsKQLTokenType(rhs, KQLLexerDATATABLE, budget) {
+			context := analysis.contexts[declarationToken]
+			if context == nil || !constructorSyntaxComplete(context, budget) {
+				sourceAbort("incomplete authored datatable declaration syntax")
 			}
 		}
 		return entry

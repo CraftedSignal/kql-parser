@@ -6,9 +6,14 @@ options { tokenVocab=KQLLexer; }
 entityGroupExpressionDepth int
 dynamicCallDepth int
 searchPredicateDepth int
+datatableRowFailures map[int]bool
 }
 
 @members {
+func (p *KQLParser) validateDatatableRows(ctx *DatatableContext) {
+    if data := ctx.QUOTED_IDENTIFIER(); data != nil { validateDatatableRowsToken(p, data.GetSymbol()) }
+}
+
 func (p *KQLParser) validateQuotedLetBinding(ctx interface{ QUOTED_IDENTIFIER() antlr.TerminalNode }) {
     validateQuotedLetBinding(p, ctx.QUOTED_IDENTIFIER())
 }
@@ -1152,7 +1157,8 @@ graphToTableParams
 // -----------------------------------------------------------------------------
 
 datatable
-    : DATATABLE LPAREN datatableSchema RPAREN LBRACKET datatableRows RBRACKET
+@after {p.validateDatatableRows($ctx)}
+    : DATATABLE LPAREN datatableSchema RPAREN (LBRACKET datatableRows RBRACKET | QUOTED_IDENTIFIER)
     ;
 
 

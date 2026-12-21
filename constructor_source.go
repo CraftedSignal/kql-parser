@@ -315,6 +315,14 @@ func constructorSyntaxComplete(tree antlr.Tree, budget *parseBudget) bool {
 	if token, ok := tree.(antlr.TerminalNode); ok && token.GetSymbol().GetTokenIndex() < 0 {
 		return false
 	}
+	// DatatableRows alone may consume no tokens. Its original delimiter (or
+	// the bounded row-proof EOF) proves this specific epsilon production.
+	if rows, ok := tree.(*DatatableRowsContext); ok && rows.GetChildCount() == 0 {
+		start := rows.GetStart()
+		if start != nil && start.GetTokenIndex() >= 0 && (start.GetTokenType() == KQLLexerRBRACKET || start.GetTokenType() == antlr.TokenEOF) {
+			return true
+		}
+	}
 	if ctx, ok := tree.(antlr.ParserRuleContext); ok && (ctx.GetStart() == nil || ctx.GetStop() == nil || ctx.GetStart().GetTokenIndex() < 0 || ctx.GetStop().GetTokenIndex() < ctx.GetStart().GetTokenIndex()) {
 		return false
 	}
