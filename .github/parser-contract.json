@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "82c77d72cd6a68b8f9dd387325da2c07b0d4691037cc12ec340d2e8f3d37acea",
+    "README.md": "66e6f7e4689286ae883b12d152e40d0f4c86deb5479d52faddc22f17b7b6921e",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -71,11 +71,12 @@
     "search_binding_r1_roles_test.go": "aa3d65564d13032d42c8f1c363e25e2fc6101a05db27bbd842b22d7b9e1cf027",
     "search_binding_roles.go": "ef6783c4f073f24c1aeba59fbd3dd35b08902cb288640b4ef401c4377d365580",
     "extend_scalar_source_test.go": "a60d2e5d321876ceef28bc9327b5703d8d6afee8453e79977ee2590c3d36dd61",
-    "make_series_lineage.go": "0376371357095a404a96295573717f064d7b105c5230e3514ee98ea3f01610be",
+    "make_series_lineage.go": "78232699a0cce6b9824fa962975bab6ec66ae90c047cac9157e5c358ed730cfe",
     "make_series_lineage_test.go": "7504454c0345016f880ce8d38e0bec7274c7e07d44a52c13fd9691afff6fb412",
     "dataflow.go": "7cf01f0a93ff6e050544cefd38e5ba6b4e1ad7c0eb0fe8ae5c3b382943cfb3e3",
     "make_series_ownership_test.go": "0f67e40efc8f3d677038a4f0bf8ea3293ae598cc626cacb72127de6a89cc8fe6",
-    "make_series_count_lineage_test.go": "25cd90a7aa930a7aa63253105970b885cfb8ccc2b178bd69b105bf3d50683bfc"
+    "make_series_count_lineage_test.go": "25cd90a7aa930a7aa63253105970b885cfb8ccc2b178bd69b105bf3d50683bfc",
+    "make_series_extrema_lineage_test.go": "dad6aecb8b6942fc537664a9a34b1a4290aa425e72e1a4a232d72ceadde7842b"
   },
   "capabilities": [
     {
