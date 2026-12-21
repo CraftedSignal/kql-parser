@@ -23,10 +23,13 @@ func legacyFunctionTree(node semanticExpressionFingerprint) string {
 	}
 	if node.Operator == BooleanCondition {
 		c := node.Condition
-		if c == nil || len(node.Children) != 0 || c.Operator != "==" || c.Negated || c.RHS == nil || c.RHS.Kind != OperandNumber || c.RHS.Source != c.RHS.Value {
-			return "invalid-typed-equality"
+		if c == nil || len(node.Children) != 0 {
+			return "invalid-condition-leaf"
 		}
-		return c.Field + "=" + c.RHS.Value
+		return c.Field + "=" + c.Value
+	}
+	if node.Condition != nil {
+		return "unexpected-condition-on-group"
 	}
 	var children []string
 	for _, child := range node.Children {
@@ -127,26 +130,75 @@ func legacyFunctionOwnershipError(r *ParseResult, query, bodySource, source, tre
 	if !formalOwned || !outputOwned || !callerOwned || invoke.InvocationID != inv.ID || len(where.Inputs) != 1 || where.Inputs[0].ScopeID != invoke.OutputScopeID {
 		return bad("formal/body/caller scope references")
 	}
-	for _, c := range r.Conditions {
-		ref := c.FieldBinding
-		if c.StageID != where.ID || c.InputScopeID != where.Inputs[0].ScopeID || ref == nil || ref.ScopeID != where.Inputs[0].ScopeID || ref.Kind != "binding" || c.SourceField != "" {
-			return bad("where owner/physical hint")
+	// These are independently authored leaf facts for the three frozen source
+	// predicates. IDs come only from the already-proved returned graph owners;
+	// no field is inferred from agreement between flat and embedded views.
+	leaves := []struct{ field, number, logical string }{{"X", "1", "AND"}}
+	switch tree {
+	case "X=1":
+	case "or(and(X=1,A=2),X=3)", "and(X=1,or(A=2,X=3))":
+		leaves = append(leaves, struct{ field, number, logical string }{"A", "2", "AND"}, struct{ field, number, logical string }{"X", "3", "OR"})
+	default:
+		return bad("unfrozen source predicate")
+	}
+	want := make([]Condition, len(leaves))
+	for i, leaf := range leaves {
+		bindingID, path := output.ID, legacyFunctionPath
+		if leaf.field == "A" {
+			bindingID, path = a.ID, ""
 		}
-		switch c.Field {
-		case "X":
-			if ref.BindingQueryPath != legacyFunctionPath || ref.BindingID != output.ID {
-				return bad("foreign expansion binding identity")
-			}
-		case "A":
-			if ref.BindingQueryPath != "" || ref.BindingID != a.ID {
-				return bad("carried actual binding identity")
-			}
-		default:
-			return bad("unexpected predicate field")
+		want[i] = Condition{
+			Field: leaf.field, Operator: "==", Value: leaf.number,
+			RHS:          &Operand{Kind: OperandNumber, Source: leaf.number, Value: leaf.number},
+			StageID:      where.ID,
+			InputScopeID: where.Inputs[0].ScopeID,
+			FieldBinding: &FieldBindingRef{ScopeID: where.Inputs[0].ScopeID, Kind: "binding", BindingID: bindingID, BindingQueryPath: path},
+			PipeStage:    where.PipeStage, Pipeline: where.Pipeline,
+			LogicalOp: leaf.logical, IsComputed: true,
 		}
 	}
-	if len(r.Conditions) != strings.Count(tree, "=") || legacyFunctionPublicTree(value) != tree {
-		return bad("typed positive equality/Boolean tree")
+	var flat []Condition
+	var embedded []*Condition
+	switch actual := value.(type) {
+	case *ParseResult:
+		flat = actual.Conditions
+	case *SemanticQuery:
+		flat = actual.Conditions
+		embedded = legacyFunctionSemanticLeaves(actual.Expression)
+		if len(embedded) != len(want) {
+			return bad("embedded semantic leaf inventory")
+		}
+	default:
+		return bad("unknown public result type")
+	}
+	if len(flat) != len(want) || len(r.Conditions) != len(want) {
+		return bad("flat condition inventory")
+	}
+	for i, expected := range want {
+		if err := legacyFunctionLeafError(&r.Conditions[i], expected); err != nil {
+			return bad("common flat observation: " + err.Error())
+		}
+		if err := legacyFunctionLeafError(&flat[i], expected); err != nil {
+			return bad("actual flat condition: " + err.Error())
+		}
+		if embedded != nil {
+			if err := legacyFunctionLeafError(embedded[i], expected); err != nil {
+				return bad("actual embedded condition: " + err.Error())
+			}
+		}
+	}
+	if legacyFunctionPublicTree(value) != tree {
+		return bad("authored Boolean shape")
+	}
+	return nil
+}
+
+// Full equality checks every promised typed literal and ownership field, plus
+// the absence of synthetic alternatives, references and physical source hints.
+// Both independent public condition views use this same source-owned assertion.
+func legacyFunctionLeafError(actual *Condition, expected Condition) error {
+	if actual == nil || !reflect.DeepEqual(*actual, expected) {
+		return fmt.Errorf("typed/owned equality leaf: got %+v want %+v", actual, expected)
 	}
 	return nil
 }
@@ -189,6 +241,99 @@ func TestLegacyFunctionBodyOwnershipCorruptions(t *testing.T) {
 				t.Fatal("accepted corrupted returned output")
 			}
 		})
+	}
+}
+
+func legacyFunctionSemanticLeaves(node *SemanticExpression) []*Condition {
+	if node == nil {
+		return nil
+	}
+	if node.Condition != nil {
+		return []*Condition{node.Condition}
+	}
+	var leaves []*Condition
+	for _, child := range node.Children {
+		leaves = append(leaves, legacyFunctionSemanticLeaves(child)...)
+	}
+	return leaves
+}
+
+// Every promised typed/owner field is varied independently in both separately
+// cloned semantic views, both public/typed-JSON forms and both owner roles. This
+// finite sensitivity domain was frozen before repairing the rejected guard.
+func TestLegacyFunctionBodySemanticConditionSensitivity(t *testing.T) {
+	query := legacyFunctionQuery("T | mvexpand X=A", "(X == 1 and A == 2) or X == 3")
+	mutations := []struct {
+		name   string
+		change func(*Condition)
+	}{
+		{"field", func(c *Condition) { c.Field = "wrong-field" }},
+		{"operator", func(c *Condition) { c.Operator = "!=" }},
+		{"value", func(c *Condition) { c.Value = "99" }},
+		{"negated", func(c *Condition) { c.Negated = true }},
+		{"rhs absent", func(c *Condition) { c.RHS = nil }},
+		{"rhs kind", func(c *Condition) { c.RHS.Kind = OperandString }},
+		{"rhs source", func(c *Condition) { c.RHS.Source = "99" }},
+		{"rhs value", func(c *Condition) { c.RHS.Value = "99" }},
+		{"rhs type", func(c *Condition) { c.RHS.Type = "long" }},
+		{"rhs items", func(c *Condition) { c.RHS.Items = []Operand{{Kind: OperandNumber, Source: "1", Value: "1"}} }},
+		{"rhs binding", func(c *Condition) { c.RHS.Binding = "wrong-binding" }},
+		{"rhs field binding", func(c *Condition) { c.RHS.FieldBinding = &FieldBindingRef{Kind: "input"} }},
+		{"stage", func(c *Condition) { c.StageID = "wrong-stage" }},
+		{"input scope", func(c *Condition) { c.InputScopeID = "wrong-input" }},
+		{"field binding absent", func(c *Condition) { c.FieldBinding = nil }},
+		{"binding scope", func(c *Condition) { c.FieldBinding.ScopeID = "wrong-scope" }},
+		{"binding kind", func(c *Condition) { c.FieldBinding.Kind = "unknown" }},
+		{"binding id", func(c *Condition) { c.FieldBinding.BindingID = "wrong-binding" }},
+		{"binding path", func(c *Condition) { c.FieldBinding.BindingQueryPath = "/wrong-path" }},
+		{"source field", func(c *Condition) { c.SourceField = "invented-physical-column" }},
+		{"pipe stage", func(c *Condition) { c.PipeStage = 99 }},
+		{"pipeline", func(c *Condition) { c.Pipeline = 99 }},
+		{"computed", func(c *Condition) { c.IsComputed = !c.IsComputed }},
+		{"value reference", func(c *Condition) { c.ValueReference = "wrong-reference" }},
+		{"logical op", func(c *Condition) { c.LogicalOp = "wrong-logical-op" }},
+		{"alternatives", func(c *Condition) { c.Alternatives = []string{"extra"} }},
+	}
+	for api, public := range allQueryAPIs(query) {
+		native, ok := public.(*SemanticQuery)
+		if !ok {
+			continue
+		}
+		for _, jsonForm := range []bool{false, true} {
+			actual := native
+			if jsonForm {
+				actual = extremaTypedJSON(t, native)
+			}
+			if err := legacyFunctionOwnershipError(legacyParseResult(t, actual), query, "T | mvexpand X=A", "mvexpand X=A", "or(and(X=1,A=2),X=3)", actual); err != nil {
+				t.Fatal(err)
+			}
+			for _, view := range []string{"flat", "embedded"} {
+				for leaf := 0; leaf < 2; leaf++ {
+					for _, mutation := range mutations {
+						t.Run(fmt.Sprintf("api-%d/json-%v/%s/leaf-%d/%s", api, jsonForm, view, leaf, mutation.name), func(t *testing.T) {
+							embedded := legacyFunctionSemanticLeaves(actual.Expression)
+							if len(actual.Conditions) != 3 || len(embedded) != 3 {
+								t.Fatal("missing independently expected semantic leaves")
+							}
+							target, other := &actual.Conditions[leaf], embedded[leaf]
+							if view == "embedded" {
+								target, other = other, target
+							}
+							saved, unchanged := *target, extremaTypedJSON(t, *other)
+							defer func() { *target = saved }()
+							*target = extremaTypedJSON(t, saved)
+							mutation.change(target)
+							if !reflect.DeepEqual(*other, unchanged) {
+								t.Fatal("corruption crossed independent semantic views")
+							}
+							if legacyFunctionOwnershipError(legacyParseResult(t, actual), query, "T | mvexpand X=A", "mvexpand X=A", "or(and(X=1,A=2),X=3)", actual) == nil {
+								t.Fatal("accepted independently corrupted semantic condition")
+							}
+						})
+					}
+				}
+			}
+		}
 	}
 }
 

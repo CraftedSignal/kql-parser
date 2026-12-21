@@ -87,7 +87,7 @@
     "mv_expand_lineage_test.go": "a3eb2dd7fb66883a808758f99292c8bfeb36094c5564995e313e1eb0cde88240",
     "mv_expand_quoted_test.go": "b38b70e230a2364b3486c74005f4ba7060f94c37409099bd96998bb6ba326a67",
     "testdata/mv_expand_lineage_source_expectations.json": "f683a4a2b06cda9e019b34fdb19b5660e9bd0e7523f6bf12006a7c5b4e11c0f2",
-    "legacy_function_body_source_test.go": "346a224eb553e7eb32ac4d75aa8b9bbed80f43cfcb3cd7ee136d9841b07da4a4"
+    "legacy_function_body_source_test.go": "52045fbfba5806393fa485eac25073a8ea960273eb33d3a707fa142dfe6245da"
   },
   "capabilities": [
     {
@@ -217,7 +217,7 @@
         {
           "path": "legacy_function_body_source_test.go",
           "symbol": "TestLegacyFunctionBodySourceOwnership",
-          "what_it_asserts": "Three independent retained/simple/grouped positive equality cases across eight APIs and typed JSON require exact declaration/formal spans, constructor actual identity, separate parameter/body graphs, authored legacy expansion source and output binding/query path with no physical hints."
+          "what_it_asserts": "Three independent retained/simple/grouped positive equality cases across eight APIs and typed JSON require exact declaration/formal spans, constructor actual identity, separate parameter/body graphs, authored legacy expansion source and output binding/query path. One source-authored full Condition assertion checks each actual flat and embedded semantic leaf independently, including typed numeric RHS, owner metadata and absent physical hints; authored Boolean shape is checked separately."
         },
         {
           "path": "legacy_function_body_source_test.go",
@@ -243,6 +243,11 @@
           "path": "legacy_function_body_source_test.go",
           "symbol": "TestLegacyFunctionBodyOtherOperatorRoles",
           "what_it_asserts": "Existing filter contextual control retains body-owned typed positive equality; existing mvapply compatibility spelling obtains declaration/body ownership while its stage/output remains opaque. No vendor alias or backend equivalence claim."
+        },
+        {
+          "path": "legacy_function_body_source_test.go",
+          "symbol": "TestLegacyFunctionBodySemanticConditionSensitivity",
+          "what_it_asserts": "The frozen 832-case finite sensitivity domain changes each of 26 typed/owner Condition fields independently in flat and embedded semantic views, native and typed-JSON forms, expansion and carried-constructor owner roles, across four semantic APIs. Every deliberate returned-output corruption must reject while the other view stays unchanged; independently source-authored expected leaves, rather than agreement between views, are the oracle. Original four ParseResult body/actual/typed-leaf/grouping controls and prior failed evidence remain."
         }
       ],
       "evidence_strength": [
