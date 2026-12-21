@@ -519,7 +519,7 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 	case ctx.SearchOperator() != nil:
 		// Unlike WHERE, search generates $table and project-smart columns.
 		stage.Effect = "opaque"
-	case ctx.ExtendOperator() != nil:
+	case ctx.ExtendOperator() != nil || ctx.MvExpandOperator() != nil:
 		stage.Effect = "assign"
 	case ctx.ProjectOperator() != nil || ctx.DistinctOperator() != nil || ctx.MakeSeriesOperator() != nil:
 		stage.Effect = "project"
@@ -549,6 +549,15 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 	var visibleBindings []string
 	switch stage.Effect {
 	case "assign":
+		if ctx.MvExpandOperator() != nil {
+			outputs, represented := b.planMVExpand(source, input)
+			if !represented {
+				stage.Effect = "opaque"
+				break
+			}
+			b.publishExplicitOutputs(&stage, input, outputs)
+			break
+		}
 		items := ctx.ExtendOperator().ExtendItemList()
 		if items == nil {
 			stage.Effect = "opaque"
@@ -1115,6 +1124,16 @@ func isKQLRetainCommand(command string) bool {
 }
 
 func (b *kqlDataflowBuilder) lookupValue(scopeID, field string) FieldBindingRef {
+	ref, _ := b.lookupValueWithDeclaredName(scopeID, field)
+	return ref
+}
+
+// lookupValueWithDeclaredName keeps binding attribution and known formal names
+// separate. A visible active formal can resolve through an open actual as input
+// without losing the declaration fact. Removals/closed scopes still stop this
+// same walker before any hidden formal declaration is reached.
+func (b *kqlDataflowBuilder) lookupValueWithDeclaredName(scopeID, field string) (FieldBindingRef, bool) {
+	declared := false
 	ref := FieldBindingRef{ScopeID: scopeID, Kind: "unknown"}
 	flow := b.flow
 	path := ""
@@ -1141,14 +1160,14 @@ func (b *kqlDataflowBuilder) lookupValue(scopeID, field string) FieldBindingRef 
 				if path != originPath {
 					ref.BindingQueryPath = path
 				}
-				return ref
+				return ref, declared
 			}
 		}
 		for _, removed := range scope.RemovedFields {
 			b.budget.step()
 			if removed == field {
 				ref.Kind = "absent"
-				return ref
+				return ref, declared
 			}
 		}
 		if scope.Mode == "parameter" || scope.Mode == "reference" {
@@ -1164,11 +1183,12 @@ func (b *kqlDataflowBuilder) lookupValue(scopeID, field string) FieldBindingRef 
 				}
 				if !visible {
 					ref.Kind = "absent"
-					return ref
+					return ref, declared
 				}
+				declared = true
 			}
 			if scope.Target == nil {
-				return ref
+				return ref, declared
 			}
 			nextPath := scope.Target.QueryPath
 			if nextPath == "" {
@@ -1176,7 +1196,7 @@ func (b *kqlDataflowBuilder) lookupValue(scopeID, field string) FieldBindingRef 
 			}
 			next := context.session.flows[nextPath]
 			if next == nil {
-				return ref
+				return ref, declared
 			}
 			flow = next
 			path = nextPath
@@ -1186,19 +1206,19 @@ func (b *kqlDataflowBuilder) lookupValue(scopeID, field string) FieldBindingRef 
 		switch scope.Mode {
 		case "input":
 			ref.Kind = "input"
-			return ref
+			return ref, declared
 		case "closed":
 			ref.Kind = "absent"
-			return ref
+			return ref, declared
 		case "opaque":
-			return ref
+			return ref, declared
 		case "inherit":
 			current = scope.ParentID
 		default:
 			sourceAbort("invalid scope mode")
 		}
 	}
-	return ref
+	return ref, declared
 }
 
 func (b *kqlDataflowBuilder) lookup(scopeID, field string) *FieldBindingRef {
@@ -1219,6 +1239,22 @@ func (b *kqlDataflowBuilder) lookupBindingInput(binding FieldBinding, owner *Que
 	extractor.bindingContext = &context
 	proxy.extractor = &extractor
 	return proxy.lookupValue(binding.InputScopeID, binding.Field)
+}
+
+// These bindings describe derived outputs, not the physical row value named
+// by an authored input expression. Annotation and public graph validation use
+// the same owner, including bindings reached through invocation query paths.
+func bindingHasNoRowValueIdentity(flow *QueryDataflow, binding FieldBinding, budget *parseBudget) bool {
+	if binding.Kind == "generated" {
+		return true
+	}
+	for _, stage := range flow.Stages {
+		budget.step()
+		if stage.ID == binding.StageID {
+			return stage.Command == makeSeriesCommand || isMVExpandCommand(stage.Command)
+		}
+	}
+	return false
 }
 
 func (b *kqlDataflowBuilder) annotate(conditions []Condition) {
@@ -1245,7 +1281,7 @@ func (b *kqlDataflowBuilder) annotate(conditions []Condition) {
 			}
 			binding := bindingFlow.Bindings[index]
 			condition.IsComputed = binding.Kind != "passthrough" || b.lookupBindingInput(binding, bindingFlow, condition.FieldBinding.BindingQueryPath).Kind == "binding"
-			if binding.Kind == "generated" || makeSeriesBinding(bindingFlow, binding, b.budget) {
+			if bindingHasNoRowValueIdentity(bindingFlow, binding, b.budget) {
 				condition.SourceField = ""
 			} else if condition.IsComputed {
 				sources := b.bindingSources
@@ -1639,7 +1675,7 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 				if ref.BindingQueryPath != "" {
 					ownerFlow = index.resolve(current, ref.BindingQueryPath).Dataflow
 				}
-				if binding.Kind == "generated" || makeSeriesBinding(ownerFlow, binding, budget) {
+				if bindingHasNoRowValueIdentity(ownerFlow, binding, budget) {
 					sourceAbort("derived field has physical source hint")
 				}
 			}
@@ -1786,6 +1822,9 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 			budget.step()
 			if stage.Command == makeSeriesCommand {
 				validateMakeSeriesStage(flow, stage, scopes[stage.OutputScopeID], outputOwnerCounts[stage.OutputScopeID], ownedBindingCounts[stage.ID], budget)
+			}
+			if isMVExpandCommand(stage.Command) {
+				validateMVExpandStage(flow, stage, scopes[stage.OutputScopeID], outputOwnerCounts[stage.OutputScopeID], ownedBindingCounts[stage.ID], budget)
 			}
 			if stage.Effect == "generate" {
 				scope := scopes[stage.OutputScopeID]

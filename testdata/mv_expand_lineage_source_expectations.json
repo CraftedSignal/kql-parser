@@ -1,0 +1,1133 @@
+{
+  "frozen_before_native_execution": true,
+  "frozen_at_utc": "2026-12-21T17:53:48.658890+00:00",
+  "authority": [
+    "ledger-baseline.json (full authority)",
+    "repository-contract-baseline.json",
+    "primary-source-freeze.json"
+  ],
+  "recommended_contract": "Bounded direct-column named outputs; single/multiple items, optional distinct aliases, per-item supported typeof clauses; no sequential sibling alias visibility; preserve all other scope bindings. Every supported item must prove direct row-column role in one actual upstream input before publication. Expansion assignments and optional index have no physical-row value identity.",
+  "name_envelope": "Nonempty bare IDENTIFIER or decoded QUOTED_IDENTIFIER names; no keyword/name-token expansion in this lane. Duplicate output or index collision rejected atomically.",
+  "options_envelope": "Optional kind=bag|array OR bagexpansion=bag|array; optional with_itemindex with kind or alone; final limit positive integer literal. Simultaneous bagexpansion+with_itemindex excluded because current grammar has one params alternative; do not broaden grammar for that combination.",
+  "type_envelope": [
+    "bool",
+    "datetime",
+    "decimal",
+    "double",
+    "dynamic",
+    "guid",
+    "int",
+    "long",
+    "real",
+    "string",
+    "timespan"
+  ],
+  "type_policy": "Reuse constructorScalarType allowlist to validate source spelling only; retain exact per-item clause in Stage.Source. FieldBinding.DeclaredType stays empty because existing public contract reserves it for generated constructor schemas. No element type inference/evaluation.",
+  "index_policy": "Append named index assignment after expansion bindings, Expression empty, actual upstream InputScopeID; no type or value hint. It is stage-derived, not a row-column leaf.",
+  "scope_policy": "assign/inherit retains upstream unknown/closed status naturally; full logical output inventory is finite only on closed upstream. Do not copy passthrough bindings or publish inherited bindings as stage-owned.",
+  "predicate_policy": "New controls use positive equality with grouped AND/OR only. Downstream filter Condition.StageID owns where, InputScopeID equals where.Inputs[0], FieldBinding resolves visible expansion binding or unchanged inherited binding. No expansion input/options/type/index/limit is a filter leaf. No physical SourceField for expansion/index outputs, including cross-query-path and JSON/semantic conversion. Existing pre-expansion filters retain their exact prior owner.",
+  "limitations": [
+    "No row count, zipped row values, order, index values, array construction, cast results, null/missing behavior, bins, ranges, durations, backend/catalog validity or execution equivalence.",
+    "No automatic expression names, computed/member/indexed inputs, function calls or scalar-only expansion.",
+    "No new predicate operators; original source inequalities/in/between remain existing evidence only.",
+    "No general schema guarantee for open/opaque/function/formal input; row-column type compatibility remains caller precondition.",
+    "No main/alternate make-series or modern/legacy mv-expand execution equivalence."
+  ],
+  "cases": [
+    {
+      "id": "single",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand A",
+      "stage_source": "mv-expand A",
+      "expected": {
+        "represented": true,
+        "effect": "assign",
+        "scope_mode": "inherit",
+        "new_bindings": [
+          {
+            "field": "A",
+            "kind": "assignment",
+            "expression": "A",
+            "declared_type": "",
+            "type_source": "documented default dynamic; source assertion only",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          }
+        ],
+        "named_output_inventory": [
+          "A",
+          "B",
+          "Keep"
+        ],
+        "retained_input_bindings": [
+          "B",
+          "Keep"
+        ],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": false
+      },
+      "notes": ""
+    },
+    {
+      "id": "multiple-mixed-type",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand A, B to typeof(long)",
+      "stage_source": "mv-expand A, B to typeof(long)",
+      "expected": {
+        "represented": true,
+        "effect": "assign",
+        "scope_mode": "inherit",
+        "new_bindings": [
+          {
+            "field": "A",
+            "kind": "assignment",
+            "expression": "A",
+            "declared_type": "",
+            "type_source": "documented default dynamic; source assertion only",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          },
+          {
+            "field": "B",
+            "kind": "assignment",
+            "expression": "B",
+            "declared_type": "",
+            "type_source": "authored typeof(long)",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          }
+        ],
+        "named_output_inventory": [
+          "A",
+          "B",
+          "Keep"
+        ],
+        "retained_input_bindings": [
+          "Keep"
+        ],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": false
+      },
+      "notes": ""
+    },
+    {
+      "id": "single-alias-add",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand X=A",
+      "stage_source": "mv-expand X=A",
+      "expected": {
+        "represented": true,
+        "effect": "assign",
+        "scope_mode": "inherit",
+        "new_bindings": [
+          {
+            "field": "X",
+            "kind": "assignment",
+            "expression": "A",
+            "declared_type": "",
+            "type_source": "documented default dynamic; source assertion only",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          }
+        ],
+        "named_output_inventory": [
+          "A",
+          "B",
+          "Keep",
+          "X"
+        ],
+        "retained_input_bindings": [
+          "A",
+          "B",
+          "Keep"
+        ],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": false
+      },
+      "notes": ""
+    },
+    {
+      "id": "alias-overwrite",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand A=B to typeof(long)",
+      "stage_source": "mv-expand A=B to typeof(long)",
+      "expected": {
+        "represented": true,
+        "effect": "assign",
+        "scope_mode": "inherit",
+        "new_bindings": [
+          {
+            "field": "A",
+            "kind": "assignment",
+            "expression": "B",
+            "declared_type": "",
+            "type_source": "authored typeof(long)",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          }
+        ],
+        "named_output_inventory": [
+          "A",
+          "B",
+          "Keep"
+        ],
+        "retained_input_bindings": [
+          "B",
+          "Keep"
+        ],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": false
+      },
+      "notes": ""
+    },
+    {
+      "id": "parallel-crossed-aliases",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand A=B to typeof(long), B=A to typeof(int)",
+      "stage_source": "mv-expand A=B to typeof(long), B=A to typeof(int)",
+      "expected": {
+        "represented": true,
+        "effect": "assign",
+        "scope_mode": "inherit",
+        "new_bindings": [
+          {
+            "field": "A",
+            "kind": "assignment",
+            "expression": "B",
+            "declared_type": "",
+            "type_source": "authored typeof(long)",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          },
+          {
+            "field": "B",
+            "kind": "assignment",
+            "expression": "A",
+            "declared_type": "",
+            "type_source": "authored typeof(int)",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          }
+        ],
+        "named_output_inventory": [
+          "A",
+          "B",
+          "Keep"
+        ],
+        "retained_input_bindings": [
+          "Keep"
+        ],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": false
+      },
+      "notes": "Both resolve original input: A reads original B; B reads original A, never the first new A."
+    },
+    {
+      "id": "same-source-two-aliases",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand X=A, Y=A to typeof(long)",
+      "stage_source": "mv-expand X=A, Y=A to typeof(long)",
+      "expected": {
+        "represented": true,
+        "effect": "assign",
+        "scope_mode": "inherit",
+        "new_bindings": [
+          {
+            "field": "X",
+            "kind": "assignment",
+            "expression": "A",
+            "declared_type": "",
+            "type_source": "documented default dynamic; source assertion only",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          },
+          {
+            "field": "Y",
+            "kind": "assignment",
+            "expression": "A",
+            "declared_type": "",
+            "type_source": "authored typeof(long)",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          }
+        ],
+        "named_output_inventory": [
+          "A",
+          "B",
+          "Keep",
+          "X",
+          "Y"
+        ],
+        "retained_input_bindings": [
+          "A",
+          "B",
+          "Keep"
+        ],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": false
+      },
+      "notes": ""
+    },
+    {
+      "id": "quoted-identifiers",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand ['new name']=['A'] to typeof(long)",
+      "stage_source": "mv-expand ['new name']=['A'] to typeof(long)",
+      "expected": {
+        "represented": true,
+        "effect": "assign",
+        "scope_mode": "inherit",
+        "new_bindings": [
+          {
+            "field": "new name",
+            "kind": "assignment",
+            "expression": "['A']",
+            "declared_type": "",
+            "type_source": "authored typeof(long)",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          }
+        ],
+        "named_output_inventory": [
+          "A",
+          "B",
+          "Keep",
+          "new name"
+        ],
+        "retained_input_bindings": [
+          "A",
+          "B",
+          "Keep"
+        ],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": false
+      },
+      "notes": ""
+    },
+    {
+      "id": "kind-bag",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand kind=bag A",
+      "stage_source": "mv-expand kind=bag A",
+      "expected": {
+        "represented": true,
+        "effect": "assign",
+        "scope_mode": "inherit",
+        "new_bindings": [
+          {
+            "field": "A",
+            "kind": "assignment",
+            "expression": "A",
+            "declared_type": "",
+            "type_source": "documented default dynamic; source assertion only",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          }
+        ],
+        "named_output_inventory": [
+          "A",
+          "B",
+          "Keep"
+        ],
+        "retained_input_bindings": [
+          "B",
+          "Keep"
+        ],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": false
+      },
+      "notes": ""
+    },
+    {
+      "id": "kind-array",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand kind=array A",
+      "stage_source": "mv-expand kind=array A",
+      "expected": {
+        "represented": true,
+        "effect": "assign",
+        "scope_mode": "inherit",
+        "new_bindings": [
+          {
+            "field": "A",
+            "kind": "assignment",
+            "expression": "A",
+            "declared_type": "",
+            "type_source": "documented default dynamic; source assertion only",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          }
+        ],
+        "named_output_inventory": [
+          "A",
+          "B",
+          "Keep"
+        ],
+        "retained_input_bindings": [
+          "B",
+          "Keep"
+        ],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": false
+      },
+      "notes": ""
+    },
+    {
+      "id": "bagexpansion-bag",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand bagexpansion=bag A",
+      "stage_source": "mv-expand bagexpansion=bag A",
+      "expected": {
+        "represented": true,
+        "effect": "assign",
+        "scope_mode": "inherit",
+        "new_bindings": [
+          {
+            "field": "A",
+            "kind": "assignment",
+            "expression": "A",
+            "declared_type": "",
+            "type_source": "documented default dynamic; source assertion only",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          }
+        ],
+        "named_output_inventory": [
+          "A",
+          "B",
+          "Keep"
+        ],
+        "retained_input_bindings": [
+          "B",
+          "Keep"
+        ],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": false
+      },
+      "notes": ""
+    },
+    {
+      "id": "bagexpansion-array",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand bagexpansion=array A",
+      "stage_source": "mv-expand bagexpansion=array A",
+      "expected": {
+        "represented": true,
+        "effect": "assign",
+        "scope_mode": "inherit",
+        "new_bindings": [
+          {
+            "field": "A",
+            "kind": "assignment",
+            "expression": "A",
+            "declared_type": "",
+            "type_source": "documented default dynamic; source assertion only",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          }
+        ],
+        "named_output_inventory": [
+          "A",
+          "B",
+          "Keep"
+        ],
+        "retained_input_bindings": [
+          "B",
+          "Keep"
+        ],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": false
+      },
+      "notes": ""
+    },
+    {
+      "id": "item-index",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand with_itemindex=Idx A",
+      "stage_source": "mv-expand with_itemindex=Idx A",
+      "expected": {
+        "represented": true,
+        "effect": "assign",
+        "scope_mode": "inherit",
+        "new_bindings": [
+          {
+            "field": "A",
+            "kind": "assignment",
+            "expression": "A",
+            "declared_type": "",
+            "type_source": "documented default dynamic; source assertion only",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          },
+          {
+            "field": "Idx",
+            "kind": "assignment",
+            "expression": "",
+            "declared_type": "",
+            "type_source": "with_itemindex authored output; no inferred type metadata",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          }
+        ],
+        "named_output_inventory": [
+          "A",
+          "B",
+          "Keep",
+          "Idx"
+        ],
+        "retained_input_bindings": [
+          "B",
+          "Keep"
+        ],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": false
+      },
+      "notes": ""
+    },
+    {
+      "id": "kind-index-limit",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand kind=array with_itemindex=Idx X=A to typeof(long), B limit 7",
+      "stage_source": "mv-expand kind=array with_itemindex=Idx X=A to typeof(long), B limit 7",
+      "expected": {
+        "represented": true,
+        "effect": "assign",
+        "scope_mode": "inherit",
+        "new_bindings": [
+          {
+            "field": "X",
+            "kind": "assignment",
+            "expression": "A",
+            "declared_type": "",
+            "type_source": "authored typeof(long)",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          },
+          {
+            "field": "B",
+            "kind": "assignment",
+            "expression": "B",
+            "declared_type": "",
+            "type_source": "documented default dynamic; source assertion only",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          },
+          {
+            "field": "Idx",
+            "kind": "assignment",
+            "expression": "",
+            "declared_type": "",
+            "type_source": "with_itemindex authored output; no inferred type metadata",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          }
+        ],
+        "named_output_inventory": [
+          "A",
+          "B",
+          "Keep",
+          "X",
+          "Idx"
+        ],
+        "retained_input_bindings": [
+          "A",
+          "Keep"
+        ],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": false
+      },
+      "notes": ""
+    },
+    {
+      "id": "legacy-limit",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mvexpand A to typeof(long) limit 128",
+      "stage_source": "mvexpand A to typeof(long) limit 128",
+      "expected": {
+        "represented": true,
+        "effect": "assign",
+        "scope_mode": "inherit",
+        "new_bindings": [
+          {
+            "field": "A",
+            "kind": "assignment",
+            "expression": "A",
+            "declared_type": "",
+            "type_source": "authored typeof(long)",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          }
+        ],
+        "named_output_inventory": [
+          "A",
+          "B",
+          "Keep"
+        ],
+        "retained_input_bindings": [
+          "B",
+          "Keep"
+        ],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": false
+      },
+      "notes": "Retain legacy source; implicit legacy limit128 differs from modern2147483647; no normalization equivalence."
+    },
+    {
+      "id": "open-input",
+      "query": "Events | mv-expand X=A, B to typeof(long) | where (X == 1 and B == 2) or Keep == \"k\"",
+      "stage_source": "mv-expand X=A, B to typeof(long)",
+      "expected": {
+        "represented": true,
+        "effect": "assign",
+        "scope_mode": "inherit",
+        "new_bindings": [
+          {
+            "field": "X",
+            "kind": "assignment",
+            "expression": "A",
+            "declared_type": "",
+            "type_source": "documented default dynamic; source assertion only",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          },
+          {
+            "field": "B",
+            "kind": "assignment",
+            "expression": "B",
+            "declared_type": "",
+            "type_source": "authored typeof(long)",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          }
+        ],
+        "named_output_inventory": null,
+        "retained_input_bindings": [
+          "A",
+          "Keep"
+        ],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": false
+      },
+      "notes": "Open row-column/schema existence and dynamic compatibility are caller preconditions; output name universe remains open."
+    },
+    {
+      "id": "closed-positive-filter",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand A to typeof(long), B to typeof(long) | where (A == 1 and B == 2) or Keep == \"k\"",
+      "stage_source": "mv-expand A to typeof(long), B to typeof(long)",
+      "expected": {
+        "represented": true,
+        "effect": "assign",
+        "scope_mode": "inherit",
+        "new_bindings": [
+          {
+            "field": "A",
+            "kind": "assignment",
+            "expression": "A",
+            "declared_type": "",
+            "type_source": "authored typeof(long)",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          },
+          {
+            "field": "B",
+            "kind": "assignment",
+            "expression": "B",
+            "declared_type": "",
+            "type_source": "authored typeof(long)",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          }
+        ],
+        "named_output_inventory": [
+          "A",
+          "B",
+          "Keep"
+        ],
+        "retained_input_bindings": [
+          "Keep"
+        ],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": false
+      },
+      "notes": ""
+    },
+    {
+      "id": "closed-column-over-scalar",
+      "query": "let A=dynamic([9]); datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand A",
+      "stage_source": "mv-expand A",
+      "expected": {
+        "represented": true,
+        "effect": "assign",
+        "scope_mode": "inherit",
+        "new_bindings": [
+          {
+            "field": "A",
+            "kind": "assignment",
+            "expression": "A",
+            "declared_type": "",
+            "type_source": "documented default dynamic; source assertion only",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          }
+        ],
+        "named_output_inventory": [
+          "A",
+          "B",
+          "Keep"
+        ],
+        "retained_input_bindings": [
+          "B",
+          "Keep"
+        ],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": false
+      },
+      "notes": "Proved visible row binding wins over same-name lexical scalar."
+    },
+    {
+      "id": "unrelated-callee",
+      "query": "let f=(){dynamic([9])}; datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand A",
+      "stage_source": "mv-expand A",
+      "expected": {
+        "represented": true,
+        "effect": "assign",
+        "scope_mode": "inherit",
+        "new_bindings": [
+          {
+            "field": "A",
+            "kind": "assignment",
+            "expression": "A",
+            "declared_type": "",
+            "type_source": "documented default dynamic; source assertion only",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          }
+        ],
+        "named_output_inventory": [
+          "A",
+          "B",
+          "Keep"
+        ],
+        "retained_input_bindings": [
+          "B",
+          "Keep"
+        ],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": false
+      },
+      "notes": "No lexical callee is consulted for fixed operator/typeof syntax; unrelated function must not block."
+    },
+    {
+      "id": "open-scalar-ambiguous",
+      "query": "let A=dynamic([9]); Events | mv-expand A",
+      "stage_source": "mv-expand A",
+      "expected": {
+        "represented": false,
+        "effect": "opaque",
+        "scope_mode": "opaque",
+        "new_bindings": [],
+        "named_output_inventory": null,
+        "retained_input_bindings": [],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": true
+      },
+      "notes": "Do not classify an open-schema/scalar ambiguity as a direct row-column expansion."
+    },
+    {
+      "id": "closed-scalar-only",
+      "query": "let Scalar=dynamic([9]); datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand Scalar",
+      "stage_source": "mv-expand Scalar",
+      "expected": {
+        "represented": false,
+        "effect": "opaque",
+        "scope_mode": "opaque",
+        "new_bindings": [],
+        "named_output_inventory": null,
+        "retained_input_bindings": [],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": true
+      },
+      "notes": ""
+    },
+    {
+      "id": "closed-absent-column",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand Missing",
+      "stage_source": "mv-expand Missing",
+      "expected": {
+        "represented": false,
+        "effect": "opaque",
+        "scope_mode": "opaque",
+        "new_bindings": [],
+        "named_output_inventory": null,
+        "retained_input_bindings": [],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": true
+      },
+      "notes": ""
+    },
+    {
+      "id": "parallel-alias-not-visible",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand X=A, Y=X",
+      "stage_source": "mv-expand X=A, Y=X",
+      "expected": {
+        "represented": false,
+        "effect": "opaque",
+        "scope_mode": "opaque",
+        "new_bindings": [],
+        "named_output_inventory": null,
+        "retained_input_bindings": [],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": true
+      },
+      "notes": "X is absent upstream; newly added first alias must not make second input valid."
+    },
+    {
+      "id": "atomic-rejection",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand A, X=Missing",
+      "stage_source": "mv-expand A, X=Missing",
+      "expected": {
+        "represented": false,
+        "effect": "opaque",
+        "scope_mode": "opaque",
+        "new_bindings": [],
+        "named_output_inventory": null,
+        "retained_input_bindings": [],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": true
+      },
+      "notes": "Publish no partial A binding."
+    },
+    {
+      "id": "computed-input",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand X=array_concat(A,B)",
+      "stage_source": "mv-expand X=array_concat(A,B)",
+      "expected": {
+        "represented": false,
+        "effect": "opaque",
+        "scope_mode": "opaque",
+        "new_bindings": [],
+        "named_output_inventory": null,
+        "retained_input_bindings": [],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": true
+      },
+      "notes": ""
+    },
+    {
+      "id": "member-input",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand X=A.member",
+      "stage_source": "mv-expand X=A.member",
+      "expected": {
+        "represented": false,
+        "effect": "opaque",
+        "scope_mode": "opaque",
+        "new_bindings": [],
+        "named_output_inventory": null,
+        "retained_input_bindings": [],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": true
+      },
+      "notes": ""
+    },
+    {
+      "id": "indexed-input",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand X=A[0]",
+      "stage_source": "mv-expand X=A[0]",
+      "expected": {
+        "represented": false,
+        "effect": "opaque",
+        "scope_mode": "opaque",
+        "new_bindings": [],
+        "named_output_inventory": null,
+        "retained_input_bindings": [],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": true
+      },
+      "notes": ""
+    },
+    {
+      "id": "duplicate-output",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand X=A, X=B",
+      "stage_source": "mv-expand X=A, X=B",
+      "expected": {
+        "represented": false,
+        "effect": "opaque",
+        "scope_mode": "opaque",
+        "new_bindings": [],
+        "named_output_inventory": null,
+        "retained_input_bindings": [],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": true
+      },
+      "notes": ""
+    },
+    {
+      "id": "invalid-kind",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand kind=invalid A",
+      "stage_source": "mv-expand kind=invalid A",
+      "expected": {
+        "represented": false,
+        "effect": "opaque",
+        "scope_mode": "opaque",
+        "new_bindings": [],
+        "named_output_inventory": null,
+        "retained_input_bindings": [],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": true
+      },
+      "notes": ""
+    },
+    {
+      "id": "nonliteral-limit",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand A limit N",
+      "stage_source": "mv-expand A limit N",
+      "expected": {
+        "represented": false,
+        "effect": "opaque",
+        "scope_mode": "opaque",
+        "new_bindings": [],
+        "named_output_inventory": null,
+        "retained_input_bindings": [],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": true
+      },
+      "notes": ""
+    },
+    {
+      "id": "unsupported-type",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand A to typeof(table)",
+      "stage_source": "mv-expand A to typeof(table)",
+      "expected": {
+        "represented": false,
+        "effect": "opaque",
+        "scope_mode": "opaque",
+        "new_bindings": [],
+        "named_output_inventory": null,
+        "retained_input_bindings": [],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": true
+      },
+      "notes": ""
+    },
+    {
+      "id": "index-output-collision",
+      "query": "datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand with_itemindex=A A",
+      "stage_source": "mv-expand with_itemindex=A A",
+      "expected": {
+        "represented": false,
+        "effect": "opaque",
+        "scope_mode": "opaque",
+        "new_bindings": [],
+        "named_output_inventory": null,
+        "retained_input_bindings": [],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": true
+      },
+      "notes": ""
+    },
+    {
+      "id": "original207",
+      "query": "// Author: aliyoussefi\n// Display name: Power Platform Admin Center Analytics - Total Operations\n// Description: Total Operations This chart shows how many operations (create, update, deletes, reads) have occurred in the environment with a Dataverse database over the specified time. Variables are datetime\n// Categories: Power Platform Admin Center Analytics\n// Resource types: Dataverse\n// Topic: API\ndependencies\n| where timestamp between (_fromStartTime .. _toEndTime) //datetime\n| where type in  (\"SDKCreate\", \"SDKUpdate\", \"SDKRetrieve\", \"SDKDelete\")\n    | where user_Id != \"00000000-0000-0000-0000-000000000000\"\n    | where isempty(operation_SyntheticSource)\n| make-series \nRequests = count() default = 0 on timestamp in range(_fromStartTime, _toEndTime, 1h) by type\n| mvexpand timestamp to typeof(datetime), Requests to typeof(long)",
+      "stage_source": "mvexpand timestamp to typeof(datetime), Requests to typeof(long)",
+      "expected": {
+        "represented": true,
+        "effect": "assign",
+        "scope_mode": "inherit",
+        "new_bindings": [
+          {
+            "field": "timestamp",
+            "kind": "assignment",
+            "expression": "timestamp",
+            "declared_type": "",
+            "type_source": "authored typeof(datetime)",
+            "input_scope": "same exact mvexpand.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          },
+          {
+            "field": "Requests",
+            "kind": "assignment",
+            "expression": "Requests",
+            "declared_type": "",
+            "type_source": "authored typeof(long)",
+            "input_scope": "same exact mvexpand.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          }
+        ],
+        "named_output_inventory": [
+          "type",
+          "Requests",
+          "timestamp"
+        ],
+        "retained_input_bindings": [
+          "type"
+        ],
+        "no_new_predicate_leaves_from_stage": true
+      },
+      "notes": "Original earlier predicates retain their existing contract/diagnostics; no new truth, inequality, membership, datetime range or function semantics."
+    },
+    {
+      "id": "original233",
+      "query": "// Author: aliyoussefi\n// Display name: Total Operations\n// Description: This chart shows how many operations (create, update, deletes, reads) have occurred in the environment with a Dataverse database over the specified time.\n// Categories: Dataverse\n// Resource types: Dataverse\n// Topic: Usage\n\ndependencies\n| where timestamp between (_fromStartTime .. _toEndTime)\n| where type in  (\"SDKCreate\", \"SDKUpdate\", \"SDKRetrieve\", \"SDKDelete\")\n| make-series \nRequests = count() default = 0 on timestamp in range(_fromStartTime, _toEndTime, 1h) by type\n| mvexpand timestamp to typeof(datetime), Requests to typeof(long)",
+      "stage_source": "mvexpand timestamp to typeof(datetime), Requests to typeof(long)",
+      "expected": {
+        "represented": true,
+        "effect": "assign",
+        "scope_mode": "inherit",
+        "new_bindings": [
+          {
+            "field": "timestamp",
+            "kind": "assignment",
+            "expression": "timestamp",
+            "declared_type": "",
+            "type_source": "authored typeof(datetime)",
+            "input_scope": "same exact mvexpand.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          },
+          {
+            "field": "Requests",
+            "kind": "assignment",
+            "expression": "Requests",
+            "declared_type": "",
+            "type_source": "authored typeof(long)",
+            "input_scope": "same exact mvexpand.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          }
+        ],
+        "named_output_inventory": [
+          "type",
+          "Requests",
+          "timestamp"
+        ],
+        "retained_input_bindings": [
+          "type"
+        ],
+        "no_new_predicate_leaves_from_stage": true
+      },
+      "notes": "Original earlier predicates retain their existing contract/diagnostics; no new truth, inequality, membership, datetime range or function semantics."
+    },
+    {
+      "id": "minimized-source",
+      "query": "dependencies | make-series Requests=count() default=0 on timestamp in range(StartTime,StopTime,1h) by type | mvexpand timestamp to typeof(datetime), Requests to typeof(long) | where (Requests == 1 and type == \"SDKCreate\") or Requests == 2",
+      "stage_source": "mvexpand timestamp to typeof(datetime), Requests to typeof(long)",
+      "expected": {
+        "represented": true,
+        "effect": "assign",
+        "scope_mode": "inherit",
+        "new_bindings": [
+          {
+            "field": "timestamp",
+            "kind": "assignment",
+            "expression": "timestamp",
+            "declared_type": "",
+            "type_source": "authored typeof(datetime)",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          },
+          {
+            "field": "Requests",
+            "kind": "assignment",
+            "expression": "Requests",
+            "declared_type": "",
+            "type_source": "authored typeof(long)",
+            "input_scope": "same exact stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          }
+        ],
+        "named_output_inventory": [
+          "type",
+          "Requests",
+          "timestamp"
+        ],
+        "retained_input_bindings": [
+          "type"
+        ],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": false
+      },
+      "notes": "Inherited type binding unchanged. Range bounds caller preconditions. New bindings order timestamp,Requests differs from inherited inventory order."
+    },
+    {
+      "id": "selected-upstream-callee-shadow",
+      "query": "let count=(){1}; dependencies | make-series Requests=count() default=0 on timestamp in range(StartTime,StopTime,1h) by type | mv-expand timestamp, Requests",
+      "stage_source": "mv-expand timestamp, Requests",
+      "expected": {
+        "represented": false,
+        "effect": "opaque",
+        "scope_mode": "opaque",
+        "new_bindings": [],
+        "named_output_inventory": null,
+        "retained_input_bindings": [],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": true
+      },
+      "notes": "Existing selected-callee count shadow keeps upstream make-series opaque; mv-expand must not restore schema through it."
+    },
+    {
+      "id": "opaque-upstream",
+      "query": "Events | evaluate plugin() | mv-expand A",
+      "stage_source": "mv-expand A",
+      "expected": {
+        "represented": false,
+        "effect": "opaque",
+        "scope_mode": "opaque",
+        "new_bindings": [],
+        "named_output_inventory": null,
+        "retained_input_bindings": [],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": true
+      },
+      "notes": ""
+    },
+    {
+      "id": "direct-function-name",
+      "query": "let f=(){dynamic([1])}; datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | mv-expand f",
+      "stage_source": "mv-expand f",
+      "expected": {
+        "represented": false,
+        "effect": "opaque",
+        "scope_mode": "opaque",
+        "new_bindings": [],
+        "named_output_inventory": null,
+        "retained_input_bindings": [],
+        "no_new_predicate_leaves_from_stage": true,
+        "unsupported_stage_diagnostic": true
+      },
+      "notes": ""
+    },
+    {
+      "id": "invocation-body",
+      "query": "let F=(T:(A:dynamic,B:dynamic,Keep:string)){ T | mv-expand X=A to typeof(long), B }; datatable(A:dynamic,B:dynamic,Keep:string)[dynamic([1]),dynamic([2]),\"k\"] | invoke F() | where (X == 1 and B == 2) or Keep == \"k\"",
+      "stage_source": "mv-expand X=A to typeof(long), B",
+      "expected": {
+        "represented": true,
+        "effect": "assign",
+        "scope_mode": "inherit",
+        "new_bindings": [
+          {
+            "field": "X",
+            "kind": "assignment",
+            "expression": "A",
+            "declared_type": "",
+            "type_source": "authored typeof(long)",
+            "input_scope": "same exact body-stage.Inputs[0].ScopeID; never root/current-formal substitute",
+            "physical_row_source_hint": ""
+          },
+          {
+            "field": "B",
+            "kind": "assignment",
+            "expression": "B",
+            "declared_type": "",
+            "type_source": "documented default dynamic",
+            "input_scope": "same exact body-stage.Inputs[0].ScopeID",
+            "physical_row_source_hint": ""
+          }
+        ],
+        "named_output_inventory": [
+          "A",
+          "B",
+          "Keep",
+          "X"
+        ],
+        "retained_input_bindings": [
+          "A",
+          "Keep"
+        ],
+        "root_predicate_fields": [
+          "X",
+          "B",
+          "Keep"
+        ],
+        "root_expansion_binding_query_path": "/binding_graph/invocations/0/body",
+        "root_expansion_source_field": "",
+        "no_new_predicate_leaves_from_stage": true
+      },
+      "notes": "Invocation/body retain distinct actual/formal graphs, no child predicates flattened into root. New filter vocabulary equality grouped AND/OR only."
+    }
+  ]
+}

@@ -13,13 +13,20 @@ import (
 // https://learn.microsoft.com/en-us/kusto/query/mv-expand-operator
 // https://learn.microsoft.com/en-us/kusto/query/schema-entities/entity-names
 func TestMvExpandQuotedNames(t *testing.T) {
-	for _, tc := range []struct{ stage, field, predicate string }{
-		{`mv-expand with_itemindex=['my index'] Items`, `['my index']`, `> 0`},
-		{`mv-expand with_itemindex=idx Items`, `idx`, `> 0`},
-		{`mv-expand Normal=Items`, `Normal`, `== "x"`},
-		{`mv-expand with_itemindex=['π index'] ['値']=Items`, `['値']`, `== "x"`},
-		{`mv-expand ['new name']=Items`, `['new name']`, `== "x"`},
-		{`mv-expand kind=array with_itemindex=['my index'] ['new name']=Items, Other limit 2`, `['my index']`, `> 0`},
+	// Exact old queries are retained. Their source-derived output promotion was
+	// frozen by root AFTER the first native integration run; it is not labeled
+	// pre-native. Existing > filters gain no new execution/truth guarantee.
+	for _, tc := range []struct {
+		stage, field, predicate string
+		outputs                 []mvExpandExpectedBinding
+		ordinal                 int
+	}{
+		{`mv-expand with_itemindex=['my index'] Items`, `['my index']`, `> 0`, mvExpandOutputs("Items", "Items", "my index", ""), 1},
+		{`mv-expand with_itemindex=idx Items`, `idx`, `> 0`, mvExpandOutputs("Items", "Items", "idx", ""), 1},
+		{`mv-expand Normal=Items`, `Normal`, `== "x"`, mvExpandOutputs("Normal", "Items"), 0},
+		{`mv-expand with_itemindex=['π index'] ['値']=Items`, `['値']`, `== "x"`, mvExpandOutputs("値", "Items", "π index", ""), 0},
+		{`mv-expand ['new name']=Items`, `['new name']`, `== "x"`, mvExpandOutputs("new name", "Items"), 0},
+		{`mv-expand kind=array with_itemindex=['my index'] ['new name']=Items, Other limit 2`, `['my index']`, `> 0`, mvExpandOutputs("new name", "Items", "Other", "Other", "my index", ""), 2},
 	} {
 		t.Run(tc.stage, func(t *testing.T) {
 			q := `T | ` + tc.stage + ` | where ` + tc.field + ` ` + tc.predicate
@@ -29,11 +36,13 @@ func TestMvExpandQuotedNames(t *testing.T) {
 			a, b := ExtractConditionsContext(context.Background(), q), AnalyzeQueryContext(context.Background(), q)
 			check := func(api string, errors []string, incomplete bool, flow *QueryDataflow, conditions []Condition) {
 				t.Helper()
-				if len(errors) > 0 || incomplete || flow == nil || flow.Complete || len(flow.Stages) != 2 || len(conditions) != 1 {
+				if len(errors) > 0 || incomplete || flow == nil || !flow.Complete || len(flow.Stages) != 2 || len(conditions) != 1 {
 					t.Fatalf("%s errors=%v incomplete=%v flow=%+v conditions=%+v", api, errors, incomplete, flow, conditions)
 				}
-				if flow.Stages[0].Source != tc.stage || flow.Stages[0].Command != "mv-expand" || flow.Stages[0].Effect != "opaque" || conditions[0].StageID != flow.Stages[1].ID || conditions[0].FieldBinding == nil || conditions[0].FieldBinding.Kind != "unknown" {
-					t.Fatalf("%s stage/scope %+v %+v", api, flow.Stages, conditions)
+				stage := mvExpandCheckRepresented(t, &ParseResult{Errors: errors, Dataflow: flow, Conditions: conditions}, tc.stage, tc.outputs)
+				where, condition := flow.Stages[1], conditions[0]
+				if where.Command != "where" || len(where.Inputs) != 1 || where.Inputs[0].ScopeID != stage.OutputScopeID || condition.StageID != where.ID || condition.InputScopeID != where.Inputs[0].ScopeID || condition.PipeStage != where.PipeStage || condition.Pipeline != where.Pipeline || condition.Field != tc.outputs[tc.ordinal].Field || condition.FieldBinding == nil || condition.FieldBinding.Kind != "binding" || condition.FieldBinding.BindingID != stage.BindingIDs[tc.ordinal] || condition.FieldBinding.BindingQueryPath != "" || !condition.IsComputed || condition.SourceField != "" {
+					t.Fatalf("%s actual stage/binding ownership %+v %+v", api, flow.Stages, conditions)
 				}
 			}
 			check("extract", a.Errors, a.ExpressionIncomplete, a.Dataflow, a.Conditions)
@@ -79,8 +88,15 @@ func TestMvExpandQuotedNamesNestedAndMalformed(t *testing.T) {
 				t.Fatalf("child missing %+v %+v", a, b)
 			}
 			c, d := a.Joins[0].Subsearch, b.Joins[0].Subquery
-			if c.Dataflow == nil || d.Dataflow == nil || c.Dataflow.Complete || d.Dataflow.Complete || len(c.Dataflow.Stages) != 2 || c.Dataflow.Stages[0].Command != "mv-expand" || c.Dataflow.Stages[0].Effect != "opaque" || len(c.Conditions) != 1 || c.Conditions[0].StageID != c.Dataflow.Stages[1].ID {
+			if c.Dataflow == nil || d.Dataflow == nil || !c.Dataflow.Complete || !d.Dataflow.Complete || len(c.Dataflow.Stages) != 2 || len(d.Dataflow.Stages) != 2 || len(c.Conditions) != 1 || len(d.Conditions) != 1 {
 				t.Fatalf("child stage mismatch %+v %+v", c, d)
+			}
+			for _, child := range []*ParseResult{c, legacyParseResult(t, d)} {
+				stage := mvExpandCheckRepresented(t, child, "mv-expand ['new name']=Items", mvExpandOutputs("new name", "Items"))
+				where, condition := child.Dataflow.Stages[1], child.Conditions[0]
+				if where.Command != "where" || len(where.Inputs) != 1 || where.Inputs[0].ScopeID != stage.OutputScopeID || condition.Field != "new name" || condition.StageID != where.ID || condition.InputScopeID != where.Inputs[0].ScopeID || condition.FieldBinding == nil || condition.FieldBinding.Kind != "binding" || condition.FieldBinding.BindingID != stage.BindingIDs[0] || condition.FieldBinding.BindingQueryPath != "" || !condition.IsComputed || condition.SourceField != "" {
+					t.Fatalf("child expansion/filter ownership %+v %+v", stage, condition)
+				}
 			}
 		}
 	}

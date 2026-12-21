@@ -216,16 +216,6 @@ func (b *kqlDataflowBuilder) planMakeSeries(source, input string) ([]explicitOut
 	return plan.outputs, true
 }
 
-func makeSeriesBinding(flow *QueryDataflow, binding FieldBinding, budget *parseBudget) bool {
-	for _, stage := range flow.Stages {
-		budget.step()
-		if stage.ID == binding.StageID {
-			return stage.Command == makeSeriesCommand
-		}
-	}
-	return false
-}
-
 func validateMakeSeriesStage(flow *QueryDataflow, stage DataflowStage, scope FieldScope, outputOwners, bindingOwners int, budget *parseBudget) {
 	// The caller already indexes scopes and counts owners for all stages. Both
 	// represented and opaque outputs must belong to this pipeline and one stage.
