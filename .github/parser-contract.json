@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "09c6b441a5417f88d385d994d24f33eb28a4d27adf07b9994059f5e3f059534f",
+    "README.md": "6df897c4921a9d7f9867568b3af81be6a97bf0a75c597c887b934c639c7728f3",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -84,9 +84,10 @@
     "make_series_statistical_conditional_lineage_test.go": "6644b3bbe7f3c91c04fbdfa32977a1f57149d99c6cd5fcc928cfaa891b9b2509",
     "make_series_range_lineage_test.go": "53545fc321715184a78e7050e4e87b713bd5a3745a698aad529000e262e9d882",
     "mv_expand_lineage.go": "9f11aa0df36208c76f792f75fc24c3d5943f5acf93c244ca3e74da7d6613a8f7",
-    "mv_expand_lineage_test.go": "f29304cbe66feb937b6a84f2e990952cba83b86a43367b5685cf3cd7f68e7ee3",
+    "mv_expand_lineage_test.go": "a3eb2dd7fb66883a808758f99292c8bfeb36094c5564995e313e1eb0cde88240",
     "mv_expand_quoted_test.go": "b38b70e230a2364b3486c74005f4ba7060f94c37409099bd96998bb6ba326a67",
-    "testdata/mv_expand_lineage_source_expectations.json": "f683a4a2b06cda9e019b34fdb19b5660e9bd0e7523f6bf12006a7c5b4e11c0f2"
+    "testdata/mv_expand_lineage_source_expectations.json": "f683a4a2b06cda9e019b34fdb19b5660e9bd0e7523f6bf12006a7c5b4e11c0f2",
+    "legacy_function_body_source_test.go": "346a224eb553e7eb32ac4d75aa8b9bbed80f43cfcb3cd7ee136d9841b07da4a4"
   },
   "capabilities": [
     {
@@ -212,13 +213,43 @@
           "path": "search_binding_r1_roles_test.go",
           "symbol": "TestSearchBindingR1NativeRoles",
           "what_it_asserts": "Authored direct grouping/NOT/AND/OR, wrapped/quoted names and comments retain expected native role spans; strings, function/index/nested-search owners and multi-value operands supply no direct role, and malformed/trailing retained predicates fail full consumption. No SDK or backend execution acceptance follows."
+        },
+        {
+          "path": "legacy_function_body_source_test.go",
+          "symbol": "TestLegacyFunctionBodySourceOwnership",
+          "what_it_asserts": "Three independent retained/simple/grouped positive equality cases across eight APIs and typed JSON require exact declaration/formal spans, constructor actual identity, separate parameter/body graphs, authored legacy expansion source and output binding/query path with no physical hints."
+        },
+        {
+          "path": "legacy_function_body_source_test.go",
+          "symbol": "TestLegacyFunctionBodyOwnershipCorruptions",
+          "what_it_asserts": "Four deliberate corruptions of real returned output reject missing body, wrong actual scope, changed typed equality leaf and changed Boolean grouping; output is not its own expected source oracle."
+        },
+        {
+          "path": "legacy_function_body_source_test.go",
+          "symbol": "TestLegacyFunctionBodyAuthoredTrivia",
+          "what_it_asserts": "Four authored operator trivia forms retain exact source including leading comments, declaration/body owner and foreign expansion binding identity across eight APIs and typed JSON."
+        },
+        {
+          "path": "legacy_function_body_source_test.go",
+          "symbol": "TestLegacyFunctionBodyContextualNames",
+          "what_it_asserts": "Source, column/member, callee and formal name roles retain exact contextual spellings and selected owner identity; exact prefix/suffix/case names remain identifiers. Six post-RED local-constructor shadow controls retain explicit incomplete-declaration exclusions, not shadow-resolution correctness proof."
+        },
+        {
+          "path": "legacy_function_body_source_test.go",
+          "symbol": "TestLegacyFunctionBodyProtectedAndExcludedRoles",
+          "what_it_asserts": "Four literal forms and two comment forms preserve authored text without fabricated operators; three malformed/trailing/indexed controls cannot publish complete ownership."
+        },
+        {
+          "path": "legacy_function_body_source_test.go",
+          "symbol": "TestLegacyFunctionBodyOtherOperatorRoles",
+          "what_it_asserts": "Existing filter contextual control retains body-owned typed positive equality; existing mvapply compatibility spelling obtains declaration/body ownership while its stage/output remains opaque. No vendor alias or backend equivalence claim."
         }
       ],
       "evidence_strength": [
         "semantic",
         "shape"
       ],
-      "remaining_gap": "Backend catalog/type validation, opaque or recursive evaluation and general execution equivalence remain unsupported; unknown physical controls do not assert reference catalog acceptance."
+      "remaining_gap": "Backend catalog/type validation, opaque or recursive evaluation and general execution equivalence remain unsupported; unknown physical controls do not assert reference catalog acceptance. The six exact retained local-constructor shadow controls remain incomplete before body creation; their source ownership is unresolved. Contextual mvapply spelling is parser compatibility only and adds no vendor alias or supported stage/output execution claim."
     },
     {
       "id": "kql.stage-lineage",
@@ -564,14 +595,14 @@
         {
           "path": "mv_expand_lineage_test.go",
           "symbol": "TestMVExpandLineageDeclaredFormalIndexCollision",
-          "what_it_asserts": "Append-only source regression retains the original640641a6 test bytes as an exact prefix. Four modern controls across eight public APIs and typed JSON require declared/open and inherited-extend Idx collisions to stay opaque, while omitted/removed names admit exact A/index assignments in the actual body scope. Four exact legacy queries retain a separately documented post-RED upstream incomplete-declaration exclusion with exact unsupported_binding_dataflow diagnostic and no fabricated body/output; they do not evidence guard correctness or legacy-body admission. No predicates, row values or backend validity are inferred."
+          "what_it_asserts": "The original640641a6 test prefix and all eight query spellings are retained. Modern and later explicitly promoted legacy function-body controls across eight APIs and typed JSON reach actual body ownership: declared/open and inherited-extend Idx collisions stay opaque, while omitted/removed names admit exact A/index assignments. Original failed R1 source freeze, RED and legacy exclusion adjudication remain historical evidence; this later repair does not rewrite them. No predicates, row values or backend validity are inferred."
         }
       ],
       "evidence_strength": [
         "semantic",
         "shape"
       ],
-      "remaining_gap": "Constructor completeness describes declared column ownership, not general row-value syntax, constant/type validation, coercion or row evaluation. Unnamed print outputs and unrepresented constructor shapes remain opaque. General aggregation, join, multiplicity, ordering and backend semantics remain partial. Distinct computed automatic names, unresolved scalar roles, catalog validity, row deduplication and multiplicity remain outside represented field lineage. Make-series arrays, element/schema types, binning/range/domain validation, row/group evaluation, automatic names, general aggregates/options/expressions and backend execution remain unsupported. Token-shape positivity does not establish a valid backend duration. Mv-expand row values/count/order, cast/index values, element type inference, null/missing behavior, backend validity and execution remain unsupported. Compatible runtime inputs and open-schema collision validity are caller preconditions; simultaneous bagexpansion/item-index and general computed expansion stay excluded. Legacy mvexpand function-body controls can remain excluded upstream by incomplete declaration ownership before any expansion body/output exists. Their explicit post-RED admission adjudication does not evidence the index guard or repair that legacy-body gap."
+      "remaining_gap": "Constructor completeness describes declared column ownership, not general row-value syntax, constant/type validation, coercion or row evaluation. Unnamed print outputs and unrepresented constructor shapes remain opaque. General aggregation, join, multiplicity, ordering and backend semantics remain partial. Distinct computed automatic names, unresolved scalar roles, catalog validity, row deduplication and multiplicity remain outside represented field lineage. Make-series arrays, element/schema types, binning/range/domain validation, row/group evaluation, automatic names, general aggregates/options/expressions and backend execution remain unsupported. Token-shape positivity does not establish a valid backend duration. Mv-expand row values/count/order, cast/index values, element type inference, null/missing behavior, backend validity and execution remain unsupported. Compatible runtime inputs and open-schema collision validity are caller preconditions; simultaneous bagexpansion/item-index and general computed expansion stay excluded. The four retained legacy mvexpand function-body collision controls now reach body ownership under a later explicit promotion. Historical R1 failed expectations and post-RED exclusions remain immutable. The six retained local-constructor shadow controls still have unresolved declaration ownership before body creation; general function-body/backend execution is not established."
     },
     {
       "id": "kql.incomplete",

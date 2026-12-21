@@ -588,11 +588,23 @@ expansion headers add no predicates. New downstream coverage is positive equalit
 with grouped AND/OR. This field inventory establishes no expansion values, casts,
 index values, row counts, order, null/missing behavior or backend execution.
 
-Legacy `mvexpand` inside query-defined function bodies is not covered by this
-guarantee: the current declaration-ownership analysis can leave the invocation
-incomplete before expansion admission, with `unsupported_binding_dataflow` and
-`function declaration ownership is incomplete`. No body or output is inferred.
-This upstream limitation remains unresolved and does not assert vendor invalidity.
+Authored `mvexpand` operators in selected query-defined function bodies retain
+intact declaration/formal ownership and separate invocation body/actual graphs
+for the bounded direct-column expansion family above. Contextual operator roles
+preserve exact source spelling while leaving `mvexpand` and the existing parser
+compatibility spelling `mvapply` as identifiers in source, column, member, callee
+and formal positions. `filter` remains an existing contextual alias. Admitting a
+`mvapply` function body adds no supported mv-apply stage/output semantics or
+vendor alias claim. The modern and legacy expansion limits remain distinct.
+
+The retained local-constructor shadow controls still stop before body creation
+with `unsupported_binding_dataflow` and `function declaration ownership is
+incomplete`. Their source-owner expectations remain unresolved; conservative
+withholding does not prove correct shadow resolution or vendor invalidity.
+
+The generated `MvExpandOperator` and `MvApplyOperator` contexts retain existing
+accessors and add `IDENTIFIER` for contextual spellings. Custom implementations
+of those generated context interfaces must provide the additional accessor.
 
 The generated `MvExpandParams` and `MvExpandItem` contexts retain their existing
 `Identifier` accessors and add `QUOTED_IDENTIFIER`; custom implementations of their
