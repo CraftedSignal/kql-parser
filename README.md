@@ -260,11 +260,13 @@ binning behavior. A result alias named `kind` (for example, `kind=count()`)
 remains distinct from the parameter. Unsupported kind values are diagnosed;
 parameters after the axis clause are not documented syntax. This syntax support
 does not add summarize aggregation metadata. Bounded field lineage is represented
-for exactly one explicit `Alias=sum(Column)` or zero-argument `Alias=count()`
-with a direct column axis, an authored positive duration literal, and optionally
-one explicit `GroupAlias=Column`. The count result has no metric column argument;
-it still depends on the actual upstream rowset, just like the other derived
-outputs. A present argument, including a quoted empty name, is not `count()`.
+for exactly one explicit `Alias=sum(Column)`, `Alias=min(Column)`,
+`Alias=max(Column)`, or zero-argument `Alias=count()` with a direct column axis,
+an authored positive duration literal, and optionally one explicit
+`GroupAlias=Column`. The sum/min/max forms require one genuine nonempty direct
+column argument. The count result has no metric column argument; it still depends
+on the actual upstream rowset, just like the other derived outputs. A present
+argument, including a quoted empty name, is not `count()`.
 The stage uses `Effect: "project"` with derived `assignment` bindings in group,
 metric, axis order and a closed output-name inventory. Each binding reads the
 actual upstream row scope and retains its exact authored expression; downstream
@@ -281,9 +283,10 @@ defaults, multiple metrics/groups, automatic names, duplicate decoded output
 names, complex column expressions and unresolved/scalar input roles. `count(V)`,
 `countif(...)` and differently spelled/quoted callees remain outside this bounded
 lineage support. Admitting the native `count` call does not expand the represented
-alias/axis/group name-token envelope. A lexical binding for the selected `sum`
-or `count` callee prevents assuming that builtin; an unrelated binding for the
-other callee does not block the selected call. Unsupported stages
+alias/axis/group name-token envelope. Callees must be bare lowercase `sum`,
+`min`, `max`, or `count`. A lexical binding for the selected callee prevents
+assuming that builtin; an unrelated binding for another callee does not block
+the selected call. Unsupported stages
 retain their authored source and explicit incomplete/opaque output with no
 partial bindings. Arrays, element types, binning, grouping values, row counts
 and backend execution remain outside the represented field-lineage contract. See Microsoft's [make-series reference](https://learn.microsoft.com/en-us/kusto/query/make-series-operator).
