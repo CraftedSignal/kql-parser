@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "a1dc22d38cfe99e27b89191cbf661fee593d8a98ea82fdc014c64abbb557e9ea",
+    "README.md": "25faf9e65076d0678caecbd4aed7706a721dfc07a5945ef37605adb3b19b17d1",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -88,10 +88,10 @@
     "mv_expand_quoted_test.go": "b38b70e230a2364b3486c74005f4ba7060f94c37409099bd96998bb6ba326a67",
     "testdata/mv_expand_lineage_source_expectations.json": "f683a4a2b06cda9e019b34fdb19b5660e9bd0e7523f6bf12006a7c5b4e11c0f2",
     "legacy_function_body_source_test.go": "06a29410e5edddccb7fed64f6f612547f3f86aa50cb5aa54acca5b55458bc3e4",
-    "local_constructor_function_body_test.go": "b3d1ec11b17d1c4691fd1e422a45c9d875c907fb081c8f2a4f768c04adba826b",
-    "KQLParser.g4": "3fbb34f92d63a0ebaabc7abdd4f681789c2cb4c3847d0659f134b9fc077978a7",
-    "binding_analysis.go": "5377c663fa3d3b5a26068582400a29c9063e22b9c22e0f6643a9d79ca44a1a6e",
-    "datatable_rows.go": "f628ea0b4e81af285898b667dc2d1425765d39563b8b19dbeef14ad56d24934a",
+    "local_constructor_function_body_test.go": "00f7dd98cdc518c6403933357c3594d3f811c04b88eb6056edc85af9a3a39587",
+    "KQLParser.g4": "299a1450827c357b64e57055d0001b1fbcc9422f67e6e811992b925aa75f7e66",
+    "binding_analysis.go": "1e3b464c77e79dcc9b1daf862271db331c456f5d5b88bb83ebd5a3965b15fa59",
+    "datatable_rows.go": "4a17f7c6b80c68c312da544e78b7ecffc2d9928f400538343ffb50cae168f926",
     "constructor_source.go": "630f0bf85c916675408452c5aa5510b60756323db274bb6ab6ef8c4cb9eb153b"
   },
   "capabilities": [
@@ -140,7 +140,7 @@
     },
     {
       "id": "kql.binding-sources",
-      "contract": "Reachable tabular bindings retain lexical declaration identity, physical-source inventory and distinct invocation-owned body/actual graphs for supported evaluations. Bounded original single-token datatable literal lists in function declarations retain distinct outer/local identities and invocation-owned generated-column source graphs.",
+      "contract": "Reachable tabular bindings retain lexical declaration identity, physical-source inventory and distinct invocation-owned body/actual graphs for supported evaluations. Authored datatable source ownership preserves distinct outer/local identities and invocation-owned generated-column source graphs independently of literal row-value proof.",
       "declared_status": "partial",
       "doc_ref": "README.md; docs/superpowers/specs/2026-12-12-invocation-dataflow.md",
       "evidence": [
@@ -272,7 +272,7 @@
         {
           "path": "local_constructor_function_body_test.go",
           "symbol": "TestLocalConstructorFunctionBodyMalformed",
-          "what_it_asserts": "Pre-product frozen invalid literal lists and declaration delimiter/terminator/trailing-source controls withhold complete root ownership; DATATABLE-bearing incomplete authored declaration syntax rejects atomically without changing generic nonconstructor recovery."
+          "what_it_asserts": "Frozen structural empty-value, schema, local declaration terminator, missing bracket and trailing-source controls withhold complete root ownership. Constructor-bearing actual function scopes require original local-let terminators; no global malformed-query or row-value invalidity claim."
         },
         {
           "path": "local_constructor_function_body_test.go",
@@ -283,13 +283,23 @@
           "path": "local_constructor_function_body_test.go",
           "symbol": "TestLocalConstructorFunctionBodyRetainedSplitNeighbor",
           "what_it_asserts": "One exact bracket-string split-token constructor neighbor retains explicit POST-RED unimplemented status without relabeling its earlier failed source expectation, malformedness or vendor validity."
+        },
+        {
+          "path": "local_constructor_function_body_test.go",
+          "symbol": "TestLocalConstructorR1SourceOwnership",
+          "what_it_asserts": "Twenty-one independently frozen source cases through eight public APIs and typed JSON retain exact declaration/source spans, distinct local/captured/nested invocation chains, closed generated long A and sole caller typed equality. Signed top/local/captured roles preserve baseline-supported ownership. Eight balanced opaque payloads across two prefixes and the per-statement opaque path establish source ownership without row syntax or value certification."
+        },
+        {
+          "path": "local_constructor_function_body_test.go",
+          "symbol": "TestLocalConstructorR1DefaultRawLiteralSyntax",
+          "what_it_asserts": "Default NewKQLParser remains a strict raw literal-list path: unsupported signed, opaque and structural interiors emit diagnostics; simple and empty literal lists retain zero-error full-consumption proof. Raw diagnostics do not assert vendor invalidity."
         }
       ],
       "evidence_strength": [
         "semantic",
         "shape"
       ],
-      "remaining_gap": "Backend catalog/type validation, opaque or recursive evaluation and general execution equivalence remain unsupported; unknown physical controls do not assert reference catalog acceptance. The six exact retained local-datatable shadow controls are explicitly promoted under later source-authored expectations; historical failed freezes/RED and exclusions remain immutable. Raw declaration admission remains a bounded existing-literal-list proof over one original data-position token; externaldata and broader signed/typed-call/trailing-comma/split-token payload admission are not promoted. The exact new bracket-string neighbor remains source-valid but unimplemented under explicit POST-RED scope adjudication; no backend validity is inferred. Contextual mvapply spelling is parser compatibility only and adds no vendor alias or supported stage/output execution claim."
+      "remaining_gap": "Backend catalog/type validation, opaque or recursive evaluation and general execution equivalence remain unsupported; unknown physical controls do not assert reference catalog acceptance. Six retained local-datatable shadow controls are explicitly promoted under source-authored expectations; historical failed freezes/RED and exclusions remain immutable. Default raw constructor literal proof and authored source ownership are separate: signed and balanced opaque source controls do not promote raw grammar, row-value validity, type compatibility or evaluation. Externaldata has no new raw admission guarantee. The exact local bracket-string neighbor remains source-valid but unimplemented under explicit POST-RED scope adjudication; that exclusion does not supersede prior supported top-level constructor ownership. Contextual mvapply spelling remains parser compatibility only, with no vendor alias or supported stage/output execution claim."
     },
     {
       "id": "kql.stage-lineage",

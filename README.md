@@ -604,18 +604,25 @@ F, exact local constructor source and generated-column ownership through the
 caller filter. Their historical failed expectations, RED and POST-RED exclusions
 remain evidence of the earlier gap; this later promotion does not rewrite them.
 
-Raw datatable declaration admission is bounded to one original coalesced bracket
-token in datatable's data position, with its interior proved by the existing
-literal-list grammar and full consumption. Failed proof remains attached to the
-original token even through declaration recovery. Datatable-bearing declarations
-also require unrecovered authored declaration syntax when an authored parser
-context is available; token-only inventory remains separate. Empty literal lists
-`[]` and `[ ]` preserve declared-column ownership. Nonconstructor local aliases
-and captures keep their existing behavior. Externaldata and broader signed,
-typed-call, trailing-comma and split-token row material gain no raw declaration
-admission guarantee. The exact newly frozen `"x]y"` split-token neighbor remains
-an explicitly unimplemented boundary under a later POST-RED scope adjudication;
-conservative withholding proves neither malformed source nor vendor invalidity.
+Default raw datatable parsing proves the existing literal-list grammar over an
+original data-position bracket token, with zero lexer/parser errors and full
+consumption. Authored declaration analysis uses a separate internal source mode:
+row-value syntax does not decide declared-column ownership. It authenticates the
+original data-start token and proves the full bracket extent from bounded original
+source, even when the first token ends at an inner bracket. Existing source
+analysis retains schema/type spelling, source origin, structural splitting and
+arity ownership. Signed top-level, local and captured constructor controls retain
+exact source and generated-column graphs; balanced opaque row material cannot
+create declarations or caller filters. This establishes no row-value validity.
+
+Constructor-bearing functions require actual local-let terminators before local
+binding evaluation. Empty lists `[]` and `[ ]`, nonconstructor aliases and captures
+retain their existing ownership. Externaldata gains no new raw admission claim.
+The exact newly frozen local `"x]y"` split-token neighbor remains explicitly
+unimplemented under the POST-RED scope adjudication; its exclusion is not a
+blanket rejection of previously supported constructor sources. Historical failed
+row-value assumptions remain retained and are explicitly superseded by the R1
+source/value adjudication, without changing their original queries or RED.
 
 These are declared-column/source and positive equality with grouped AND/OR
 ownership guarantees. They establish no compatible values/types, constructor row

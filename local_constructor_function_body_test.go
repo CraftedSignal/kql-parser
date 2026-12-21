@@ -155,6 +155,11 @@ func localConstructorError(r *ParseResult, value any, tc localConstructorCase) e
 		previous = inv
 		final = b
 	}
+	return localConstructorResultError(r, value, tc, final)
+}
+
+func localConstructorResultError(r *ParseResult, value any, tc localConstructorCase, final *ParseResult) error {
+	bad := func(s string) error { return fmt.Errorf("local constructor: %s", s) }
 	if final == nil || len(final.Dataflow.Stages) != 1 {
 		return bad("constructor stage inventory")
 	}
@@ -255,7 +260,7 @@ func TestLocalConstructorFunctionBodyRetainedSplitNeighbor(t *testing.T) {
 }
 
 func TestLocalConstructorFunctionBodyMalformed(t *testing.T) {
-	for _, payload := range []string{"name", "1+2", "foo()", "1,,2", ",1", "1,", "1`", "1;2", "1|where A==2", "1 2"} {
+	for _, payload := range []string{"1,,2", ",1"} {
 		for _, prefix := range []string{"", "let Outside=datatable(A:long)[1]; "} {
 			q := prefix + "let F=(){ let Q=datatable(A:long)[" + payload + "]; Q }; F() | where A == 2"
 			mvExpandEach(t, q, func(t *testing.T, r *ParseResult, _ any) {
@@ -422,4 +427,139 @@ func TestLocalConstructorFunctionBodyOwnerSensitivity(t *testing.T) {
 			})
 		}
 	})
+}
+
+// R1 source ownership is independent of opaque row material. Earlier row-literal
+// negative assumptions and their RED remain immutable under root fd7ec24d.
+type localConstructorR1Declaration struct{ name, kind, expression, body string }
+type localConstructorR1Case struct {
+	name, query, source string
+	declarations        []localConstructorR1Declaration
+	chain               []int
+}
+
+func localConstructorR1Cases() []localConstructorR1Case {
+	return []localConstructorR1Case{
+		{"signed-top", "let Q=datatable(A:long)[-1]; Q | where A == 2", "datatable(A:long)[-1]", []localConstructorR1Declaration{{"Q", "let", "datatable(A:long)[-1]", "datatable(A:long)[-1]"}}, []int{0}},
+		{"signed-local", "let F=(){ let Q=datatable(A:long)[-1]; Q }; F() | where A == 2", "datatable(A:long)[-1]", []localConstructorR1Declaration{{"F", "function", "(){ let Q=datatable(A:long)[-1]; Q }", "Q"}, {"Q", "let", "datatable(A:long)[-1]", "datatable(A:long)[-1]"}}, []int{0, 1}},
+		{"signed-capture", "let Q=datatable(A:long)[-1]; let F=(){ Q }; F() | where A == 2", "datatable(A:long)[-1]", []localConstructorR1Declaration{{"Q", "let", "datatable(A:long)[-1]", "datatable(A:long)[-1]"}, {"F", "function", "(){ Q }", "Q"}}, []int{1, 0}},
+		{"signed-nested-capture", "let F=(){ let Q=datatable(A:long)[-1]; let G=(){ Q }; G() }; F() | where A == 2", "datatable(A:long)[-1]", []localConstructorR1Declaration{{"F", "function", "(){ let Q=datatable(A:long)[-1]; let G=(){ Q }; G() }", "G()"}, {"Q", "let", "datatable(A:long)[-1]", "datatable(A:long)[-1]"}, {"G", "function", "(){ Q }", "Q"}}, []int{0, 2, 1}},
+		{"opaque-0", "let F=(){ let Q=datatable(A:long)[name]; Q }; F() | where A == 2", "datatable(A:long)[name]", []localConstructorR1Declaration{{"F", "function", "(){ let Q=datatable(A:long)[name]; Q }", "Q"}, {"Q", "let", "datatable(A:long)[name]", "datatable(A:long)[name]"}}, []int{0, 1}},
+		{"opaque-0-outer", "let Outside=datatable(A:long)[1]; let F=(){ let Q=datatable(A:long)[name]; Q }; F() | where A == 2", "datatable(A:long)[name]", []localConstructorR1Declaration{{"Outside", "let", "datatable(A:long)[1]", "datatable(A:long)[1]"}, {"F", "function", "(){ let Q=datatable(A:long)[name]; Q }", "Q"}, {"Q", "let", "datatable(A:long)[name]", "datatable(A:long)[name]"}}, []int{1, 2}},
+		{"opaque-1", "let F=(){ let Q=datatable(A:long)[1+2]; Q }; F() | where A == 2", "datatable(A:long)[1+2]", []localConstructorR1Declaration{{"F", "function", "(){ let Q=datatable(A:long)[1+2]; Q }", "Q"}, {"Q", "let", "datatable(A:long)[1+2]", "datatable(A:long)[1+2]"}}, []int{0, 1}},
+		{"opaque-1-outer", "let Outside=datatable(A:long)[1]; let F=(){ let Q=datatable(A:long)[1+2]; Q }; F() | where A == 2", "datatable(A:long)[1+2]", []localConstructorR1Declaration{{"Outside", "let", "datatable(A:long)[1]", "datatable(A:long)[1]"}, {"F", "function", "(){ let Q=datatable(A:long)[1+2]; Q }", "Q"}, {"Q", "let", "datatable(A:long)[1+2]", "datatable(A:long)[1+2]"}}, []int{1, 2}},
+		{"opaque-2", "let F=(){ let Q=datatable(A:long)[foo()]; Q }; F() | where A == 2", "datatable(A:long)[foo()]", []localConstructorR1Declaration{{"F", "function", "(){ let Q=datatable(A:long)[foo()]; Q }", "Q"}, {"Q", "let", "datatable(A:long)[foo()]", "datatable(A:long)[foo()]"}}, []int{0, 1}},
+		{"opaque-2-outer", "let Outside=datatable(A:long)[1]; let F=(){ let Q=datatable(A:long)[foo()]; Q }; F() | where A == 2", "datatable(A:long)[foo()]", []localConstructorR1Declaration{{"Outside", "let", "datatable(A:long)[1]", "datatable(A:long)[1]"}, {"F", "function", "(){ let Q=datatable(A:long)[foo()]; Q }", "Q"}, {"Q", "let", "datatable(A:long)[foo()]", "datatable(A:long)[foo()]"}}, []int{1, 2}},
+		{"opaque-3", "let F=(){ let Q=datatable(A:long)[1,]; Q }; F() | where A == 2", "datatable(A:long)[1,]", []localConstructorR1Declaration{{"F", "function", "(){ let Q=datatable(A:long)[1,]; Q }", "Q"}, {"Q", "let", "datatable(A:long)[1,]", "datatable(A:long)[1,]"}}, []int{0, 1}},
+		{"opaque-3-outer", "let Outside=datatable(A:long)[1]; let F=(){ let Q=datatable(A:long)[1,]; Q }; F() | where A == 2", "datatable(A:long)[1,]", []localConstructorR1Declaration{{"Outside", "let", "datatable(A:long)[1]", "datatable(A:long)[1]"}, {"F", "function", "(){ let Q=datatable(A:long)[1,]; Q }", "Q"}, {"Q", "let", "datatable(A:long)[1,]", "datatable(A:long)[1,]"}}, []int{1, 2}},
+		{"opaque-4", "let F=(){ let Q=datatable(A:long)[1`]; Q }; F() | where A == 2", "datatable(A:long)[1`]", []localConstructorR1Declaration{{"F", "function", "(){ let Q=datatable(A:long)[1`]; Q }", "Q"}, {"Q", "let", "datatable(A:long)[1`]", "datatable(A:long)[1`]"}}, []int{0, 1}},
+		{"opaque-4-outer", "let Outside=datatable(A:long)[1]; let F=(){ let Q=datatable(A:long)[1`]; Q }; F() | where A == 2", "datatable(A:long)[1`]", []localConstructorR1Declaration{{"Outside", "let", "datatable(A:long)[1]", "datatable(A:long)[1]"}, {"F", "function", "(){ let Q=datatable(A:long)[1`]; Q }", "Q"}, {"Q", "let", "datatable(A:long)[1`]", "datatable(A:long)[1`]"}}, []int{1, 2}},
+		{"opaque-5", "let F=(){ let Q=datatable(A:long)[1;2]; Q }; F() | where A == 2", "datatable(A:long)[1;2]", []localConstructorR1Declaration{{"F", "function", "(){ let Q=datatable(A:long)[1;2]; Q }", "Q"}, {"Q", "let", "datatable(A:long)[1;2]", "datatable(A:long)[1;2]"}}, []int{0, 1}},
+		{"opaque-5-outer", "let Outside=datatable(A:long)[1]; let F=(){ let Q=datatable(A:long)[1;2]; Q }; F() | where A == 2", "datatable(A:long)[1;2]", []localConstructorR1Declaration{{"Outside", "let", "datatable(A:long)[1]", "datatable(A:long)[1]"}, {"F", "function", "(){ let Q=datatable(A:long)[1;2]; Q }", "Q"}, {"Q", "let", "datatable(A:long)[1;2]", "datatable(A:long)[1;2]"}}, []int{1, 2}},
+		{"opaque-6", "let F=(){ let Q=datatable(A:long)[1|where A==2]; Q }; F() | where A == 2", "datatable(A:long)[1|where A==2]", []localConstructorR1Declaration{{"F", "function", "(){ let Q=datatable(A:long)[1|where A==2]; Q }", "Q"}, {"Q", "let", "datatable(A:long)[1|where A==2]", "datatable(A:long)[1|where A==2]"}}, []int{0, 1}},
+		{"opaque-6-outer", "let Outside=datatable(A:long)[1]; let F=(){ let Q=datatable(A:long)[1|where A==2]; Q }; F() | where A == 2", "datatable(A:long)[1|where A==2]", []localConstructorR1Declaration{{"Outside", "let", "datatable(A:long)[1]", "datatable(A:long)[1]"}, {"F", "function", "(){ let Q=datatable(A:long)[1|where A==2]; Q }", "Q"}, {"Q", "let", "datatable(A:long)[1|where A==2]", "datatable(A:long)[1|where A==2]"}}, []int{1, 2}},
+		{"opaque-7", "let F=(){ let Q=datatable(A:long)[1 2]; Q }; F() | where A == 2", "datatable(A:long)[1 2]", []localConstructorR1Declaration{{"F", "function", "(){ let Q=datatable(A:long)[1 2]; Q }", "Q"}, {"Q", "let", "datatable(A:long)[1 2]", "datatable(A:long)[1 2]"}}, []int{0, 1}},
+		{"opaque-7-outer", "let Outside=datatable(A:long)[1]; let F=(){ let Q=datatable(A:long)[1 2]; Q }; F() | where A == 2", "datatable(A:long)[1 2]", []localConstructorR1Declaration{{"Outside", "let", "datatable(A:long)[1]", "datatable(A:long)[1]"}, {"F", "function", "(){ let Q=datatable(A:long)[1 2]; Q }", "Q"}, {"Q", "let", "datatable(A:long)[1 2]", "datatable(A:long)[1 2]"}}, []int{1, 2}},
+		{"opaque-statement-path", "let O=(T)[idx]; let F=(){ let Q=datatable(A:long)[-1]; Q }; F() | where A == 2", "datatable(A:long)[-1]", []localConstructorR1Declaration{{"O", "let", "(T)[idx]", "(T)[idx]"}, {"F", "function", "(){ let Q=datatable(A:long)[-1]; Q }", "Q"}, {"Q", "let", "datatable(A:long)[-1]", "datatable(A:long)[-1]"}}, []int{1, 2}},
+	}
+}
+func localConstructorR1Error(r *ParseResult, value any, tc localConstructorR1Case) error {
+	bad := func(s string) error { return fmt.Errorf("R1 source owner: %s", s) }
+	if r == nil || len(r.Errors) != 0 || r.ExpressionIncomplete || r.Dataflow == nil || !r.Dataflow.Complete || r.BindingGraph == nil || !r.BindingGraph.Complete {
+		return bad("incomplete source")
+	}
+	g := r.BindingGraph
+	if len(g.Declarations) != len(tc.declarations) || len(g.Invocations) != len(tc.chain) || len(r.DataSources) != 0 || len(r.DataSourcePatterns) != 0 || len(r.Dataflow.Stages) != 1 || len(r.Dataflow.Stages[0].Inputs) != 1 {
+		return bad("inventory")
+	}
+	start := 0
+	ids := map[string]bool{}
+	for i, want := range tc.declarations {
+		d := g.Declarations[i]
+		at := strings.Index(tc.query[start:], "let "+want.name+"=")
+		if at < 0 {
+			return bad("fixture header")
+		}
+		lo := start + at + len("let ")
+		hi := lo + len(want.name)
+		start = hi
+		body := hi + 1 + strings.LastIndex(want.expression, want.body)
+		if d.ID == "" || ids[d.ID] || d.Name != want.name || d.Kind != want.kind || d.Expression != want.expression || len(d.Formals) != 0 || d.EnvironmentID == "" || d.NameSpan != (AuthoredSourceSpan{StartByte: lo, EndByte: hi}) || d.ExpressionSpan != (AuthoredSourceSpan{StartByte: hi + 1, EndByte: hi + 1 + len(want.expression)}) || d.BodySpan != (AuthoredSourceSpan{StartByte: body, EndByte: body + len(want.body)}) {
+			return bad("declaration source/identity")
+		}
+		ids[d.ID] = true
+	}
+	var previous *BindingInvocation
+	var final *ParseResult
+	names := []string{}
+	for i, ordinal := range tc.chain {
+		inv := &g.Invocations[i]
+		d := g.Declarations[ordinal]
+		names = append(names, d.Name)
+		if !d.Tabular || !inv.Complete || inv.DeclarationID != d.ID || inv.Kind != d.Kind || inv.Body == nil || inv.BodySpan != d.BodySpan || len(inv.Arguments) != 0 || len(inv.Diagnostics) != 0 {
+			return bad("invocation owner")
+		}
+		if i == 0 && inv.ParentID != "" || i > 0 && inv.ParentID != previous.ID {
+			return bad("parent owner")
+		}
+		source := d.Name
+		if d.Kind == "function" {
+			source += "()"
+		}
+		span := inv.SourceSpan
+		if span.StartByte < 0 || span.EndByte > len(tc.query) || span.EndByte < span.StartByte || tc.query[span.StartByte:span.EndByte] != source {
+			return bad("invocation occurrence")
+		}
+		owner := r
+		scopeID := r.Dataflow.Stages[0].Inputs[0].ScopeID
+		if previous != nil {
+			owner = previous.Body
+			scopeID = owner.Dataflow.OutputScopeID
+		}
+		target := inv.Body
+		if target == r || target.Dataflow == nil || !target.Dataflow.Complete || len(target.Conditions) != 0 || target.Expression != nil || len(target.Errors) != 0 || target.BindingGraph != nil {
+			return bad("separate unfiltered body")
+		}
+		linked := false
+		for _, sc := range owner.Dataflow.Scopes {
+			if sc.ID == scopeID && sc.Mode == "reference" && sc.InvocationID == inv.ID && sc.Target != nil && sc.Target.ScopeID == target.Dataflow.OutputScopeID && sc.Target.QueryPath == fmt.Sprintf("/binding_graph/invocations/%d/body", i) {
+				linked = true
+			}
+		}
+		if !linked {
+			return bad("actual reference chain")
+		}
+		previous = inv
+		final = target
+	}
+	return localConstructorResultError(r, value, localConstructorCase{name: tc.name, query: tc.query, field: "A", source: tc.source, chain: names}, final)
+}
+func TestLocalConstructorR1SourceOwnership(t *testing.T) {
+	for _, tc := range localConstructorR1Cases() {
+		t.Run(tc.name, func(t *testing.T) {
+			mvExpandEach(t, tc.query, func(t *testing.T, r *ParseResult, value any) {
+				if err := localConstructorR1Error(r, value, tc); err != nil {
+					t.Fatal(err)
+				}
+			})
+		})
+	}
+}
+func TestLocalConstructorR1DefaultRawLiteralSyntax(t *testing.T) {
+	for _, payload := range []string{"name", "1+2", "foo()", "1,", "1`", "1;2", "1|where A==2", "1 2", "1,,2", ",1", "-1", "2", "", " "} {
+		t.Run(payload, func(t *testing.T) {
+			budget, cancel := newParseBudget(context.Background(), defaultParseLimits())
+			defer cancel()
+			listener := &errorListener{budget: budget}
+			stream := preflight("datatable(A:long)["+payload+"]", budget, true, listener)
+			parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: stream, budget: budget})
+			parser.RemoveErrorListeners()
+			parser.AddErrorListener(listener)
+			parser.Query()
+			valid := payload == "2" || payload == "" || payload == " "
+			if valid != (len(listener.errors) == 0) {
+				t.Fatalf("raw literal syntax changed: payload %q errors %v", payload, listener.errors)
+			}
+		})
+	}
 }

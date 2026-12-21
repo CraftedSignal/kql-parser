@@ -21,7 +21,7 @@ type KQLParser struct {
 	entityGroupExpressionDepth int
 	dynamicCallDepth           int
 	searchPredicateDepth       int
-	datatableRowFailures       map[int]bool
+	authoredDatatableSource    bool
 }
 
 var KQLParserParserStaticData struct {

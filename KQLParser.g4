@@ -6,7 +6,7 @@ options { tokenVocab=KQLLexer; }
 entityGroupExpressionDepth int
 dynamicCallDepth int
 searchPredicateDepth int
-datatableRowFailures map[int]bool
+authoredDatatableSource bool
 }
 
 @members {

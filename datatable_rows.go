@@ -2,13 +2,22 @@ package kql
 
 import (
 	"context"
+	"strings"
 
 	"github.com/antlr4-go/antlr/v4"
 )
 
-// The lexer deliberately retains bracketed names as one token. Only a committed
-// datatable data position may interpret that original token as a literal list.
-// Proof tokens never become declaration or source ownership tokens.
+// Authored declaration ownership is independent of literal row syntax. Every
+// authored declaration parser, including exact recovery, uses this one factory.
+// Public/raw NewKQLParser callers retain the default literal-list validation.
+func newKQLAuthoredDeclarationParser(stream antlr.TokenStream) *KQLParser {
+	parser := NewKQLParser(stream)
+	parser.authoredDatatableSource = true
+	return parser
+}
+
+// Only a committed DATATABLE data position interprets this original token as
+// constructor data. Proof tokens never become declaration/source owners.
 func validateDatatableRowsToken(parser *KQLParser, token antlr.Token) {
 	var budget *parseBudget
 	if stream, ok := parser.GetTokenStream().(*budgetTokenStream); ok {
@@ -19,26 +28,45 @@ func validateDatatableRowsToken(parser *KQLParser, token antlr.Token) {
 		budget, cancel = newParseBudget(context.Background(), defaultParseLimits())
 		defer cancel()
 	}
-	if validDatatableRowsToken(token, budget) {
+	text, authentic := datatableDataTokenText(token, budget)
+	if parser.authoredDatatableSource {
+		if !authentic {
+			sourceAbort("unproved original datatable data extent")
+		}
+		// Broad lexer tokens can end at an inner bracket. Prove the complete
+		// data extent from original source without changing parser ownership.
+		input := token.GetInputStream()
+		width := input.Size() - token.GetStart()
+		if width <= 0 || token.GetStop() >= input.Size() {
+			sourceAbort("unproved original datatable data extent")
+		}
+		if width > budget.limits.maxInputBytes {
+			budget.reject("input bytes")
+		}
+		budget.reserveWork(width)
+		suffix := input.GetText(token.GetStart(), input.Size()-1)
+		budget.input(suffix)
+		if !strings.HasPrefix(suffix, text) {
+			sourceAbort("unproved original datatable data extent")
+		}
+		start, end, tail := membershipConstructorEnd(suffix, 0, false, budget)
+		if start != 0 || end < len(text) || end > len(suffix) || tail != end {
+			sourceAbort("unproved original datatable data extent")
+		}
 		return
 	}
-	if parser.datatableRowFailures == nil {
-		parser.datatableRowFailures = make(map[int]bool)
-	}
-	if token != nil && token.GetTokenIndex() >= 0 {
-		budget.reserveMetadata(1, 0)
-		parser.datatableRowFailures[token.GetTokenIndex()] = true
+	if authentic && validDatatableLiteralRows(text, budget) {
+		return
 	}
 	parser.NotifyErrorListeners("invalid datatable literal rows", token, nil)
 }
 
-func validDatatableRowsToken(token antlr.Token, budget *parseBudget) bool {
+func datatableDataTokenText(token antlr.Token, budget *parseBudget) (string, bool) {
 	budget.step()
 	if token == nil || token.GetTokenType() != KQLLexerQUOTED_IDENTIFIER || token.GetTokenIndex() < 0 || token.GetStart() < 0 || token.GetStop() < token.GetStart() || token.GetInputStream() == nil {
-		return false
+		return "", false
 	}
 	width := token.GetStop() - token.GetStart() + 1
-	// Bound materialization first. Input and proof work share the caller budget.
 	if width > budget.limits.maxInputBytes {
 		budget.reject("input bytes")
 	}
@@ -46,8 +74,13 @@ func validDatatableRowsToken(token antlr.Token, budget *parseBudget) bool {
 	text := token.GetInputStream().GetText(token.GetStart(), token.GetStop())
 	budget.input(text)
 	if len(text) < 2 || text[0] != '[' || text[len(text)-1] != ']' || text != token.GetText() {
-		return false
+		return "", false
 	}
+	return text, true
+}
+
+// This is a raw grammar proof only, never a prerequisite for source columns.
+func validDatatableLiteralRows(text string, budget *parseBudget) bool {
 	listener := &errorListener{budget: budget}
 	stream := preflight(text[1:len(text)-1], budget, true, listener)
 	proof := NewKQLParser(&budgetTokenStream{CommonTokenStream: stream, budget: budget})
@@ -56,36 +89,4 @@ func validDatatableRowsToken(token antlr.Token, budget *parseBudget) bool {
 	tree := proof.DatatableRows()
 	budget.check()
 	return len(listener.errors) == 0 && proof.GetCurrentToken().GetTokenType() == antlr.TokenEOF && constructorSyntaxComplete(tree, budget)
-}
-
-// Declaration analysis retains failures by original token identity, including
-// failures from exact-declaration recovery. No normalized token can confer proof.
-func (a *kqlDeclarationAnalysis) recordDatatableRowFailures(parser antlr.Parser, budget *parseBudget) {
-	native, ok := parser.(*KQLParser)
-	if !ok {
-		return
-	}
-	for index := range native.datatableRowFailures {
-		budget.step()
-		if a.invalidDatatableRows == nil {
-			a.invalidDatatableRows = make(map[int]bool)
-		}
-		if !a.invalidDatatableRows[index] {
-			budget.reserveMetadata(1, 0)
-			a.invalidDatatableRows[index] = true
-		}
-	}
-}
-
-func (a *kqlDeclarationAnalysis) hasInvalidDatatableRows(tokens []antlr.Token, budget *parseBudget) bool {
-	if len(a.invalidDatatableRows) == 0 {
-		return false
-	}
-	for _, token := range tokens {
-		budget.step()
-		if a.invalidDatatableRows[token.GetTokenIndex()] {
-			return true
-		}
-	}
-	return false
 }
