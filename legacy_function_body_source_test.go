@@ -363,19 +363,16 @@ func TestLegacyFunctionBodyContextualNames(t *testing.T) {
 		} {
 			t.Run(name+"/"+role, func(t *testing.T) {
 				mvExpandEach(t, query, func(t *testing.T, r *ParseResult, value any) {
-					// Root POST-RED adjudication retains the unimplemented local-
-					// constructor shadow gap. This checks conservative withholding,
-					// not correct shadow resolution or the original source promise.
+					// Later explicit local-datatable promotion preserves the historical
+					// POST-RED exclusions and checks the exact former query source.
 					if role == "shadow" {
-						if len(r.Errors) != 0 || !r.ExpressionIncomplete || r.Expression != nil || r.BindingGraph == nil || len(r.BindingGraph.Invocations) != 1 {
-							t.Fatal("local-constructor shadow exclusion lost uncertainty")
-						}
-						inv := r.BindingGraph.Invocations[0]
-						if inv.Complete || inv.Body != nil || len(inv.Diagnostics) != 1 || inv.Diagnostics[0].Code != "unsupported_binding_dataflow" || inv.Diagnostics[0].Message != "function declaration ownership is incomplete" {
-							t.Fatal("local-constructor shadow gap fabricated body ownership")
+						tc := localConstructorCase{name: name, query: query, field: "A", source: "datatable(A:long)[2]", chain: []string{"F", name}, outer: true}
+						if err := localConstructorError(r, value, tc); err != nil {
+							t.Fatal(err)
 						}
 						return
 					}
+
 					if len(r.Errors) != 0 || r.ExpressionIncomplete || r.Dataflow == nil || !r.Dataflow.Complete || len(r.Conditions) != 1 || r.Conditions[0].RHS == nil {
 						t.Fatalf("name role lost ownership: %+v", r)
 					}

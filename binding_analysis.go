@@ -72,7 +72,7 @@ func analyzeKQLAuthoredDeclarations(query string, stream *antlr.CommonTokenStrea
 	saved := stream.Index()
 	defer stream.Seek(saved)
 	bounded := &budgetTokenStream{CommonTokenStream: stream, budget: budget}
-	parser := NewKQLParser(bounded)
+	parser := newKQLAuthoredDeclarationParser(bounded)
 	parser.RemoveErrorListeners()
 	if !hasOpaque {
 		analysis := analyzeKQLDeclarations(parser.Query(), tokens, budget)
@@ -86,7 +86,7 @@ func analyzeKQLAuthoredDeclarations(query string, stream *antlr.CommonTokenStrea
 			continue
 		}
 		stream.Seek(tokens[span.start].GetTokenIndex())
-		statementParser := NewKQLParser(bounded)
+		statementParser := newKQLAuthoredDeclarationParser(bounded)
 		statementParser.RemoveErrorListeners()
 		errors := &errorListener{budget: budget}
 		statementParser.AddErrorListener(errors)
@@ -210,7 +210,7 @@ func analyzeKQLDeclarationInventory(tree antlr.Tree, statements []IStatementCont
 							continue
 						}
 						original.Seek(tokens[i-1].GetTokenIndex())
-						parser := NewKQLParser(original)
+						parser := newKQLAuthoredDeclarationParser(original)
 						parser.RemoveErrorListeners()
 						errors := &errorListener{budget: budget}
 						parser.AddErrorListener(errors)
@@ -267,6 +267,7 @@ func analyzeKQLDeclarationInventory(tree antlr.Tree, statements []IStatementCont
 			}
 			if bodyClose >= bodyStart {
 				body := rhs[bodyStart:bodyEnd]
+				constructorBody := containsKQLTokenType(body, KQLLexerDATATABLE, budget)
 				localNames := make(map[string]int)
 				for i := 0; i < len(body); {
 					budget.step()
@@ -283,6 +284,11 @@ func analyzeKQLDeclarationInventory(tree antlr.Tree, statements []IStatementCont
 					localEnd := findLetRHSBoundary(body, localStart, budget)
 					if localEnd < localStart {
 						break
+					}
+					// A local let owns its actual terminator. Check before
+					// recursion/body truncation, independently of row values.
+					if constructorBody && (localEnd >= len(body) || body[localEnd].GetTokenType() != KQLLexerSEMICOLON) {
+						sourceAbort("incomplete authored datatable local declaration terminator")
 					}
 					// Token indexes are unique in the original query, so keep binding
 					// identities flat instead of retaining every ancestor function ID.
@@ -345,6 +351,7 @@ func analyzeKQLDeclarationInventory(tree antlr.Tree, statements []IStatementCont
 				entry.scalarFormalResult = found && !binding.tabular && (binding.formal || binding.scalarFormalResult)
 			}
 		}
+
 		return entry
 	}
 	topNames := make(map[string]int)
