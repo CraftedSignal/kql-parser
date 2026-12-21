@@ -8,7 +8,7 @@ import (
 
 const makeSeriesCommand = "make-series"
 
-// makeSeriesPlan separates a zero-argument count from a present sum input,
+// makeSeriesPlan separates a zero-argument count from a present column input,
 // including a decoded empty name. Absence is never inferred from string value.
 type makeSeriesPlan struct {
 	outputs        []explicitOutput
@@ -35,7 +35,7 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 		return plan, false
 	}
 	// COUNT is accepted only as the count callee. Name slots deliberately keep
-	// the existing IDENTIFIER/QUOTED_IDENTIFIER envelope for both aggregates.
+	// the existing IDENTIFIER/QUOTED_IDENTIFIER envelope for all aggregates.
 	name := func(i int) (string, bool) {
 		if !kind(i, KQLLexerIDENTIFIER) && !kind(i, KQLLexerQUOTED_IDENTIFIER) {
 			return "", false
@@ -48,7 +48,7 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 	plan.callee = tokens[3].GetText()
 	close := 0
 	switch plan.callee {
-	case "sum":
+	case "sum", "min", "max":
 		if !kind(3, KQLLexerIDENTIFIER) || !kind(6, KQLLexerRPAREN) {
 			return plan, false
 		}
@@ -149,7 +149,7 @@ func (b *kqlDataflowBuilder) planMakeSeries(source, input string) ([]explicitOut
 		return nil, false
 	}
 	// Guard only the actual authored callee; unrelated lexical bindings do not
-	// change the other aggregate's builtin identity.
+	// change another aggregate's builtin identity.
 	if scalar, uncertain := b.lexicalScalar(plan.callee); scalar || uncertain {
 		return nil, false
 	}

@@ -211,7 +211,7 @@
     },
     {
       "id": "kql.stage-lineage",
-      "contract": "Dataflow completeness describes represented stage and field lineage, separately from predicate completeness and query execution. Supported distinct named outputs retain authored order and input ownership; standalone * retains the field environment. Explicit extend scalar-reference assignments with proved closed-input row absence have no row SourceField; known row columns retain precedence and unresolved/open roles retain their prior attribution. Bounded make-series main syntax with one explicit sum(direct input-column) or zero-argument count() alias, a direct input-column axis, an authored positive documented duration literal and optional one explicit direct-column group alias uses project/assignment output ownership in group, metric, axis order. Count has no metric column leaf but retains actual upstream rowset input ownership; downstream binding references have no physical-row SourceField hint. Selected-callee lexical ambiguity, unsupported argument/name tokens and all other excluded forms remain wholly opaque.",
+      "contract": "Dataflow completeness describes represented stage and field lineage, separately from predicate completeness and query execution. Supported distinct named outputs retain authored order and input ownership; standalone * retains the field environment. Explicit extend scalar-reference assignments with proved closed-input row absence have no row SourceField; known row columns retain precedence and unresolved/open roles retain their prior attribution. Bounded make-series main syntax with one explicit sum(direct input-column), min(direct input-column), max(direct input-column), or zero-argument count() alias, a direct input-column axis, an authored positive documented duration literal and optional one explicit direct-column group alias uses project/assignment output ownership in group, metric, axis order. Count has no metric column leaf but retains actual upstream rowset input ownership; downstream binding references have no physical-row SourceField hint. Selected-callee lexical ambiguity, unsupported argument/name tokens and all other excluded forms remain wholly opaque.",
       "declared_status": "partial",
       "doc_ref": "README.md; docs/superpowers/specs/2026-12-12-invocation-dataflow.md; docs/superpowers/specs/2026-12-12-constructor-lineage.md",
       "evidence": [
@@ -359,6 +359,31 @@
           "path": "make_series_count_lineage_test.go",
           "symbol": "TestMakeSeriesCountLineageValidatorCorruptions",
           "what_it_asserts": "Eleven explicitly separated preimplementation parser-result corruptions reject count source/inventory/kind/read-scope, local/foreign physical hints, opaque downgrade/diagnostic and output-owner inconsistencies."
+        },
+        {
+          "path": "make_series_extrema_lineage_test.go",
+          "symbol": "TestMakeSeriesExtremaLineagePublicAndJSON",
+          "what_it_asserts": "Independently authored min/max grouped, ungrouped, quoted/trivia, closed-input and lexical compatibility fixtures across extraction/semantic DTOs and typed JSON require exact ordered derived output ownership; constructed row-column precedence is checked before extrema support."
+        },
+        {
+          "path": "make_series_extrema_lineage_test.go",
+          "symbol": "TestMakeSeriesExtremaLineageClosedOutputAndJSON",
+          "what_it_asserts": "Separate absent-Value fixtures require the represented closed series output inventory, downstream absent binding and owned field-not-in-scope diagnostic across DTOs and typed JSON."
+        },
+        {
+          "path": "make_series_extrema_lineage_test.go",
+          "symbol": "TestMakeSeriesExtremaLineageDownstreamAndJSON",
+          "what_it_asserts": "Local and invocation-owned group/metric/axis conditions require exact derived binding IDs and foreign paths without physical-row SourceField hints across DTOs and typed JSON."
+        },
+        {
+          "path": "make_series_extrema_lineage_test.go",
+          "symbol": "TestMakeSeriesExtremaLineageExcludedAndJSON",
+          "what_it_asserts": "Thirty-four independently frozen excluded call/name/step/role fixtures require no supported authoritative series publication: accepted syntax stays opaque/incomplete with empty inventories and an owned diagnostic; syntax rejection stays diagnostic. This does not claim every fixture is accepted."
+        },
+        {
+          "path": "make_series_extrema_lineage_test.go",
+          "symbol": "TestMakeSeriesExtremaLineageValidatorCorruptions",
+          "what_it_asserts": "Fifteen preimplementation parser-result corruption variants first require independently checked real public baselines, then require controlled rejection of forged source/inventory/kind/read scope/type, local/foreign physical hints and output ownership/diagnostic inconsistencies."
         }
       ],
       "evidence_strength": [
