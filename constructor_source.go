@@ -153,14 +153,12 @@ func (e *conditionExtractor) analyzeConstructorSource(source ITabularSourceConte
 			return result
 		}
 		e.authoredStream.Consume()
-		listener := &errorListener{budget: e.budget}
-		parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: e.authoredStream, budget: e.budget})
-		parser.RemoveErrorListeners()
-		parser.AddErrorListener(listener)
-		schema := parser.DatatableSchema()
-		if len(listener.errors) != 0 || !constructorSyntaxComplete(schema, e.budget) || parser.GetCurrentToken().GetTokenType() != KQLLexerRPAREN {
+
+		schema, close, complete := parseConstructorSchema(&budgetTokenStream{CommonTokenStream: e.authoredStream, budget: e.budget}, e.budget)
+		if !complete {
 			return result
 		}
+
 		offsets := e.constructorRuneBytes()
 		original := e.sourceOwners.source.Original
 		tokenText := func(ctx antlr.ParserRuleContext) (string, bool) {
@@ -198,7 +196,6 @@ func (e *conditionExtractor) analyzeConstructorSource(source ITabularSourceConte
 				return result
 			}
 		}
-		close := parser.GetCurrentToken()
 		if close.GetTokenIndex() < 0 || close.GetStop()+1 >= len(offsets) {
 			return result
 		}
@@ -332,4 +329,17 @@ func constructorSyntaxComplete(tree antlr.Tree, budget *parseBudget) bool {
 		}
 	}
 	return true
+}
+
+// Schema syntax proof is shared by original source ownership and the authored
+// token producer. Type/column/value ownership stays with the source analyzer.
+func parseConstructorSchema(stream antlr.TokenStream, budget *parseBudget) (IDatatableSchemaContext, antlr.Token, bool) {
+	listener := &errorListener{budget: budget}
+	parser := NewKQLParser(stream)
+	parser.RemoveErrorListeners()
+	parser.AddErrorListener(listener)
+	schema := parser.DatatableSchema()
+	close := parser.GetCurrentToken()
+	complete := len(listener.errors) == 0 && constructorSyntaxComplete(schema, budget) && close.GetTokenType() == KQLLexerRPAREN && close.GetTokenIndex() >= 0
+	return schema, close, complete
 }
