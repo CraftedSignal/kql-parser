@@ -263,13 +263,20 @@ does not add summarize aggregation metadata. Bounded field lineage is represente
 for exactly one explicit `Alias=sum(Column)`, `Alias=min(Column)`,
 `Alias=max(Column)`, `Alias=avg(Column)`, `Alias=dcount(Column)`,
 `Alias=stdev(Column)`, `Alias=variance(Column)`, `Alias=variancep(Column)`,
-`Alias=countif(Column)`,
-or zero-argument `Alias=count()` with a direct column axis,
+`Alias=countif(Column)`, `Alias=sumif(ValueColumn,PredicateColumn)`,
+`Alias=avgif(ValueColumn,PredicateColumn)`, `Alias=minif(ValueColumn,PredicateColumn)`,
+`Alias=maxif(ValueColumn,PredicateColumn)`, or zero-argument `Alias=count()` with a direct column axis,
 an authored positive duration literal, and optionally one explicit
 `GroupAlias=Column`. The sum/min/max/avg/dcount/stdev/variance/variancep forms require one genuine nonempty direct
 column argument. The countif form requires one genuine nonempty direct predicate
 column and retains that column input; Boolean type is a caller precondition, not
-inferred here. The count result has no metric column argument; it still depends
+inferred here. The sumif/avgif/minif/maxif forms require two genuine nonempty
+direct input columns, in authored value/predicate order. Each argument must be a
+row-column reference in the actual upstream scope; a scalar-only or absent second
+argument leaves the entire stage opaque. The exact metric expression retains both
+arguments, including repeated occurrences, without adding a public argument-leaf
+array. Numeric value and Boolean predicate compatibility are caller preconditions.
+The count result has no metric column argument; it still depends
 on the actual upstream rowset, just like the other derived outputs. A present
 argument, including a quoted empty name, is not `count()`.
 The stage uses `Effect: "project"` with derived `assignment` bindings in group,
@@ -286,18 +293,26 @@ signs, surrounding parentheses, expressions and scalar parameters remain opaque.
 So do missing/normalized steps, alternate range syntax, options, axis bounds,
 defaults, multiple metrics/groups, automatic names, duplicate decoded output
 names, complex column expressions and unresolved/scalar input roles. `count(V)`,
-general `countif` predicate expressions and differently spelled/quoted callees remain outside this bounded
+general conditional-aggregate value/predicate expressions and differently
+spelled/quoted callees remain outside this bounded
 lineage support. Admitting the native `count` call does not expand the represented
 alias/axis/group name-token envelope. Callees must be bare lowercase `sum`,
-`min`, `max`, `avg`, `dcount`, `stdev`, `variance`, `variancep`, `countif`, or `count`.
+`min`, `max`, `avg`, `dcount`, `stdev`, `variance`, `variancep`, `countif`, `sumif`,
+`avgif`, `minif`, `maxif`, or `count`.
 A lexical binding for the selected callee prevents
 assuming that builtin; an unrelated binding for another callee does not block
 the selected call. Unsupported stages
 retain their authored source and explicit incomplete/opaque output with no
 partial bindings. The numeric callees add lineage only; distinct counts, statistical
 values/formulas, accuracy, coercion and null/missing behavior remain unproved.
-Countif support also makes no claim about predicate truth, Boolean typing, count
-values, coercion, null/missing behavior, arrays, time bins or backend execution.
+Conditional-aggregate support also makes no claim about predicate truth, type
+inference, aggregate values, coercion, null/missing behavior, arrays, time bins or
+backend execution. Newly covered downstream relationships remain positive equality
+and grouped AND/OR. See the documented two-argument signatures for
+[sumif](https://learn.microsoft.com/en-us/kusto/query/sumif-aggregation-function),
+[avgif](https://learn.microsoft.com/en-us/kusto/query/avgif-aggregation-function),
+[minif](https://learn.microsoft.com/en-us/kusto/query/minif-aggregation-function) and
+[maxif](https://learn.microsoft.com/en-us/kusto/query/maxif-aggregation-function).
 Arrays, element types, binning, grouping values, row counts
 and backend execution remain outside the represented field-lineage contract. See Microsoft's [make-series reference](https://learn.microsoft.com/en-us/kusto/query/make-series-operator).
 Generated `MakeSeriesOperator` and `MakeSeriesOnClause` accessors keep their
