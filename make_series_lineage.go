@@ -48,7 +48,7 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 	plan.callee = tokens[3].GetText()
 	close := 0
 	switch plan.callee {
-	case "sum", "min", "max", "avg", "dcount", "stdev", "variance", "variancep":
+	case "sum", "min", "max", "avg", "dcount", "stdev", "variance", "variancep", "countif":
 		if !kind(3, KQLLexerIDENTIFIER) || !kind(6, KQLLexerRPAREN) {
 			return plan, false
 		}
