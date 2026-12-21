@@ -566,9 +566,12 @@ The bounded expansion header supports `kind=bag|array` or `bagexpansion=bag|arra
 optional `with_itemindex=Name` alone or after `kind`, and a trailing positive
 decimal integer `limit`. The index is an additional assignment after the expansion
 items, with no row-column expression. Index collisions with expansion outputs or
-known upstream bindings remain opaque; absence of unknown collisions on open
-schemas is a caller precondition. Combining `bagexpansion` and `with_itemindex`
-remains outside the admitted grammar. Type clauses accept `bool`, `datetime`,
+known upstream names remain opaque, including visible declared tabular-formal
+columns whose actual source is open. A declaration remains known even when its
+row attribution is `input`; an earlier explicit removal stops lookup before that
+hidden declaration. Absence of unknown collisions on open schemas is a caller
+precondition. Combining `bagexpansion` and `with_itemindex` remains outside the
+admitted grammar. Type clauses accept `bool`, `datetime`,
 `decimal`, `double`, `dynamic`, `guid`, `int`, `long`, `real`, `string` and
 `timespan` as source spelling only. Exact options, type clauses and modern/legacy
 spelling remain in `Stage.Source`; they do not infer element types or populate
@@ -584,6 +587,12 @@ invocation-owned body graphs. Later filters retain their own stage/input scope;
 expansion headers add no predicates. New downstream coverage is positive equality
 with grouped AND/OR. This field inventory establishes no expansion values, casts,
 index values, row counts, order, null/missing behavior or backend execution.
+
+Legacy `mvexpand` inside query-defined function bodies is not covered by this
+guarantee: the current declaration-ownership analysis can leave the invocation
+incomplete before expansion admission, with `unsupported_binding_dataflow` and
+`function declaration ownership is incomplete`. No body or output is inferred.
+This upstream limitation remains unresolved and does not assert vendor invalidity.
 
 The generated `MvExpandParams` and `MvExpandItem` contexts retain their existing
 `Identifier` accessors and add `QUOTED_IDENTIFIER`; custom implementations of their

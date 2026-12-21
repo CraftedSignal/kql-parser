@@ -150,8 +150,11 @@ func (b *kqlDataflowBuilder) planMVExpand(source, input string) ([]explicitOutpu
 	// An index adds a name; the primary source does not establish overwrite
 	// behavior for an existing unexpanded column. Known collisions stay opaque.
 	// On an open schema unknown collision absence remains a caller precondition.
-	if plan.index != "" && b.lookupValue(input, plan.index).Kind == "binding" {
-		return nil, false
+	if plan.index != "" {
+		ref, declared := b.lookupValueWithDeclaredName(input, plan.index)
+		if ref.Kind == "binding" || declared {
+			return nil, false
+		}
 	}
 	return plan.outputs, true
 }

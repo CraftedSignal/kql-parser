@@ -1124,6 +1124,16 @@ func isKQLRetainCommand(command string) bool {
 }
 
 func (b *kqlDataflowBuilder) lookupValue(scopeID, field string) FieldBindingRef {
+	ref, _ := b.lookupValueWithDeclaredName(scopeID, field)
+	return ref
+}
+
+// lookupValueWithDeclaredName keeps binding attribution and known formal names
+// separate. A visible active formal can resolve through an open actual as input
+// without losing the declaration fact. Removals/closed scopes still stop this
+// same walker before any hidden formal declaration is reached.
+func (b *kqlDataflowBuilder) lookupValueWithDeclaredName(scopeID, field string) (FieldBindingRef, bool) {
+	declared := false
 	ref := FieldBindingRef{ScopeID: scopeID, Kind: "unknown"}
 	flow := b.flow
 	path := ""
@@ -1150,14 +1160,14 @@ func (b *kqlDataflowBuilder) lookupValue(scopeID, field string) FieldBindingRef 
 				if path != originPath {
 					ref.BindingQueryPath = path
 				}
-				return ref
+				return ref, declared
 			}
 		}
 		for _, removed := range scope.RemovedFields {
 			b.budget.step()
 			if removed == field {
 				ref.Kind = "absent"
-				return ref
+				return ref, declared
 			}
 		}
 		if scope.Mode == "parameter" || scope.Mode == "reference" {
@@ -1173,11 +1183,12 @@ func (b *kqlDataflowBuilder) lookupValue(scopeID, field string) FieldBindingRef 
 				}
 				if !visible {
 					ref.Kind = "absent"
-					return ref
+					return ref, declared
 				}
+				declared = true
 			}
 			if scope.Target == nil {
-				return ref
+				return ref, declared
 			}
 			nextPath := scope.Target.QueryPath
 			if nextPath == "" {
@@ -1185,7 +1196,7 @@ func (b *kqlDataflowBuilder) lookupValue(scopeID, field string) FieldBindingRef 
 			}
 			next := context.session.flows[nextPath]
 			if next == nil {
-				return ref
+				return ref, declared
 			}
 			flow = next
 			path = nextPath
@@ -1195,19 +1206,19 @@ func (b *kqlDataflowBuilder) lookupValue(scopeID, field string) FieldBindingRef 
 		switch scope.Mode {
 		case "input":
 			ref.Kind = "input"
-			return ref
+			return ref, declared
 		case "closed":
 			ref.Kind = "absent"
-			return ref
+			return ref, declared
 		case "opaque":
-			return ref
+			return ref, declared
 		case "inherit":
 			current = scope.ParentID
 		default:
 			sourceAbort("invalid scope mode")
 		}
 	}
-	return ref
+	return ref, declared
 }
 
 func (b *kqlDataflowBuilder) lookup(scopeID, field string) *FieldBindingRef {

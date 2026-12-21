@@ -557,3 +557,65 @@ func TestMVExpandLineageValidatorRejectsOpaqueCorruption(t *testing.T) {
 		})
 	}
 }
+
+// R1 source expectations were frozen before the repair's native RED/fix. A
+// declared visible formal column remains known when its actual is open; this
+// fact is separate from row attribution. Root post-RED adjudication preserves
+// the separate legacy-in-function exclusion, not a pre-native legacy promise.
+// Omitting/removing the name must not
+// become a blanket formal ban. Neither spelling asserts collision execution.
+func TestMVExpandLineageDeclaredFormalIndexCollision(t *testing.T) {
+	for _, command := range []string{"mv-expand", "mvexpand"} {
+		for _, tc := range []struct {
+			name, schema, prefix string
+			represented          bool
+		}{
+			{"declared-open", "A:dynamic,Idx:long", "", false},
+			{"declared-through-extend", "A:dynamic,Idx:long", " | extend Carry=1", false},
+			{"omitted-open", "A:dynamic", "", true},
+			{"removed-before-expansion", "A:dynamic,Idx:long", " | project-away Idx", true},
+		} {
+			t.Run(tc.name+"/"+command, func(t *testing.T) {
+				source := command + " with_itemindex=Idx A"
+				query := "let F=(T:(" + tc.schema + ")){ T" + tc.prefix + " | " + source + " }; Events | invoke F()"
+				mvExpandEach(t, query, func(t *testing.T, root *ParseResult, _ any) {
+					if len(root.Errors) != 0 || root.BindingGraph == nil || len(root.BindingGraph.Invocations) != 1 {
+						t.Fatalf("missing actual invocation graph: %+v", root)
+					}
+					invocation := root.BindingGraph.Invocations[0]
+					if command == "mvexpand" {
+						// These exact legacy queries are excluded before expansion
+						// admission. Preserve that existing boundary explicitly.
+						if invocation.Complete || invocation.Body != nil || root.BindingGraph.Complete || !root.ExpressionIncomplete || root.Dataflow == nil || root.Dataflow.Complete || len(root.Dataflow.Bindings) != 0 || len(root.Conditions) != 0 {
+							t.Fatal("legacy declaration exclusion fabricated a body/output")
+						}
+						for _, diagnostic := range invocation.Diagnostics {
+							if diagnostic.Code == "unsupported_binding_dataflow" && diagnostic.Message == "function declaration ownership is incomplete" {
+								return
+							}
+						}
+						t.Fatal("legacy declaration exclusion lost its exact diagnostic")
+					}
+					if invocation.Body == nil {
+						t.Fatal("modern invocation lost body owner")
+					}
+					body := invocation.Body
+					if len(root.Conditions) != 0 || len(body.Conditions) != 0 {
+						t.Fatal("index/formal declaration invented global or child predicates")
+					}
+					if !tc.represented {
+						mvExpandCheckOpaque(t, body, source)
+						if root.Dataflow == nil || root.Dataflow.Complete {
+							t.Fatal("opaque expansion body incorrectly completed caller dataflow")
+						}
+						return
+					}
+					stage := mvExpandCheckRepresented(t, body, source, mvExpandOutputs("A", "A", "Idx", ""))
+					if root.Dataflow == nil || !root.Dataflow.Complete || body.Dataflow == root.Dataflow || stage.InvocationID != "" {
+						t.Fatal("represented body lost its independent actual input ownership")
+					}
+				})
+			})
+		}
+	}
+}
