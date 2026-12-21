@@ -19,17 +19,18 @@ type makeSeriesPlan struct {
 // makeSeriesOutputs proves only an authored finite output-name inventory. It
 // never evaluates a duration, aggregation, array element, or input schema.
 // Reading the original stage, rather than a normalized tree, excludes inserted
-// steps and the alternate range syntax. The same plan validates public graphs.
+// steps. Alternate ranges retain their distinct authored source; no endpoint
+// or binning equivalence is inferred. The same plan validates public graphs.
 func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool) {
 	var plan makeSeriesPlan
 	tokens := significantKQLTokens(searchTokens(source, budget), budget)
 	if len(tokens) > 0 && tokens[len(tokens)-1].GetTokenType() == antlr.TokenEOF {
 		tokens = tokens[:len(tokens)-1]
 	}
-	if len(tokens) < 10 || len(tokens) > 17 {
+	if len(tokens) < 10 {
 		return plan, false
 	}
-	kind := func(i, t int) bool { return tokens[i].GetTokenType() == t }
+	kind := func(i, t int) bool { return i >= 0 && i < len(tokens) && tokens[i].GetTokenType() == t }
 	if !kind(0, KQLLexerMAKE_SERIES) || !kind(2, KQLLexerASSIGN) || !kind(4, KQLLexerLPAREN) {
 		return plan, false
 	}
@@ -77,22 +78,45 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 		budget.reserveMetadataStrings(0, input)
 		plan.metricInputs = appendTemporary(plan.metricInputs, budget, input)
 	}
-	suffixEnd := close + 5
-	if len(tokens) != suffixEnd && len(tokens) != suffixEnd+4 {
+	// Defaults and bounds affect values, not the finite output-name inventory.
+	// Only exact authored zero and two bare bound names are admitted here;
+	// valid compatible scalar bound values remain caller preconditions.
+	cursor := close + 1
+	if kind(cursor, KQLLexerDEFAULT) {
+		if !kind(cursor+1, KQLLexerASSIGN) || !kind(cursor+2, KQLLexerINT_NUMBER) || tokens[cursor+2].GetText() != "0" {
+			return plan, false
+		}
+		cursor += 3
+	}
+	if !kind(cursor, KQLLexerON) {
 		return plan, false
 	}
-	if !kind(close+1, KQLLexerON) || !kind(close+3, KQLLexerSTEP) {
-		return plan, false
-	}
+	axisIndex := cursor + 1
 	metric, ok := name(1)
 	if !ok || metric == "" {
 		return plan, false
 	}
-	axis, ok := name(close + 2)
+	axis, ok := name(axisIndex)
 	if !ok || axis == "" {
 		return plan, false
 	}
-	step := tokens[close+4]
+	cursor += 2
+	stepIndex := cursor + 1
+	if kind(cursor, KQLLexerSTEP) {
+		cursor += 2
+	} else if kind(cursor, KQLLexerIN) {
+		if !kind(cursor+1, KQLLexerRANGE) || !kind(cursor+2, KQLLexerLPAREN) || !kind(cursor+3, KQLLexerIDENTIFIER) || !kind(cursor+4, KQLLexerCOMMA) || !kind(cursor+5, KQLLexerIDENTIFIER) || !kind(cursor+6, KQLLexerCOMMA) || !kind(cursor+8, KQLLexerRPAREN) {
+			return plan, false
+		}
+		stepIndex = cursor + 7
+		cursor += 9
+	} else {
+		return plan, false
+	}
+	if stepIndex >= len(tokens) {
+		return plan, false
+	}
+	step := tokens[stepIndex]
 	switch step.GetTokenType() {
 	case KQLLexerTIMESPAN_SHORT:
 		if strings.HasSuffix(step.GetText(), "M") || strings.HasSuffix(step.GetText(), "y") {
@@ -126,20 +150,30 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 	}
 	budget.reserveWork(3)
 	outputs := make([]explicitOutput, 0, 3)
-	if len(tokens) == suffixEnd+4 {
-		if !kind(suffixEnd, KQLLexerBY) || !kind(suffixEnd+2, KQLLexerASSIGN) {
+	if cursor < len(tokens) {
+		if !kind(cursor, KQLLexerBY) {
 			return plan, false
 		}
-		group, valid := name(suffixEnd + 1)
+		group, valid := name(cursor + 1)
 		if !valid || group == "" {
 			return plan, false
 		}
-		if _, valid = name(suffixEnd + 3); !valid {
-			return plan, false
+		groupInput := cursor + 1
+		if kind(cursor+2, KQLLexerASSIGN) {
+			groupInput = cursor + 3
+			if input, valid := name(groupInput); !valid || input == "" {
+				return plan, false
+			}
+			cursor += 4
+		} else {
+			cursor += 2
 		}
-		outputs = append(outputs, explicitOutput{field: group, kind: "assignment", expression: expression(suffixEnd+3, suffixEnd+3)})
+		outputs = append(outputs, explicitOutput{field: group, kind: "assignment", expression: expression(groupInput, groupInput)})
 	}
-	outputs = append(outputs, explicitOutput{field: metric, kind: "assignment", expression: expression(3, close)}, explicitOutput{field: axis, kind: "assignment", expression: expression(close+2, close+2)})
+	if cursor != len(tokens) {
+		return plan, false
+	}
+	outputs = append(outputs, explicitOutput{field: metric, kind: "assignment", expression: expression(3, close)}, explicitOutput{field: axis, kind: "assignment", expression: expression(axisIndex, axisIndex)})
 	for i, out := range outputs {
 		for j := 0; j < i; j++ {
 			budget.step()

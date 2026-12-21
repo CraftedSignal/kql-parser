@@ -161,6 +161,9 @@ func TestMakeSeriesNumericLineageExcludedAndJSON(t *testing.T) {
 		} {
 			query := strings.ReplaceAll(strings.ReplaceAll(tc.template, "FUNC", fn), "UPPER", strings.ToUpper(fn))
 			t.Run(fn+"/"+tc.name, func(t *testing.T) {
+				if rangeSeriesCheckPromotion(t, query) {
+					return
+				}
 				for api, o := range extremaViews(t, query) {
 					t.Run(api, func(t *testing.T) {
 						syntax := len(o.root.errors) != 0 || o.body != nil && len(o.body.errors) != 0

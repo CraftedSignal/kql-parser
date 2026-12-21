@@ -205,6 +205,9 @@ func TestMakeSeriesCountifLineageExcludedAndJSON(t *testing.T) {
 		{"range", "Events | make-series Hits=countif(Flag) on T in range(0,10,1)", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if rangeSeriesCheckPromotion(t, tc.query) {
+				return
+			}
 			countifSeriesEach(t, tc.query, func(t *testing.T, o extremaObservation, _ any) {
 				syntax := len(o.root.errors) != 0 || o.body != nil && len(o.body.errors) != 0
 				wantSyntax := false
