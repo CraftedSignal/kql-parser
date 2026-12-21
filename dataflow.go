@@ -519,7 +519,7 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 	case ctx.SearchOperator() != nil:
 		// Unlike WHERE, search generates $table and project-smart columns.
 		stage.Effect = "opaque"
-	case ctx.ExtendOperator() != nil:
+	case ctx.ExtendOperator() != nil || ctx.MvExpandOperator() != nil:
 		stage.Effect = "assign"
 	case ctx.ProjectOperator() != nil || ctx.DistinctOperator() != nil || ctx.MakeSeriesOperator() != nil:
 		stage.Effect = "project"
@@ -549,6 +549,15 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 	var visibleBindings []string
 	switch stage.Effect {
 	case "assign":
+		if ctx.MvExpandOperator() != nil {
+			outputs, represented := b.planMVExpand(source, input)
+			if !represented {
+				stage.Effect = "opaque"
+				break
+			}
+			b.publishExplicitOutputs(&stage, input, outputs)
+			break
+		}
 		items := ctx.ExtendOperator().ExtendItemList()
 		if items == nil {
 			stage.Effect = "opaque"
@@ -1221,6 +1230,22 @@ func (b *kqlDataflowBuilder) lookupBindingInput(binding FieldBinding, owner *Que
 	return proxy.lookupValue(binding.InputScopeID, binding.Field)
 }
 
+// These bindings describe derived outputs, not the physical row value named
+// by an authored input expression. Annotation and public graph validation use
+// the same owner, including bindings reached through invocation query paths.
+func bindingHasNoRowValueIdentity(flow *QueryDataflow, binding FieldBinding, budget *parseBudget) bool {
+	if binding.Kind == "generated" {
+		return true
+	}
+	for _, stage := range flow.Stages {
+		budget.step()
+		if stage.ID == binding.StageID {
+			return stage.Command == makeSeriesCommand || isMVExpandCommand(stage.Command)
+		}
+	}
+	return false
+}
+
 func (b *kqlDataflowBuilder) annotate(conditions []Condition) {
 	for i := range conditions {
 		b.budget.step()
@@ -1245,7 +1270,7 @@ func (b *kqlDataflowBuilder) annotate(conditions []Condition) {
 			}
 			binding := bindingFlow.Bindings[index]
 			condition.IsComputed = binding.Kind != "passthrough" || b.lookupBindingInput(binding, bindingFlow, condition.FieldBinding.BindingQueryPath).Kind == "binding"
-			if binding.Kind == "generated" || makeSeriesBinding(bindingFlow, binding, b.budget) {
+			if bindingHasNoRowValueIdentity(bindingFlow, binding, b.budget) {
 				condition.SourceField = ""
 			} else if condition.IsComputed {
 				sources := b.bindingSources
@@ -1639,7 +1664,7 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 				if ref.BindingQueryPath != "" {
 					ownerFlow = index.resolve(current, ref.BindingQueryPath).Dataflow
 				}
-				if binding.Kind == "generated" || makeSeriesBinding(ownerFlow, binding, budget) {
+				if bindingHasNoRowValueIdentity(ownerFlow, binding, budget) {
 					sourceAbort("derived field has physical source hint")
 				}
 			}
@@ -1786,6 +1811,9 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 			budget.step()
 			if stage.Command == makeSeriesCommand {
 				validateMakeSeriesStage(flow, stage, scopes[stage.OutputScopeID], outputOwnerCounts[stage.OutputScopeID], ownedBindingCounts[stage.ID], budget)
+			}
+			if isMVExpandCommand(stage.Command) {
+				validateMVExpandStage(flow, stage, scopes[stage.OutputScopeID], outputOwnerCounts[stage.OutputScopeID], ownedBindingCounts[stage.ID], budget)
 			}
 			if stage.Effect == "generate" {
 				scope := scopes[stage.OutputScopeID]

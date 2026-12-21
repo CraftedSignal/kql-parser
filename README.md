@@ -549,12 +549,45 @@ as in `union ((T)[0])`. The generated `TabularSource` and `UnionTable` context
 interfaces add `AllPostfixOperator` and `PostfixOperator`; custom implementations
 must provide those accessors. Existing accessors and callbacks remain.
 
-`mv-expand` accepts bracket-quoted names for `with_itemindex` and expanded
-aliases, as well as ordinary identifiers. Its dataflow remains opaque because
-the operator changes the values and multiplicity of rows. The generated
-`MvExpandParams` and `MvExpandItem` contexts retain their existing `Identifier`
-accessors and add `QUOTED_IDENTIFIER`; custom implementations of their generated
-interfaces must implement the new accessor.
+`mv-expand` and legacy `mvexpand` represent field lineage for one or more
+direct input-column references, with optional ordinary or bracket-quoted aliases
+and individual `to typeof(...)` clauses. Expansion outputs are ordered assignment
+bindings reading the same actual upstream `InputScopeID`; aliases add or replace
+names, and all other input bindings are retained by inheritance. A sibling alias
+is never an input to a later item in the same stage. For example:
+
+```kusto
+dependencies
+| make-series Requests=count() default=0 on timestamp in range(StartTime,StopTime,1h) by type
+| mvexpand timestamp to typeof(datetime), Requests to typeof(long)
+```
+
+The bounded expansion header supports `kind=bag|array` or `bagexpansion=bag|array`,
+optional `with_itemindex=Name` alone or after `kind`, and a trailing positive
+decimal integer `limit`. The index is an additional assignment after the expansion
+items, with no row-column expression. Index collisions with expansion outputs or
+known upstream bindings remain opaque; absence of unknown collisions on open
+schemas is a caller precondition. Combining `bagexpansion` and `with_itemindex`
+remains outside the admitted grammar. Type clauses accept `bool`, `datetime`,
+`decimal`, `double`, `dynamic`, `guid`, `int`, `long`, `real`, `string` and
+`timespan` as source spelling only. Exact options, type clauses and modern/legacy
+spelling remain in `Stage.Source`; they do not infer element types or populate
+constructor-only `DeclaredType` schema metadata. The documented modern and legacy
+default row limits differ; their execution is not modeled or equated.
+
+Every expansion item must resolve as a direct upstream row-column role before
+any output is published. Scalar-only, ambiguous, absent closed-input, computed,
+member/indexed, duplicate-output, malformed and unsupported forms remain opaque.
+Compatible runtime column/schema/type inputs are caller preconditions. Expanded
+and index outputs have no physical-row `SourceField` hint, including through
+invocation-owned body graphs. Later filters retain their own stage/input scope;
+expansion headers add no predicates. New downstream coverage is positive equality
+with grouped AND/OR. This field inventory establishes no expansion values, casts,
+index values, row counts, order, null/missing behavior or backend execution.
+
+The generated `MvExpandParams` and `MvExpandItem` contexts retain their existing
+`Identifier` accessors and add `QUOTED_IDENTIFIER`; custom implementations of their
+generated interfaces must implement the new accessor.
 
 `parse-kv` accepts the documented empty `with ()` form for unspecified
 delimiters and bracket-quoted key names. Its stage retains the authored text
