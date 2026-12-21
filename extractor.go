@@ -5141,24 +5141,13 @@ func replaceDatatableWithData(query string, recorders ...*kqlSourceRecorder) str
 			continue
 		}
 
-		// Find the matching closing paren for the column definition
-		depth := 1
-		closeParen := openParen + 1
-		for closeParen < len(query) && depth > 0 {
-			switch query[closeParen] {
-			case '(':
-				depth++
-			case ')':
-				depth--
-			}
-			closeParen++
-		}
-		if depth != 0 {
+		closeParen := findKQLMatchingParen(query, openParen, budget)
+		if closeParen < 0 {
 			break
 		}
 
 		// Use the shared structural owner; inability to replace remains benign.
-		_, dataEnd, status := scanConstructorData(query, closeParen, budget, nil)
+		_, dataEnd, status := scanConstructorData(query, closeParen+1, budget, nil)
 		if status == constructorDataComplete {
 			b.WriteString(query[lastCopied:idx])
 			b.WriteString("DatatableResult")

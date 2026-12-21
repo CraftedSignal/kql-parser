@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "2d25d0181225d5bfbfc50720988e31c8d6e4ec590f0ce99f7e9184240177d568",
+    "README.md": "8bbb52941334592aa3169c7eb587aef5a9760ef20c6ae2b1e4e96d406ccc2219",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -95,10 +95,11 @@
     "constructor_source.go": "9709391d94889306f55e9532a7be0cf471c5f8a4a133ef5f026d6e875296c1d8",
     "local_constructor_split_token_test.go": "fde5929cbf3e2c25c9ef16f0fed17c274da46d18c68d1fbfc5ed258982da34c5",
     "limits.go": "1b790ee80b82737707d3b6bc78e8e9ebc6f1202139607b7ce9e126795ae37b1a",
-    "extractor.go": "10f5a8df5b7d73eb952fa6b21a7fe14aca13751c84cd712fcb56a5c7e95ce122",
+    "extractor.go": "38c3e9742a0c10da82501c0f8a8a144c06e8c88a557d92ac019be304e12f7ea9",
     "constructor_tokens.go": "4ef88afe0f37f66f137f1b0a69d45658a2497aafc7000aa61d12fb717d9857be",
     "membership_source.go": "431fffed7833c357c47d8bed3481aaa24bc16246f2c9713c1fc3b298093167b4",
-    "datasource_patterns.go": "4e43cec2cdef4c95cc8a96cdaba5c94105e0965c40a7206f02474deb1aa5ee69"
+    "datasource_patterns.go": "4e43cec2cdef4c95cc8a96cdaba5c94105e0965c40a7206f02474deb1aa5ee69",
+    "datatable_schema_comment_test.go": "a4c809e35d12e5d039f2fdefc34db00b25a683ef6d73834a44e2b48d5705f634"
   },
   "capabilities": [
     {
@@ -146,7 +147,7 @@
     },
     {
       "id": "kql.binding-sources",
-      "contract": "Reachable tabular bindings retain lexical declaration identity, physical-source inventory and distinct invocation-owned body/actual graphs for supported evaluations. Authored datatable source ownership preserves distinct outer/local identities and invocation-owned generated-column source graphs independently of literal row-value proof.",
+      "contract": "Reachable tabular bindings retain lexical declaration identity, physical-source inventory and distinct invocation-owned body/actual graphs for supported evaluations. Authored datatable source ownership preserves distinct outer/local identities and invocation-owned generated-column source graphs independently of literal row-value proof. Six frozen datatable schema line-comment cases preserve exact ordered generated A:long/B:string, direct/top/local declaration and body ownership, complete source tails and typed positive caller equality; comment parentheses do not close or open the schema.",
       "declared_status": "partial",
       "doc_ref": "README.md; docs/superpowers/specs/2026-12-12-invocation-dataflow.md",
       "evidence": [
@@ -339,6 +340,26 @@
           "path": "local_constructor_split_token_test.go",
           "symbol": "TestLocalConstructorSplitTokenExtentIdentity",
           "what_it_asserts": "Same-input/budget/raw-stream structural extent records require original token objects, ordered assigned indices, keyword/schema/data endpoints; transplanted identities, endpoint mutations, absent/default/generic/externaldata owners miss reuse. This is a private source-inventory optimization, never membership value/schema/URI/options validation."
+        },
+        {
+          "path": "datatable_schema_comment_test.go",
+          "symbol": "TestDatatableSchemaCommentOwnership",
+          "what_it_asserts": "Six independent LF/CRLF, before-first/between/before-close, mixed-parenthesis and Unicode line-comment source cases require exact direct/top/local schemas, ordered generated A:long/B:string, zero-input source ownership and typed positive caller A==2 through eight public APIs and typed JSON. Local/top reuse the existing splitCase declaration/body/source oracle; direct source independently checks the root generated/filter graph and existing exact typed-leaf oracle."
+        },
+        {
+          "path": "datatable_schema_comment_test.go",
+          "symbol": "TestDatatableSchemaCommentNormalization",
+          "what_it_asserts": "All six exact standalone and full-query no-recorder normalization expectations preserve the local/function/caller tail and consume the complete bracket-string constructor. Expected outputs were frozen before product/native work."
+        },
+        {
+          "path": "datatable_schema_comment_test.go",
+          "symbol": "TestDatatableSchemaCommentGuards",
+          "what_it_asserts": "Unmatched actual schema and comment-to-EOF cannot manufacture a complete public owner or constructor replacement. Keyword-like identifiers and literal contents remain unchanged in constructor normalization."
+        },
+        {
+          "path": "datatable_schema_comment_test.go",
+          "symbol": "TestDatatableSchemaCommentResources",
+          "what_it_asserts": "Canceled Context APIs and tiny-work extraction reject without Conditions/Dataflow/BindingGraph. This is public-pipeline failure atomicity, not evidence that failure occurred inside the new matching phase or a new general resource guarantee."
         }
       ],
       "evidence_strength": [
