@@ -265,17 +265,22 @@ for exactly one explicit `Alias=sum(Column)`, `Alias=min(Column)`,
 `Alias=stdev(Column)`, `Alias=variance(Column)`, `Alias=variancep(Column)`,
 `Alias=countif(Column)`, `Alias=sumif(ValueColumn,PredicateColumn)`,
 `Alias=avgif(ValueColumn,PredicateColumn)`, `Alias=minif(ValueColumn,PredicateColumn)`,
-`Alias=maxif(ValueColumn,PredicateColumn)`, or zero-argument `Alias=count()` with a direct column axis,
+`Alias=maxif(ValueColumn,PredicateColumn)`, `Alias=dcountif(ValueColumn,PredicateColumn)`,
+`Alias=varianceif(ValueColumn,PredicateColumn)`,
+`Alias=variancepif(ValueColumn,PredicateColumn)`, or zero-argument `Alias=count()`
+with a direct column axis,
 an authored positive duration literal, and optionally one explicit
 `GroupAlias=Column`. The sum/min/max/avg/dcount/stdev/variance/variancep forms require one genuine nonempty direct
 column argument. The countif form requires one genuine nonempty direct predicate
 column and retains that column input; Boolean type is a caller precondition, not
-inferred here. The sumif/avgif/minif/maxif forms require two genuine nonempty
+inferred here. The sumif/avgif/minif/maxif/dcountif/varianceif/variancepif forms require two genuine nonempty
 direct input columns, in authored value/predicate order. Each argument must be a
 row-column reference in the actual upstream scope; a scalar-only or absent second
 argument leaves the entire stage opaque. The exact metric expression retains both
 arguments, including repeated occurrences, without adding a public argument-leaf
 array. Numeric value and Boolean predicate compatibility are caller preconditions.
+Repeated value/predicate names establish source shape only, not compatible types.
+The optional third accuracy argument of dcountif remains outside this bounded form.
 The count result has no metric column argument; it still depends
 on the actual upstream rowset, just like the other derived outputs. A present
 argument, including a quoted empty name, is not `count()`.
@@ -298,7 +303,7 @@ spelled/quoted callees remain outside this bounded
 lineage support. Admitting the native `count` call does not expand the represented
 alias/axis/group name-token envelope. Callees must be bare lowercase `sum`,
 `min`, `max`, `avg`, `dcount`, `stdev`, `variance`, `variancep`, `countif`, `sumif`,
-`avgif`, `minif`, `maxif`, or `count`.
+`avgif`, `minif`, `maxif`, `dcountif`, `varianceif`, `variancepif`, or `count`.
 A lexical binding for the selected callee prevents
 assuming that builtin; an unrelated binding for another callee does not block
 the selected call. Unsupported stages
@@ -308,11 +313,15 @@ values/formulas, accuracy, coercion and null/missing behavior remain unproved.
 Conditional-aggregate support also makes no claim about predicate truth, type
 inference, aggregate values, coercion, null/missing behavior, arrays, time bins or
 backend execution. Newly covered downstream relationships remain positive equality
-and grouped AND/OR. See the documented two-argument signatures for
+and grouped AND/OR; negation, inequality and other operators gain no guarantee.
+See the documented two-argument forms for
 [sumif](https://learn.microsoft.com/en-us/kusto/query/sumif-aggregation-function),
 [avgif](https://learn.microsoft.com/en-us/kusto/query/avgif-aggregation-function),
-[minif](https://learn.microsoft.com/en-us/kusto/query/minif-aggregation-function) and
-[maxif](https://learn.microsoft.com/en-us/kusto/query/maxif-aggregation-function).
+[minif](https://learn.microsoft.com/en-us/kusto/query/minif-aggregation-function),
+[maxif](https://learn.microsoft.com/en-us/kusto/query/maxif-aggregation-function),
+[dcountif](https://learn.microsoft.com/en-us/kusto/query/dcountif-aggregation-function),
+[varianceif](https://learn.microsoft.com/en-us/kusto/query/varianceif-aggregation-function) and
+[variancepif](https://learn.microsoft.com/en-us/kusto/query/variancepif-aggregation-function).
 Arrays, element types, binning, grouping values, row counts
 and backend execution remain outside the represented field-lineage contract. See Microsoft's [make-series reference](https://learn.microsoft.com/en-us/kusto/query/make-series-operator).
 Generated `MakeSeriesOperator` and `MakeSeriesOnClause` accessors keep their
