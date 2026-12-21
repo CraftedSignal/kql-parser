@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "ee4af4fa5e76cb616c15791401b52411105adff19d22a9d1dadeb8c1e8d7472b",
+    "README.md": "0fc724d887a55711a8a5b1381475c35a55d90f6f2f271ae2ae13bfecc25b0856",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -71,7 +71,7 @@
     "search_binding_r1_roles_test.go": "aa3d65564d13032d42c8f1c363e25e2fc6101a05db27bbd842b22d7b9e1cf027",
     "search_binding_roles.go": "ef6783c4f073f24c1aeba59fbd3dd35b08902cb288640b4ef401c4377d365580",
     "extend_scalar_source_test.go": "a60d2e5d321876ceef28bc9327b5703d8d6afee8453e79977ee2590c3d36dd61",
-    "make_series_lineage.go": "20ca6327806214b885311e969f6eca01721fcba7eeb5e10fa57c70cb84a2425a",
+    "make_series_lineage.go": "ef4a09e3ca05bca1684c8d2fc65392b7fcae88388ad9dd792a63385d5981e320",
     "make_series_lineage_test.go": "c64ede9e3c9a8a7bac4a1039919f77839618b015ed28ecbfdf2c7d48aff572a5",
     "dataflow.go": "7cf01f0a93ff6e050544cefd38e5ba6b4e1ad7c0eb0fe8ae5c3b382943cfb3e3",
     "make_series_ownership_test.go": "0f67e40efc8f3d677038a4f0bf8ea3293ae598cc626cacb72127de6a89cc8fe6",
@@ -79,7 +79,8 @@
     "make_series_extrema_lineage_test.go": "dad6aecb8b6942fc537664a9a34b1a4290aa425e72e1a4a232d72ceadde7842b",
     "make_series_avg_lineage_test.go": "f14d6c84768285b8db50a81024d9260331b658d96839bfb0f81c5ae789bac1f7",
     "make_series_numeric_lineage_test.go": "a7ce9c7117badf2fc6446e30d0cba1d3df7770d0a7f716ebb55b27caeec5f2f7",
-    "make_series_countif_lineage_test.go": "d56dd36b72f110604040abe0dd89b9a47ea4ac69333c77e0a5861b04e3d71e53"
+    "make_series_countif_lineage_test.go": "d56dd36b72f110604040abe0dd89b9a47ea4ac69333c77e0a5861b04e3d71e53",
+    "make_series_conditional_lineage_test.go": "e41a6c34e61ad9fcef1a2516757a70543727a894a92d801d914f6937b1dcff5e"
   },
   "capabilities": [
     {
@@ -215,7 +216,7 @@
     },
     {
       "id": "kql.stage-lineage",
-      "contract": "Dataflow completeness describes represented stage and field lineage, separately from predicate completeness and query execution. Supported distinct named outputs retain authored order and input ownership; standalone * retains the field environment. Explicit extend scalar-reference assignments with proved closed-input row absence have no row SourceField; known row columns retain precedence and unresolved/open roles retain their prior attribution. Bounded make-series main syntax with one explicit sum(direct input-column), min(direct input-column), max(direct input-column), avg(direct input-column), dcount(direct input-column), stdev(direct input-column), variance(direct input-column), variancep(direct input-column), countif(direct predicate column), or zero-argument count() alias, a direct input-column axis, an authored positive documented duration literal and optional one explicit direct-column group alias uses project/assignment output ownership in group, metric, axis order. Count has no metric column leaf but retains actual upstream rowset input ownership; downstream binding references have no physical-row SourceField hint. Selected-callee lexical ambiguity, unsupported argument/name tokens and all other excluded forms remain wholly opaque. The numeric callees establish only lineage, not distinct counts, statistical values/formulas, accuracy, coercion or null/missing behavior. Countif retains its one direct column input; predicate truth, Boolean type inference, count values, arrays, coercion, null/missing behavior, bins and backend execution remain outside the guarantee. General predicate expressions stay opaque.",
+      "contract": "Dataflow completeness describes represented stage and field lineage, separately from predicate completeness and query execution. Supported distinct named outputs retain authored order and input ownership; standalone * retains the field environment. Explicit extend scalar-reference assignments with proved closed-input row absence have no row SourceField; known row columns retain precedence and unresolved/open roles retain their prior attribution. Bounded make-series main syntax with one explicit sum(direct input-column), min(direct input-column), max(direct input-column), avg(direct input-column), dcount(direct input-column), stdev(direct input-column), variance(direct input-column), variancep(direct input-column), countif(direct predicate column), sumif(direct value-column,direct predicate-column), avgif(direct value-column,direct predicate-column), minif(direct value-column,direct predicate-column), maxif(direct value-column,direct predicate-column), or zero-argument count() alias, a direct input-column axis, an authored positive documented duration literal and optional one explicit direct-column group alias uses project/assignment output ownership in group, metric, axis order. Count has no metric column leaf but retains actual upstream rowset input ownership; downstream binding references have no physical-row SourceField hint. Selected-callee lexical ambiguity, unsupported argument/name tokens and all other excluded forms remain wholly opaque. The numeric callees establish only lineage, not distinct counts, statistical values/formulas, accuracy, coercion or null/missing behavior. Countif retains its one direct column input; predicate truth, Boolean type inference, count values, arrays, coercion, null/missing behavior, bins and backend execution remain outside the guarantee. The four two-argument conditional aggregates retain both authored arguments in exact Expression order, including repeated occurrences, with each required to be a genuine nonempty direct row-column reference in the actual upstream InputScopeID before any output publication. No public per-argument leaf array is introduced. Numeric value and Boolean predicate compatibility are caller preconditions; type inference, predicate truth, aggregate values and backend validity are not established. New downstream coverage remains positive equality with grouped AND/OR. General value/predicate expressions stay opaque.",
       "declared_status": "partial",
       "doc_ref": "README.md; docs/superpowers/specs/2026-12-12-invocation-dataflow.md; docs/superpowers/specs/2026-12-12-constructor-lineage.md",
       "evidence": [
@@ -453,6 +454,21 @@
           "path": "make_series_countif_lineage_test.go",
           "symbol": "TestMakeSeriesCountifLineageExcludedAndJSON",
           "what_it_asserts": "Thirty-five independently authored arity/predicate/callee/shadow/name/axis/group/step/clause exclusions remain wholly opaque/incomplete with no output bindings across eight APIs and typed JSON. Public normalized missing-step syntax stays opaque; raw native diagnostics are distinct from public acceptance."
+        },
+        {
+          "path": "make_series_conditional_lineage_test.go",
+          "symbol": "TestMakeSeriesConditionalLineagePublicAndJSON",
+          "what_it_asserts": "The independently frozen148exact cases (21 admitted and127 excluded/malformed/normalized/upstream-unproved) preserve exact two-column expressions, ordered derived outputs, actual projected/formal upstream ownership, selected-callee guards, proved row precedence, repeated arguments and positive grouped equality Boolean shape across eight APIs and typed JSON. The original upstream-unproved root fixture remains explicitly negative after documented precondition adjudication; no case is skipped or denominator removed. Grouped equality literals independently require authored flat values and exact number/string/unevaluated datetime RHS source, kind, value and type; copied actual-output display/source/kind/value/type corruptions and semantic embedded-literal disagreements fail the same guard or fingerprint."
+        },
+        {
+          "path": "make_series_conditional_lineage_test.go",
+          "symbol": "TestMakeSeriesConditionalLineageClosedOutputAndJSON",
+          "what_it_asserts": "For all four conditional callees, both upstream metric argument columns remain absent after the closed make-series output inventory with owned field-not-in-scope diagnostics across eight APIs and typed JSON; no input column leaks into generated outputs."
+        },
+        {
+          "path": "make_series_conditional_lineage_test.go",
+          "symbol": "TestMakeSeriesConditionalLineageValidatorCorruptions",
+          "what_it_asserts": "Nine deliberate source/binding argument-loss/order/replacement, wrong upstream input scope, output-owner and local/foreign physical-hint corruptions require controlled structural rejection after independently checked real public baselines. Self-consistent different valid queries are distinguished by exact public expectations rather than generic structural validation."
         }
       ],
       "evidence_strength": [

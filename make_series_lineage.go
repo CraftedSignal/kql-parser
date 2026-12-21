@@ -8,13 +8,12 @@ import (
 
 const makeSeriesCommand = "make-series"
 
-// makeSeriesPlan separates a zero-argument count from a present column input,
-// including a decoded empty name. Absence is never inferred from string value.
+// makeSeriesPlan keeps authored metric inputs in argument order. Only count()
+// has no inputs; every present name is validated independently before admission.
 type makeSeriesPlan struct {
-	outputs        []explicitOutput
-	callee         string
-	metricInput    string
-	hasMetricInput bool
+	outputs      []explicitOutput
+	callee       string
+	metricInputs []string
 }
 
 // makeSeriesOutputs proves only an authored finite output-name inventory. It
@@ -27,7 +26,7 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 	if len(tokens) > 0 && tokens[len(tokens)-1].GetTokenType() == antlr.TokenEOF {
 		tokens = tokens[:len(tokens)-1]
 	}
-	if len(tokens) < 10 || len(tokens) > 15 {
+	if len(tokens) < 10 || len(tokens) > 17 {
 		return plan, false
 	}
 	kind := func(i, t int) bool { return tokens[i].GetTokenType() == t }
@@ -53,12 +52,11 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 			return plan, false
 		}
 		close = 6
-		plan.hasMetricInput = true
-		var ok bool
-		plan.metricInput, ok = name(5)
-		if !ok || plan.metricInput == "" {
+	case "sumif", "avgif", "minif", "maxif":
+		if !kind(3, KQLLexerIDENTIFIER) || !kind(6, KQLLexerCOMMA) || !kind(8, KQLLexerRPAREN) {
 			return plan, false
 		}
+		close = 8
 	case "count":
 		if !kind(3, KQLLexerCOUNT) || !kind(5, KQLLexerRPAREN) {
 			return plan, false
@@ -67,7 +65,18 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 	default:
 		return plan, false
 	}
-	budget.reserveMetadataStrings(0, plan.callee, plan.metricInput)
+	budget.reserveMetadataStrings(0, plan.callee)
+	// The admitted shapes have zero, one or two direct-column arguments. Keep
+	// repeated authored occurrences and prove each role against the same input.
+	for i := 5; i < close; i += 2 {
+		budget.step()
+		input, ok := name(i)
+		if !ok || input == "" {
+			return plan, false
+		}
+		budget.reserveMetadataStrings(0, input)
+		plan.metricInputs = appendTemporary(plan.metricInputs, budget, input)
+	}
 	suffixEnd := close + 5
 	if len(tokens) != suffixEnd && len(tokens) != suffixEnd+4 {
 		return plan, false
@@ -154,15 +163,17 @@ func (b *kqlDataflowBuilder) planMakeSeries(source, input string) ([]explicitOut
 		return nil, false
 	}
 	for i, out := range plan.outputs {
-		var name string
 		if i == len(plan.outputs)-2 {
-			if !plan.hasMetricInput {
-				continue
+			for _, name := range plan.metricInputs {
+				b.budget.step()
+				kind, scalar, valid := b.explicitReference(name, input)
+				if !valid || scalar || kind != "passthrough" {
+					return nil, false
+				}
 			}
-			name = plan.metricInput
-		} else {
-			name = decodeKQLIdentifier(out.expression, b.budget)
+			continue
 		}
+		name := decodeKQLIdentifier(out.expression, b.budget)
 		kind, scalar, valid := b.explicitReference(name, input)
 		if !valid || scalar || kind != "passthrough" {
 			return nil, false
