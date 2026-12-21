@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "dd8371f6d2197689f0ad8b00dcfb32fd310f4d1c934542a7405ee45b82105f08",
+    "README.md": "2ad235342ffc2709684400354a4638c229185f0945a0c7ddec87edb338761068",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -71,13 +71,14 @@
     "search_binding_r1_roles_test.go": "aa3d65564d13032d42c8f1c363e25e2fc6101a05db27bbd842b22d7b9e1cf027",
     "search_binding_roles.go": "ef6783c4f073f24c1aeba59fbd3dd35b08902cb288640b4ef401c4377d365580",
     "extend_scalar_source_test.go": "a60d2e5d321876ceef28bc9327b5703d8d6afee8453e79977ee2590c3d36dd61",
-    "make_series_lineage.go": "e90bc8a24462d0ad2c169efbcff8bdd2a1e811373c78779f157cd9643b7ec7ea",
-    "make_series_lineage_test.go": "26c1657f8baa690209d74e348368255144e076987822e7cf724c70059720ed8a",
+    "make_series_lineage.go": "a32bf1c4ca03d09a3954f11572c48b89c6cfd0bfabfdc6072d0ab65c84da3e7c",
+    "make_series_lineage_test.go": "c64ede9e3c9a8a7bac4a1039919f77839618b015ed28ecbfdf2c7d48aff572a5",
     "dataflow.go": "7cf01f0a93ff6e050544cefd38e5ba6b4e1ad7c0eb0fe8ae5c3b382943cfb3e3",
     "make_series_ownership_test.go": "0f67e40efc8f3d677038a4f0bf8ea3293ae598cc626cacb72127de6a89cc8fe6",
     "make_series_count_lineage_test.go": "25cd90a7aa930a7aa63253105970b885cfb8ccc2b178bd69b105bf3d50683bfc",
     "make_series_extrema_lineage_test.go": "dad6aecb8b6942fc537664a9a34b1a4290aa425e72e1a4a232d72ceadde7842b",
-    "make_series_avg_lineage_test.go": "f14d6c84768285b8db50a81024d9260331b658d96839bfb0f81c5ae789bac1f7"
+    "make_series_avg_lineage_test.go": "f14d6c84768285b8db50a81024d9260331b658d96839bfb0f81c5ae789bac1f7",
+    "make_series_numeric_lineage_test.go": "a7ce9c7117badf2fc6446e30d0cba1d3df7770d0a7f716ebb55b27caeec5f2f7"
   },
   "capabilities": [
     {
@@ -213,7 +214,7 @@
     },
     {
       "id": "kql.stage-lineage",
-      "contract": "Dataflow completeness describes represented stage and field lineage, separately from predicate completeness and query execution. Supported distinct named outputs retain authored order and input ownership; standalone * retains the field environment. Explicit extend scalar-reference assignments with proved closed-input row absence have no row SourceField; known row columns retain precedence and unresolved/open roles retain their prior attribution. Bounded make-series main syntax with one explicit sum(direct input-column), min(direct input-column), max(direct input-column), avg(direct input-column), or zero-argument count() alias, a direct input-column axis, an authored positive documented duration literal and optional one explicit direct-column group alias uses project/assignment output ownership in group, metric, axis order. Count has no metric column leaf but retains actual upstream rowset input ownership; downstream binding references have no physical-row SourceField hint. Selected-callee lexical ambiguity, unsupported argument/name tokens and all other excluded forms remain wholly opaque.",
+      "contract": "Dataflow completeness describes represented stage and field lineage, separately from predicate completeness and query execution. Supported distinct named outputs retain authored order and input ownership; standalone * retains the field environment. Explicit extend scalar-reference assignments with proved closed-input row absence have no row SourceField; known row columns retain precedence and unresolved/open roles retain their prior attribution. Bounded make-series main syntax with one explicit sum(direct input-column), min(direct input-column), max(direct input-column), avg(direct input-column), dcount(direct input-column), stdev(direct input-column), variance(direct input-column), variancep(direct input-column), or zero-argument count() alias, a direct input-column axis, an authored positive documented duration literal and optional one explicit direct-column group alias uses project/assignment output ownership in group, metric, axis order. Count has no metric column leaf but retains actual upstream rowset input ownership; downstream binding references have no physical-row SourceField hint. Selected-callee lexical ambiguity, unsupported argument/name tokens and all other excluded forms remain wholly opaque. The numeric callees establish only lineage, not distinct counts, statistical values/formulas, accuracy, coercion or null/missing behavior.",
       "declared_status": "partial",
       "doc_ref": "README.md; docs/superpowers/specs/2026-12-12-invocation-dataflow.md; docs/superpowers/specs/2026-12-12-constructor-lineage.md",
       "evidence": [
@@ -406,6 +407,26 @@
           "path": "make_series_avg_lineage_test.go",
           "symbol": "TestMakeSeriesAvgLineageExcludedAndJSON",
           "what_it_asserts": "Twenty-seven independently authored exclusions distinguish grammar-accepted opaque/incomplete stages with no partial output inventory from deliberately malformed syntax with diagnostics, including ambiguous selected callees, non-column arguments, unsupported options/range/names and lexical roles across extraction/semantic DTOs and typed JSON."
+        },
+        {
+          "path": "make_series_numeric_lineage_test.go",
+          "symbol": "TestMakeSeriesNumericLineagePublicAndJSON",
+          "what_it_asserts": "Four explicitly named numeric callees each retain authored expressions, group/metric/axis order, closed output inventory and actual upstream rowset ownership for grouped, ungrouped, closed-input, quoted/trivia, unrelated-callee and closed-row-precedence fixtures across extraction/semantic DTOs and typed JSON."
+        },
+        {
+          "path": "make_series_numeric_lineage_test.go",
+          "symbol": "TestMakeSeriesNumericLineageDownstreamAndJSON",
+          "what_it_asserts": "Every numeric callee preserves exact local and invocation-owned Group/Metric/TS binding identity and owner path with no physical SourceField through positive equality predicates across extraction/semantic DTOs and typed JSON."
+        },
+        {
+          "path": "make_series_numeric_lineage_test.go",
+          "symbol": "TestMakeSeriesNumericLineageClosedOutputAndJSON",
+          "what_it_asserts": "Every numeric callee excludes the original metric input V from the closed output scope, retaining absent binding and owned diagnostic through positive equality across extraction/semantic DTOs and typed JSON."
+        },
+        {
+          "path": "make_series_numeric_lineage_test.go",
+          "symbol": "TestMakeSeriesNumericLineageExcludedAndJSON",
+          "what_it_asserts": "Twenty-seven exclusions per numeric callee distinguish grammar-accepted opaque/incomplete output with no partial bindings from malformed syntax diagnostics, including overloads, selected callee shadows and unsupported expressions/options/names across extraction/semantic DTOs and typed JSON."
         }
       ],
       "evidence_strength": [
