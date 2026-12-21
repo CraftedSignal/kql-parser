@@ -268,9 +268,14 @@ for exactly one explicit `Alias=sum(Column)`, `Alias=min(Column)`,
 `Alias=maxif(ValueColumn,PredicateColumn)`, `Alias=dcountif(ValueColumn,PredicateColumn)`,
 `Alias=varianceif(ValueColumn,PredicateColumn)`,
 `Alias=variancepif(ValueColumn,PredicateColumn)`, or zero-argument `Alias=count()`
-with a direct column axis,
-an authored positive duration literal, and optionally one explicit
-`GroupAlias=Column`. The sum/min/max/avg/dcount/stdev/variance/variancep forms require one genuine nonempty direct
+with a direct column axis, an authored positive duration literal, and optionally
+one direct bare `Column` group or explicit `GroupAlias=Column`. The metric may
+have an optional exact `default=0`. Both main `on Axis step Duration` and
+alternate `on Axis in range(StartName,StopName,Duration)` forms retain their
+original authored source. Range bounds must be bare names; valid compatible
+scalar bound values are caller preconditions, with no bound role or value proof.
+The alternate stop is inclusive and its bin alignment differs from main syntax;
+this lineage support does not assert equivalent bins or values. The sum/min/max/avg/dcount/stdev/variance/variancep forms require one genuine nonempty direct
 column argument. The countif form requires one genuine nonempty direct predicate
 column and retains that column input; Boolean type is a caller precondition, not
 inferred here. The sumif/avgif/minif/maxif/dcountif/varianceif/variancepif forms require two genuine nonempty
@@ -289,14 +294,18 @@ metric, axis order and a closed output-name inventory. Each binding reads the
 actual upstream row scope and retains its exact authored expression; downstream
 references resolve to those bindings without a physical-row `SourceField` hint.
 Neither `project` nor `assignment` here asserts scalar values or row preservation.
+Defaults and range bounds add no output bindings, row inputs or filter leaves.
+The original default/bare-group exclusion fixtures retain their exact query IDs
+and now assert the admitted inventory; other exclusions remain unchanged.
 
 The step must be one native grammar duration literal with a nonzero digit:
 documented short units `d`, `h`, `m`, `s`, `ms`, `tick(s)`, `microsecond(s)`, or
 an unsigned `time(...)` / `timespan(...)` clock literal. This is a token-shape
 check, not range, type, or backend evaluation. Grammar-only `M`/`y`, zero/null,
 signs, surrounding parentheses, expressions and scalar parameters remain opaque.
-So do missing/normalized steps, alternate range syntax, options, axis bounds,
-defaults, multiple metrics/groups, automatic names, duplicate decoded output
+So do missing/normalized steps, options, main-syntax axis bounds, inline range
+bound expressions/literals, defaults other than exact `0`, multiple metrics/groups,
+automatic names, duplicate decoded output
 names, complex column expressions and unresolved/scalar input roles. `count(V)`,
 general conditional-aggregate value/predicate expressions and differently
 spelled/quoted callees remain outside this bounded
@@ -322,7 +331,7 @@ See the documented two-argument forms for
 [dcountif](https://learn.microsoft.com/en-us/kusto/query/dcountif-aggregation-function),
 [varianceif](https://learn.microsoft.com/en-us/kusto/query/varianceif-aggregation-function) and
 [variancepif](https://learn.microsoft.com/en-us/kusto/query/variancepif-aggregation-function).
-Arrays, element types, binning, grouping values, row counts
+Arrays, element types, default/range values, binning, grouping values, row counts
 and backend execution remain outside the represented field-lineage contract. See Microsoft's [make-series reference](https://learn.microsoft.com/en-us/kusto/query/make-series-operator).
 Generated `MakeSeriesOperator` and `MakeSeriesOnClause` accessors keep their
 existing signatures; manually implemented parser-context interfaces are unchanged.

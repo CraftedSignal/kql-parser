@@ -483,7 +483,11 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 		}
 	}
 	b.budget.input(source)
-	if occurrence.Rewrite != "" {
+	// The bounded series planner below proves the original authored source,
+	// including alternate ranges, rather than the normalized parser spelling.
+	// Inserted steps and all unsupported series shapes still fail that proof.
+	authoredSeries := ctx.MakeSeriesOperator() != nil && occurrence.Rewrite == "normalizeMakeSeries"
+	if occurrence.Rewrite != "" && !authoredSeries {
 		stage.Effect = "opaque"
 		if occurrence.Rewrite == "normalizeSummarizeBy" || occurrence.Rewrite == "normalizeTopNested" || occurrence.Rewrite == "normalizePartitionOperator" {
 			kept := b.extractor.aggregations[:0]

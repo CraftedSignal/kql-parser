@@ -150,6 +150,9 @@ func TestMakeSeriesLineageUnsupported(t *testing.T) {
 		{"zero_fractional_step", "T | make-series Series=sum(V) on TS step 0.0h by GroupAlias=G"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if rangeSeriesCheckPromotion(t, tc.query) {
+				return
+			}
 			for api, v := range makeSeriesPublicViews(tc.query) {
 				t.Run(api, func(t *testing.T) {
 					// These are syntactically valid unsupported shapes, not malformed inputs.

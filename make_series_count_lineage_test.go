@@ -327,6 +327,9 @@ func TestMakeSeriesCountLineageOpaqueBoundariesAndJSON(t *testing.T) {
 		{"sum_empty_column", "T | make-series Series=sum(['']) on TS step 1h by GroupAlias=G"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if rangeSeriesCheckPromotion(t, tc.query) {
+				return
+			}
 			for _, o := range countSpecPublicViews(t, tc.query) {
 				t.Run(o.name, func(t *testing.T) { countSpecOpaque(t, o.root) })
 			}
