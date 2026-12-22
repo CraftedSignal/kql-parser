@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "1674576128685fc97b2f4b16010d84a2633c8e557bfa9358307540950d1ab698",
+    "README.md": "4057c7f6765aa1aa5a6aced2e3c0d2e6ed82f0b04b179ee15464dac3cd4f167c",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -92,19 +92,20 @@
     "KQLParser.g4": "299a1450827c357b64e57055d0001b1fbcc9422f67e6e811992b925aa75f7e66",
     "binding_analysis.go": "1e3b464c77e79dcc9b1daf862271db331c456f5d5b88bb83ebd5a3965b15fa59",
     "datatable_rows.go": "c06be8ab452d5a1bf44034ef876ad34b8adfd5dbb896b334faf34b49a5cdc827",
-    "constructor_source.go": "9709391d94889306f55e9532a7be0cf471c5f8a4a133ef5f026d6e875296c1d8",
+    "constructor_source.go": "5296cc7f67dacb2ee34ada7e3b413e2840776817dd30092ca9da30940de0ec1b",
     "local_constructor_split_token_test.go": "fde5929cbf3e2c25c9ef16f0fed17c274da46d18c68d1fbfc5ed258982da34c5",
     "limits.go": "1b790ee80b82737707d3b6bc78e8e9ebc6f1202139607b7ce9e126795ae37b1a",
-    "extractor.go": "0a76783c7e593046d9662d157531a2861b8d6bf67ec28d80ae4f0d4e12f32fb0",
+    "extractor.go": "cba6a85360e74ae720e0575e1884228478bdedb167972285bc0831fe0d885b09",
     "constructor_tokens.go": "4ef88afe0f37f66f137f1b0a69d45658a2497aafc7000aa61d12fb717d9857be",
     "membership_source.go": "431fffed7833c357c47d8bed3481aaa24bc16246f2c9713c1fc3b298093167b4",
-    "datasource_patterns.go": "4e43cec2cdef4c95cc8a96cdaba5c94105e0965c40a7206f02474deb1aa5ee69",
+    "datasource_patterns.go": "183f223396ccab479fa150aa79cd9628e90d136432590d749e1eeaf1b0a9bd3d",
     "datatable_schema_comment_test.go": "a4c809e35d12e5d039f2fdefc34db00b25a683ef6d73834a44e2b48d5705f634",
     "make_series_arithmetic.go": "7ec51f31bf5e94f5f4bf53b3ba2a2bb549aea21d9376ef2cd57bc16df8ea2788",
     "make_series_arithmetic_lineage_test.go": "1c10193d1c09c2f763230f3e41348feefe41e524eafd551728d907e7103775e8",
     "make_series_main_bounds_lineage_test.go": "c965f012037b4a45541ba071fbc52f269e83329e7e8b718bdf378d19b4a64613",
-    "documentation_preamble_test.go": "65f750964e89ef911f95065d5d865f3abf5ef6c5773d0aaca105409e6f815b32",
-    "explicit_outputs.go": "7cfa389cadb731b13c4d48716ef1554abfce63f91e8d28f8c05450c39731a658"
+    "documentation_preamble_test.go": "01b8493bc496d754e3878dfbc11c6f34c26a1d8109f96421d035c4198a007dba",
+    "explicit_outputs.go": "7cfa389cadb731b13c4d48716ef1554abfce63f91e8d28f8c05450c39731a658",
+    "documentation_constructor_inventory_test.go": "c687812dff2d82a1c0d7746964ad856f2ca88eafe61519acd473c5849c910b0a"
   },
   "capabilities": [
     {
@@ -365,6 +366,11 @@
           "path": "datatable_schema_comment_test.go",
           "symbol": "TestDatatableSchemaCommentResources",
           "what_it_asserts": "Canceled Context APIs and tiny-work extraction reject without Conditions/Dataflow/BindingGraph. This is public-pipeline failure atomicity, not evidence that failure occurred inside the new matching phase or a new general resource guarantee."
+        },
+        {
+          "path": "documentation_constructor_inventory_test.go",
+          "symbol": "TestDocumentationConstructorInventoryPublicAndJSON",
+          "what_it_asserts": "Thirty-four independently frozen documentation-selected datatable/externaldata source cases across eight APIs and typed JSON preserve occurrence-owned physical inventory and separately authored surrogate-named tables, including standalone/inline markers, Unicode/CRLF, leading lets, unused functions and join children. Six cases additionally retain exact zero-input generated X:long constructor, actual project inputs/ordered assignments and existing positive equality binding/RHS/legacy X hint. Two unsupported-schema controls withhold generated bindings; structural inventory establishes no row/type/URI/backend validity."
         }
       ],
       "evidence_strength": [
@@ -767,7 +773,7 @@
         {
           "path": "documentation_preamble_test.go",
           "symbol": "TestDatatableRootPreamblePublicAndJSON",
-          "what_it_asserts": "Six separate pre-product constructor-root/marker/identifier-prefix cases preserve exact generated constructor and ordered project ownership, actual positive predicate binding and legacy X expression hint across eight APIs and typed JSON. Five physical inventories are asserted; explicit-wrapper inventory remains independently unproved and its observed surrogate failure is retained, not certified. Leading trivia precedes the DATATABLE-token constructor span."
+          "what_it_asserts": "Six separate pre-product constructor-root/marker/identifier-prefix cases preserve exact generated constructor and ordered project ownership, actual positive predicate binding and legacy X expression hint across eight APIs and typed JSON. All six physical inventories are asserted after the later occurrence-owned documentation-constructor inventory repair; the historical explicit-wrapper failure and former waiver remain archived evidence. Leading trivia precedes the DATATABLE-token constructor span."
         }
       ],
       "evidence_strength": [

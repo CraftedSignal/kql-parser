@@ -7437,7 +7437,7 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 	}
 
-	dataSources, dataSourcePatterns, protectedSourceInventory := extractPortableSourceInventory(query, normalizedQuery, source.LexicalLets, budget, sourceInventoryContext{mapped: mappedSource, tokens: rawStream.GetAllTokens(), selectedTokens: rawTokens, selectors: selectors, scalarFunctionDecls: scalarFunctionDecls(usedTabularFunctions)})
+	dataSources, dataSourcePatterns, protectedSourceInventory := extractPortableSourceInventory(query, normalizedQuery, source.LexicalLets, budget, sourceInventoryContext{mapped: mappedSource, constructorSpans: extractor.constructorInventorySpans(), tokens: rawStream.GetAllTokens(), selectedTokens: rawTokens, selectors: selectors, scalarFunctionDecls: scalarFunctionDecls(usedTabularFunctions)})
 	dataSources = removeUsedUDFSourceNames(dataSources, usedTabularFunctions, budget)
 	if usedTabularFunctions != nil {
 		for _, source := range usedTabularFunctions.scalar.formalSources {
@@ -10192,7 +10192,11 @@ func extractPortableSourceInventory(originalQuery, normalizedQuery string, inher
 		mapped = contexts[0].mapped
 	}
 	syntheticAliases := kqlMappedSourceAliases(mapped, budget)
-	for _, name := range extractDataSourcesFromQuery(scan.normalizedQuery(normalizedQuery, mapped), letNames, budget) {
+	var constructorSpans []kqlByteSpan
+	if len(contexts) > 0 {
+		constructorSpans = contexts[0].constructorSpans
+	}
+	for _, name := range extractDataSourcesFromQuery(scan.normalizedQuery(normalizedQuery, mapped, constructorSpans...), letNames, budget) {
 		// A normalized name can be generated from a bracketed Unicode table
 		// identity. Suppress only aliases whose non-exact source-map piece owns
 		// that authored selector; other normalized-only sources remain eligible.
@@ -10201,7 +10205,7 @@ func extractPortableSourceInventory(originalQuery, normalizedQuery string, inher
 		}
 		sources = appendUnique(sources, name)
 	}
-	return sources, scan.patterns, len(scan.spans) > 0 || len(scan.wrappers) > 0
+	return sources, scan.patterns, len(scan.spans) > 0 || len(scan.wrappers) > 0 || len(constructorSpans) > 0
 }
 
 func kqlMappedSourceAliases(mapped *kqlMappedSource, budget *parseBudget) map[string]bool {

@@ -15,6 +15,7 @@ type kqlConstructorSource struct {
 	command, source string
 	columns         []kqlConstructorColumn
 	supported       bool
+	inventorySpan   *kqlByteSpan // Authenticated structural source, independent of schema/row support.
 }
 
 func (e *conditionExtractor) constructorSource(source ITabularSourceContext) kqlConstructorSource {
@@ -86,6 +87,12 @@ func (e *conditionExtractor) analyzeConstructorSource(source ITabularSourceConte
 		default:
 			return kqlConstructorSource{}
 		}
+	}
+	if result.command == "datatable" || result.command == "externaldata" {
+		if first == nil {
+			first, _ = e.constructorTokenStart(source)
+		}
+		result.inventorySpan = e.constructorInventorySpan(source, first)
 	}
 	seen := make(map[string]bool)
 	add := func(name, typ, expression string) bool {
@@ -223,6 +230,57 @@ func (e *conditionExtractor) analyzeConstructorSource(source ITabularSourceConte
 	}
 	result.supported = len(result.columns) > 0
 	return result
+}
+
+// constructorInventorySpan authenticates only this source context's complete
+// structural constructor. Schema admission and literal-row proof stay separate.
+func (e *conditionExtractor) constructorInventorySpan(source ITabularSourceContext, first antlr.Token) *kqlByteSpan {
+	if first == nil || first.GetTokenType() != KQLLexerDATATABLE && first.GetTokenType() != KQLLexerEXTERNALDATA {
+		return nil
+	}
+	normalized, ok := e.sourceOwners.contextSpan(source)
+	if !ok {
+		return nil
+	}
+	origin, ok := e.sourceOwners.authoredOrigin(normalized, e.budget)
+	if !ok {
+		return nil
+	}
+	offsets := e.constructorRuneBytes()
+	if first.GetStart() < 0 || first.GetStart() >= len(offsets) {
+		return nil
+	}
+	start := offsets[first.GetStart()] - origin.Start
+	text := e.sourceOwners.source.Original[origin.Start:origin.End]
+	if start < 0 || start >= len(text) || membershipSkipTrivia(text, 0, e.budget) != start {
+		return nil
+	}
+	open, ok := letHeaderTrivia(text, start+len(first.GetText()), e.budget)
+	if !ok || open >= len(text) || text[open] != '(' {
+		return nil
+	}
+	close := findKQLMatchingParen(text, open, e.budget)
+	if close < 0 {
+		return nil
+	}
+	_, _, end := membershipConstructorEnd(text, close+1, first.GetTokenType() == KQLLexerEXTERNALDATA, e.budget)
+	if membershipSkipTrivia(text, end, e.budget) != len(text) {
+		return nil
+	}
+	e.budget.reserveMetadata(1, 0)
+	return &normalized
+}
+
+// Only spans proven by this extractor belong to its normalized source map.
+func (e *conditionExtractor) constructorInventorySpans() []kqlByteSpan {
+	var spans []kqlByteSpan
+	for _, constructor := range e.constructors {
+		e.budget.step()
+		if constructor.inventorySpan != nil {
+			spans = appendTemporary(spans, e.budget, *constructor.inventorySpan)
+		}
+	}
+	return spans
 }
 
 func constructorTypedSchema(command string) bool {
