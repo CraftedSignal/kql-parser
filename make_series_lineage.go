@@ -31,6 +31,11 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 		return plan, false
 	}
 	kind := func(i, t int) bool { return i >= 0 && i < len(tokens) && tokens[i].GetTokenType() == t }
+	// Boundary atoms are authored source only; zero is allowed without value
+	// interpretation. Native datetime literals remain main-syntax-only.
+	boundAtom := func(i int, main bool) bool {
+		return kind(i, KQLLexerIDENTIFIER) || kind(i, KQLLexerINT_NUMBER) || kind(i, KQLLexerLONG_NUMBER) || main && kind(i, KQLLexerDATETIME_LITERAL)
+	}
 	if !kind(0, KQLLexerMAKE_SERIES) || !kind(2, KQLLexerASSIGN) || !kind(4, KQLLexerLPAREN) {
 		return plan, false
 	}
@@ -126,7 +131,7 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 	cursor += 2
 	var stepIndex int
 	if kind(cursor, KQLLexerIN) {
-		if !kind(cursor+1, KQLLexerRANGE) || !kind(cursor+2, KQLLexerLPAREN) || !kind(cursor+3, KQLLexerIDENTIFIER) || !kind(cursor+4, KQLLexerCOMMA) || !kind(cursor+5, KQLLexerIDENTIFIER) || !kind(cursor+6, KQLLexerCOMMA) || !kind(cursor+8, KQLLexerRPAREN) {
+		if !kind(cursor+1, KQLLexerRANGE) || !kind(cursor+2, KQLLexerLPAREN) || !boundAtom(cursor+3, false) || !kind(cursor+4, KQLLexerCOMMA) || !boundAtom(cursor+5, false) || !kind(cursor+6, KQLLexerCOMMA) || !kind(cursor+8, KQLLexerRPAREN) {
 			return plan, false
 		}
 		stepIndex = cursor + 7
@@ -137,7 +142,7 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 		for _, clause := range [...]int{KQLLexerFROM, KQLLexerTO} {
 			budget.step()
 			if kind(cursor, clause) {
-				if !kind(cursor+1, KQLLexerIDENTIFIER) && !kind(cursor+1, KQLLexerDATETIME_LITERAL) {
+				if !boundAtom(cursor+1, true) {
 					return plan, false
 				}
 				cursor += 2

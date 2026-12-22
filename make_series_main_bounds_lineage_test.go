@@ -235,6 +235,9 @@ func TestMakeSeriesMainBoundsExcludedAndJSON(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			if numericBoundsSeriesCheckPromotion(t, tc.query) {
+				return
+			}
 			if numericDefaultSeriesCheckPromotion(t, tc.query) {
 				return
 			}
