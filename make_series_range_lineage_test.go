@@ -454,7 +454,12 @@ func TestMakeSeriesRangeLineagePublicAndJSON(t *testing.T) {
 		t.Fatal("frozen case loss")
 	}
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) { rangeSeriesCheck(t, tc) })
+		t.Run(tc.name, func(t *testing.T) {
+			if numericDefaultSeriesCheckPromotion(t, tc.query) {
+				return
+			}
+			rangeSeriesCheck(t, tc)
+		})
 	}
 }
 func TestMakeSeriesRangeLineageBoundariesAndJSON(t *testing.T) {

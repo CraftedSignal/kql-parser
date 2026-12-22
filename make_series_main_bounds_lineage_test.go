@@ -235,6 +235,9 @@ func TestMakeSeriesMainBoundsExcludedAndJSON(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			if numericDefaultSeriesCheckPromotion(t, tc.query) {
+				return
+			}
 			countifSeriesEach(t, tc.query, func(t *testing.T, o extremaObservation, _ any) {
 				// Malformed queries may withhold the graph entirely. If a make-series
 				// stage is published, it must be wholly opaque with no partial bindings.
