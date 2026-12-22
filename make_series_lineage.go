@@ -203,26 +203,33 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 		if !kind(cursor, KQLLexerBY) {
 			return plan, false
 		}
-		group, valid := name(cursor + 1)
-		if !valid || group == "" {
-			return plan, false
-		}
-		groupInput := cursor + 1
-		if kind(cursor+2, KQLLexerASSIGN) {
-			groupInput = cursor + 3
-			if input, valid := name(groupInput); !valid || input == "" {
+		cursor++
+		for {
+			budget.step()
+			group, valid := name(cursor)
+			if !valid || group == "" {
 				return plan, false
 			}
-			cursor += 4
-		} else {
-			cursor += 2
+			groupInput := cursor
+			cursor++
+			if kind(cursor, KQLLexerASSIGN) {
+				groupInput = cursor + 1
+				if input, valid := name(groupInput); !valid || input == "" {
+					return plan, false
+				}
+				cursor += 2
+			}
+			outputs = appendTemporary(outputs, budget, explicitOutput{field: group, kind: "assignment", expression: expression(groupInput, groupInput)})
+			if !kind(cursor, KQLLexerCOMMA) {
+				break
+			}
+			cursor++
 		}
-		outputs = append(outputs, explicitOutput{field: group, kind: "assignment", expression: expression(groupInput, groupInput)})
 	}
 	if cursor != len(tokens) {
 		return plan, false
 	}
-	outputs = append(outputs, explicitOutput{field: metric, kind: "assignment", expression: expression(3, close)}, explicitOutput{field: axis, kind: "assignment", expression: expression(axisIndex, axisIndex)})
+	outputs = appendTemporary(outputs, budget, explicitOutput{field: metric, kind: "assignment", expression: expression(3, close)}, explicitOutput{field: axis, kind: "assignment", expression: expression(axisIndex, axisIndex)})
 	for i, out := range outputs {
 		for j := 0; j < i; j++ {
 			budget.step()

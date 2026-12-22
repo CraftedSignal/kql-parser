@@ -299,6 +299,9 @@ func conditionalSeriesCheckCases(t *testing.T, cases []conditionalSeriesCase) {
 	t.Helper()
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			if multipleGroupSeriesCheckPromotion(t, tc.query) {
+				return
+			}
 			if numericBoundsSeriesCheckPromotion(t, tc.query) {
 				return
 			}

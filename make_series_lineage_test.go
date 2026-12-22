@@ -150,6 +150,9 @@ func TestMakeSeriesLineageUnsupported(t *testing.T) {
 		{"zero_fractional_step", "T | make-series Series=sum(V) on TS step 0.0h by GroupAlias=G"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if multipleGroupSeriesCheckPromotion(t, tc.query) {
+				return
+			}
 			if numericBoundsSeriesCheckPromotion(t, tc.query) {
 				return
 			}
