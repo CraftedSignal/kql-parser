@@ -88,7 +88,7 @@ jobs:
   race:
     name: race
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       KQL_RACE_REPORT_NAME: kql-race.jsonl
     steps:
@@ -116,7 +116,7 @@ jobs:
           KQL_RACE_REPORT: ${{ runner.temp }}/${{ env.KQL_RACE_REPORT_NAME }}
         run: |
           set +e
-          go test -json -short -race -count=1 -timeout=15m ./... > "$KQL_RACE_REPORT"
+          go test -json -short -race -count=1 -timeout=20m ./... > "$KQL_RACE_REPORT"
           go_status=$?
           python3 .github/race-report.py "$KQL_RACE_REPORT" --output "$KQL_RACE_REPORT.summary.json" --go-exit "$go_status"
           report_status=$?

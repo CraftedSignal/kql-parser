@@ -161,6 +161,9 @@ func TestMakeSeriesNumericLineageExcludedAndJSON(t *testing.T) {
 		} {
 			query := strings.ReplaceAll(strings.ReplaceAll(tc.template, "FUNC", fn), "UPPER", strings.ToUpper(fn))
 			t.Run(fn+"/"+tc.name, func(t *testing.T) {
+				if arithmeticGroupSeriesCheckPromotion(t, query) {
+					return
+				}
 				if numericBoundsSeriesCheckPromotion(t, query) {
 					return
 				}
