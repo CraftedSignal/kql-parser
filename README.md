@@ -1622,3 +1622,40 @@ separate conservative analysis and is not an alias of the invocation body.
 For the bounded `arg_max(column, *) by column` shape, an aggregation result may
 be complete while `schema_unknown` is true: its wildcard input scope is explicit,
 its group bindings are known, and its wildcard output columns are not enumerated.
+
+
+### Bare real boundary source lineage
+
+A later bounded make-series source arm accepts exactly one native `REAL_NUMBER`
+boundary token at independently optional main `FROM` then `TO` or alternate range
+start/end. It extends the existing shared atom owner, preserving ordinary names,
+unsigned `INT_NUMBER`/`LONG_NUMBER` (including zero), and main-only native datetime
+literals. Fraction, exponent and leading-dot grammar alternatives retain authored
+spelling; an exponent sign belongs to one token and is distinct from outer unary
+signs. Zero bounds do not use the step nonzero scan. Main ordering, exact three
+alternate arguments, step/duration/name policies, seventeen selected callees,
+eight metric arithmetic families, defaults, groups, actual/foreign row owners,
+shared finalizer, ordered closed inventory and atomic publication remain
+unchanged. Boundary and step atoms add no row leaves, outputs, conditions or
+physical-row `SourceField` hints.
+
+Independent pre-product facts cover 89 fresh positives: 48 cells from three native
+real grammar alternatives, four boundary positions and four metric families; 14
+both-bound class/layout cells; and 27 supplementary spelling/callee/group/default/
+trivia/foreign-actual/minimized cases. These finite spellings do not exhaust all
+lexer strings. Five exact retained historical real-bound queries have separate
+later source-owner expectations through complete-query equality routing and the
+existing eight-public-API/typed-JSON owner oracle. Both old ordered literal
+streams, arrays, query bytes, IDs, classification declarations and population
+guards remain unchanged. The four numeric-bound exclusion histories retain their
+48-row population; the main-bound `atom/2` retains its 35-row population. Temporal
+axis history proves authored source intent only. Fifty-four independent excluded
+controls preserve the old atom, step, clause, callee and actual-owner boundaries.
+
+Real steps, hexadecimal/decimal/general boundaries, outer unary signs,
+parentheses/calls/computed boundaries, malformed ordering/arity and alternate
+datetime remain excluded. Valid compatible scalar constants and axis domains
+remain caller preconditions. No scalar binding identity/evaluation/type/value/
+constancy/order/range/overflow/domain/coercion/compatibility, bin/array/row/default-
+fill/null/missing or backend guarantees follow. Truth remains positive equality
+with grouped AND/OR.

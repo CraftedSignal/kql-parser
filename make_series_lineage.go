@@ -34,7 +34,7 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 	// Boundary atoms are authored source only; zero is allowed without value
 	// interpretation. Native datetime literals remain main-syntax-only.
 	boundAtom := func(i int, main bool) bool {
-		return kind(i, KQLLexerIDENTIFIER) || kind(i, KQLLexerINT_NUMBER) || kind(i, KQLLexerLONG_NUMBER) || main && kind(i, KQLLexerDATETIME_LITERAL)
+		return kind(i, KQLLexerIDENTIFIER) || kind(i, KQLLexerINT_NUMBER) || kind(i, KQLLexerLONG_NUMBER) || kind(i, KQLLexerREAL_NUMBER) || main && kind(i, KQLLexerDATETIME_LITERAL)
 	}
 	if !kind(0, KQLLexerMAKE_SERIES) || !kind(2, KQLLexerASSIGN) || !kind(4, KQLLexerLPAREN) {
 		return plan, false
