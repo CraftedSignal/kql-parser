@@ -1659,3 +1659,51 @@ remain caller preconditions. No scalar binding identity/evaluation/type/value/
 constancy/order/range/overflow/domain/coercion/compatibility, bin/array/row/default-
 fill/null/missing or backend guarantees follow. Truth remains positive equality
 with grouped AND/OR.
+
+
+### Bare real step source lineage
+
+A later bounded make-series source arm accepts exactly one native `REAL_NUMBER`
+step token at the existing shared main/alternate step position. Fraction,
+exponent and leading-dot alternatives retain authored spelling. The existing
+budget-charged nonzero digit scan stops at `e`/`E` only for real tokens: exponent
+digits cannot make an all-zero significand pass. Thus `0.0`, `0e10` and `.0e-1`
+stay excluded, while `0.01`, `1e-1` and `.5` are eligible source spellings. Internal
+exponent signs belong to one token; outer unary signs remain excluded. Integer,
+long, duration and ordinary-name policies, including month/year and zero guards,
+remain unchanged. Exact cursors, main clause order, three alternate arguments,
+seventeen selected callees, eight arithmetic families, defaults, groups,
+actual/foreign row ownership, shared finalizer and atomic ordered closed outputs
+remain unchanged. Step atoms add no row leaves, outputs, conditions or physical-
+row `SourceField` hints.
+
+Original independent pre-product facts covered 68 fresh positives (24 cells from
+three native real grammar alternatives, two layouts and four metric families;
+eight bound-class/layout cells; 36 supplements), four exact historical queries
+and 54 exclusions. Compiled RED retained 72 positive failures and 54 exclusion
+passes. The first full root suite exposed one root fixture error: a symbolic
+open input `T` is supported by the existing source-owner policy and is distinct
+from an opaque actual input. Root V2 retains the original query as a 69th positive
+with physical source `T` and its actual symbolic owner, and replaces only the
+`owner/opaque` negative with an `evaluate opaque()` predecessor. The product and
+all other issued fixtures stay frozen. Corrected coverage is 69 fresh positives,
+four histories and 54 exclusions; no V2 RED or successful first-full claim follows.
+The original failed run, facts and tests remain retained. Finite spellings do not
+exhaust all native lexer strings.
+
+One complete-query equality dispatcher routes only the four later historical
+source-owner expectations through the existing eight-public-API/typed-JSON
+adapters. Both entire original ordered literal streams, arrays, query bytes, IDs,
+classification declarations and population guards remain intact: integer-step
+103 positive/five historical/32 excluded, real-bound 89 positive/five historical/
+54 excluded. Long-axis histories assert authored source intent only. Zero-real
+significands, hexadecimal/decimal/general step expressions, outer unary signs,
+parentheses/calls/computed forms, malformed clauses, alternate datetime bounds
+and unproved actual row ownership remain excluded under their prior policies.
+
+Lexically nonzero significand proves only source spelling. Valid compatible
+positive scalar constant values and domains remain caller preconditions,
+including finite/nonzero representability, underflow and overflow. No scalar
+binding identity/evaluation/type/value/constancy/order/range/domain/coercion/
+compatibility, bin/array/row/default-fill/null/missing or backend guarantees
+follow. Truth remains positive equality with grouped AND/OR.
