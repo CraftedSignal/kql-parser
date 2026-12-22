@@ -8,12 +8,13 @@ import (
 
 const makeSeriesCommand = "make-series"
 
-// makeSeriesPlan keeps authored metric field inputs in argument order. Count()
-// and numeric-only expressions have none; every name is proved before admission.
+// makeSeriesPlan keeps authored metric and per-group field occurrences in order.
+// Numeric-only expressions have no leaves; every name is proved before admission.
 type makeSeriesPlan struct {
 	outputs      []explicitOutput
 	callee       string
 	metricInputs []string
+	groupInputs  [][]string
 }
 
 // makeSeriesOutputs proves only an authored finite output-name inventory. It
@@ -210,16 +211,24 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 			if !valid || group == "" {
 				return plan, false
 			}
-			groupInput := cursor
+			first := cursor
 			cursor++
 			if kind(cursor, KQLLexerASSIGN) {
-				groupInput = cursor + 1
-				if input, valid := name(groupInput); !valid || input == "" {
-					return plan, false
+				first = cursor + 1
+				cursor = first
+				// This arithmetic envelope has no internal commas. The shared
+				// helper rejects incomplete parentheses and every other form.
+				for cursor < len(tokens) && !kind(cursor, KQLLexerCOMMA) {
+					budget.step()
+					cursor++
 				}
-				cursor += 2
 			}
-			outputs = appendTemporary(outputs, budget, explicitOutput{field: group, kind: "assignment", expression: expression(groupInput, groupInput)})
+			inputs, valid := makeSeriesArithmeticInputs(tokens, first, cursor, name, budget)
+			if !valid {
+				return plan, false
+			}
+			plan.groupInputs = appendTemporary(plan.groupInputs, budget, inputs)
+			outputs = appendTemporary(outputs, budget, explicitOutput{field: group, kind: "assignment", expression: expression(first, cursor-1)})
 			if !kind(cursor, KQLLexerCOMMA) {
 				break
 			}
@@ -252,21 +261,32 @@ func (b *kqlDataflowBuilder) planMakeSeries(source, input string) ([]explicitOut
 	if scalar, uncertain := b.lexicalScalar(plan.callee); scalar || uncertain {
 		return nil, false
 	}
-	for i, out := range plan.outputs {
-		if i == len(plan.outputs)-2 {
-			for _, name := range plan.metricInputs {
-				b.budget.step()
-				kind, scalar, valid := b.explicitReference(name, input)
-				if !valid || scalar || kind != "passthrough" {
-					return nil, false
-				}
+	proveInputs := func(names []string) bool {
+		for _, name := range names {
+			b.budget.step()
+			kind, scalar, valid := b.explicitReference(name, input)
+			if !valid || scalar || kind != "passthrough" {
+				return false
 			}
-			continue
 		}
-		name := decodeKQLIdentifier(out.expression, b.budget)
-		kind, scalar, valid := b.explicitReference(name, input)
-		if !valid || scalar || kind != "passthrough" {
-			return nil, false
+		return true
+	}
+	for i, out := range plan.outputs {
+		switch {
+		case i < len(plan.groupInputs):
+			if !proveInputs(plan.groupInputs[i]) {
+				return nil, false
+			}
+		case i == len(plan.outputs)-2:
+			if !proveInputs(plan.metricInputs) {
+				return nil, false
+			}
+		default:
+			name := decodeKQLIdentifier(out.expression, b.budget)
+			kind, scalar, valid := b.explicitReference(name, input)
+			if !valid || scalar || kind != "passthrough" {
+				return nil, false
+			}
 		}
 	}
 	return plan.outputs, true

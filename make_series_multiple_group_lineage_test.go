@@ -224,30 +224,46 @@ func multipleGroupCallerCases() []multipleGroupCallerCase {
 
 // Only the missing caller assertion: consume the exact returned DTO/typed JSON,
 // never reparse or copy the shared API/actual/foreign adapters.
+type makeSeriesCallerLeaf struct {
+	projectionOrdinal int
+	rhs               Operand
+}
+type makeSeriesCallerExpectation struct {
+	projectSource, whereSource string
+	fields                     []string
+	leaves                     []makeSeriesCallerLeaf
+	tree                       *ConditionExpression
+}
+
 func multipleGroupCallerMatches(t *testing.T, value any, series DataflowStage, tc multipleGroupCallerCase) bool {
+	want := makeSeriesCallerExpectation{projectSource: "project G,H", whereSource: tc.where, fields: []string{"G", "H"}, leaves: []makeSeriesCallerLeaf{{0, Operand{Kind: OperandString, Source: "'a'", Value: "a"}}, {1, Operand{Kind: OperandString, Source: "'b'", Value: "b"}}, {0, Operand{Kind: OperandString, Source: "'c'", Value: "c"}}}, tree: &ConditionExpression{Operator: tc.outer, Children: []*ConditionExpression{{Operator: tc.inner, Children: []*ConditionExpression{{Operator: BooleanCondition, ConditionIndex: 0}, {Operator: BooleanCondition, ConditionIndex: 1}}}, {Operator: BooleanCondition, ConditionIndex: 2}}}}
+	return makeSeriesCallerMatches(t, value, series, tc.series.foreign, want)
+}
+
+func makeSeriesCallerMatches(t *testing.T, value any, series DataflowStage, foreign bool, want makeSeriesCallerExpectation) bool {
 	t.Helper()
 	r := legacyParseResult(t, value)
 	flow := r.Dataflow
-	if len(r.Errors) != 0 || flow == nil || !flow.Complete || len(flow.Diagnostics) != 0 || len(r.Aggregations) != 0 || len(r.Conditions) != 3 {
+	if len(r.Errors) != 0 || flow == nil || !flow.Complete || len(flow.Diagnostics) != 0 || len(r.Aggregations) != 0 || len(r.Conditions) != len(want.leaves) {
 		return false
 	}
 	var project, where *DataflowStage
 	for i := range flow.Stages {
 		s := &flow.Stages[i]
-		if s.Source == "project G,H" {
+		if s.Source == want.projectSource {
 			if project != nil {
 				return false
 			}
 			project = s
 		}
-		if s.Source == tc.where {
+		if s.Source == want.whereSource {
 			if where != nil {
 				return false
 			}
 			where = s
 		}
 	}
-	if project == nil || project.Effect != "project" || len(project.Inputs) != 1 || project.Inputs[0].QueryPath != "" || len(project.BindingIDs) != 2 || where == nil || len(where.Inputs) != 1 || where.Inputs[0].QueryPath != "" || where.Inputs[0].ScopeID != project.OutputScopeID {
+	if project == nil || project.Effect != "project" || len(project.Inputs) != 1 || project.Inputs[0].QueryPath != "" || len(project.BindingIDs) != len(want.fields) || where == nil || len(where.Inputs) != 1 || where.Inputs[0].QueryPath != "" || where.Inputs[0].ScopeID != project.OutputScopeID {
 		return false
 	}
 	var scope *FieldScope
@@ -258,7 +274,7 @@ func multipleGroupCallerMatches(t *testing.T, value any, series DataflowStage, t
 			scope = s
 		}
 		if s.ID == project.Inputs[0].ScopeID {
-			if tc.series.foreign {
+			if foreign {
 				linked = s.Target != nil && s.Target.QueryPath == multipleGroupBodyPath && s.Target.ScopeID == series.OutputScopeID
 			} else {
 				linked = s.ID == series.OutputScopeID
@@ -268,7 +284,7 @@ func multipleGroupCallerMatches(t *testing.T, value any, series DataflowStage, t
 	if !linked || scope == nil || scope.Mode != "closed" || scope.ParentID != project.Inputs[0].ScopeID || scope.Pipeline != project.Pipeline || !slices.Equal(scope.BindingIDs, project.BindingIDs) || scope.SchemaUnknown || len(scope.RemovedFields) != 0 {
 		return false
 	}
-	fields := []string{"G", "H"}
+	fields := want.fields
 	for i, field := range fields {
 		found := false
 		for _, b := range flow.Bindings {
@@ -281,15 +297,17 @@ func multipleGroupCallerMatches(t *testing.T, value any, series DataflowStage, t
 		}
 	}
 	for i, c := range r.Conditions {
-		ordinal := []int{0, 1, 0}[i]
-		literal := []string{"a", "b", "c"}[i]
-		rhs := Operand{Kind: OperandString, Source: "'" + literal + "'", Value: literal}
+		ordinal := want.leaves[i].projectionOrdinal
+		if ordinal < 0 || ordinal >= len(fields) {
+			return false
+		}
+		rhs := want.leaves[i].rhs
+		literal := rhs.Value
 		if c.Field != fields[ordinal] || c.Operator != "==" || c.Negated || c.ValueReference != "" || len(c.Alternatives) != 0 || c.Value != literal || !reflect.DeepEqual(c.RHS, &rhs) || !c.IsComputed || c.SourceField != "" || c.StageID != where.ID || c.InputScopeID != project.OutputScopeID || c.FieldBinding == nil || c.FieldBinding.Kind != "binding" || c.FieldBinding.BindingQueryPath != "" || c.FieldBinding.BindingID != project.BindingIDs[ordinal] || c.FieldBinding.ScopeID != project.OutputScopeID {
 			return false
 		}
 	}
-	want := &ConditionExpression{Operator: tc.outer, Children: []*ConditionExpression{{Operator: tc.inner, Children: []*ConditionExpression{{Operator: BooleanCondition, ConditionIndex: 0}, {Operator: BooleanCondition, ConditionIndex: 1}}}, {Operator: BooleanCondition, ConditionIndex: 2}}}
-	return reflect.DeepEqual(conditionalExpressionFingerprint(value, r.Conditions), fingerprintConditionExpression(want, r.Conditions))
+	return reflect.DeepEqual(conditionalExpressionFingerprint(value, r.Conditions), fingerprintConditionExpression(want.tree, r.Conditions))
 }
 
 func multipleGroupCheckCaller(t *testing.T, tc multipleGroupCallerCase, o extremaObservation, value any) DataflowStage {
@@ -359,6 +377,11 @@ func TestMakeSeriesMultipleGroupResources(t *testing.T) {
 	tc := multipleGroupResourceCase(t)
 	// Independent source roles first, including last group and caller provenance.
 	numericDefaultSeriesCheck(t, tc)
+	makeSeriesCheckResources(t, tc, func(t *testing.T, plan makeSeriesPlan, ok bool) { multipleGroupCheckPlan(t, plan, ok, tc) })
+}
+
+func makeSeriesCheckResources(t *testing.T, tc numericDefaultSeriesCase, checkPlan func(*testing.T, makeSeriesPlan, bool)) {
+	t.Helper()
 	for _, declarations := range []bool{false, true} {
 		for _, semantic := range []bool{false, true} {
 			budget, cancel := newParseBudget(context.Background(), defaultParseLimits())
@@ -401,14 +424,14 @@ func TestMakeSeriesMultipleGroupResources(t *testing.T) {
 		budget, cancel := newParseBudget(context.Background(), defaultParseLimits())
 		defer cancel()
 		plan, ok := makeSeriesOutputs(tc.source, budget)
-		multipleGroupCheckPlan(t, plan, ok, tc)
+		checkPlan(t, plan, ok)
 		for _, delta := range []int{0, -1} {
 			limits := defaultParseLimits()
 			limits.maxWork = budget.work + delta
 			b, stop := newParseBudget(context.Background(), limits)
 			if delta == 0 {
 				p, valid := makeSeriesOutputs(tc.source, b)
-				multipleGroupCheckPlan(t, p, valid, tc)
+				checkPlan(t, p, valid)
 			} else {
 				metadataBudgetFailure(t, "work budget", func() { makeSeriesOutputs(tc.source, b) })
 			}
@@ -438,6 +461,36 @@ func TestMakeSeriesMultipleGroupResources(t *testing.T) {
 	})
 }
 
+// Preserve the actual returned DTO type while exposing only common mutation
+// targets. Normalizing a semantic tree into ConditionExpression loses leaf IDs.
+type makeSeriesMutationClone struct {
+	value      any
+	flow       *QueryDataflow
+	conditions *[]Condition
+	operator   *BooleanOperator
+}
+
+func makeSeriesCloneForMutation(t *testing.T, value any) makeSeriesMutationClone {
+	t.Helper()
+	switch original := value.(type) {
+	case *ParseResult:
+		clone := extremaTypedJSON(t, original)
+		if clone.Dataflow == nil || clone.Expression == nil {
+			t.Fatal("missing checked extraction mutation subject")
+		}
+		return makeSeriesMutationClone{clone, clone.Dataflow, &clone.Conditions, &clone.Expression.Operator}
+	case *SemanticQuery:
+		clone := extremaTypedJSON(t, original)
+		if clone.Dataflow == nil || clone.Expression == nil {
+			t.Fatal("missing checked semantic mutation subject")
+		}
+		return makeSeriesMutationClone{clone, clone.Dataflow, &clone.Conditions, &clone.Expression.Operator}
+	default:
+		t.Fatal("unexpected mutation subject type")
+		return makeSeriesMutationClone{}
+	}
+}
+
 func TestMakeSeriesMultipleGroupValidatorCorruptions(t *testing.T) {
 	for _, tc := range multipleGroupCallerCases() {
 		if tc.series.name == "caller/direct-or-and" {
@@ -447,37 +500,47 @@ func TestMakeSeriesMultipleGroupValidatorCorruptions(t *testing.T) {
 			countifSeriesEach(t, tc.series.query, func(t *testing.T, o extremaObservation, value any) {
 				stage := multipleGroupCheckCaller(t, tc, o, value)
 				for _, mutation := range []string{"projection-ids", "project-input", "computed", "physical-hint", "typed-literal", "grouping"} {
-					r := legacyParseResult(t, value)
+					subject := makeSeriesCloneForMutation(t, value)
+					if !multipleGroupCallerMatches(t, subject.value, stage, tc) {
+						t.Fatal("pristine mutation subject rejected")
+					}
 					switch mutation {
 					case "projection-ids":
-						for i := range r.Dataflow.Stages {
-							s := &r.Dataflow.Stages[i]
+						for i := range subject.flow.Stages {
+							s := &subject.flow.Stages[i]
 							if s.Source == "project G,H" {
 								s.BindingIDs[0], s.BindingIDs[1] = s.BindingIDs[1], s.BindingIDs[0]
 							}
 						}
 					case "project-input":
-						for i := range r.Dataflow.Stages {
-							if r.Dataflow.Stages[i].Source == "project G,H" {
-								r.Dataflow.Stages[i].Inputs[0].ScopeID = "wrong-owner"
+						for i := range subject.flow.Stages {
+							if subject.flow.Stages[i].Source == "project G,H" {
+								subject.flow.Stages[i].Inputs[0].ScopeID = "wrong-owner"
 							}
 						}
 					case "computed":
-						r.Conditions[0].IsComputed = false
+						(*subject.conditions)[0].IsComputed = false
 					case "physical-hint":
-						r.Conditions[0].SourceField = "physical-G"
+						(*subject.conditions)[0].SourceField = "physical-G"
 					case "typed-literal":
-						r.Conditions[0].RHS.Value = "wrong"
+						(*subject.conditions)[0].RHS.Value = "wrong"
 					case "grouping":
-						r.Expression.Operator = BooleanOr
+						*subject.operator = BooleanOr
 					}
-					if multipleGroupCallerMatches(t, r, stage, tc) {
+					if multipleGroupCallerMatches(t, subject.value, stage, tc) {
 						t.Fatalf("caller guard accepted %s", mutation)
 					}
 				}
 				if semantic, ok := value.(*SemanticQuery); ok {
-					clone := extremaTypedJSON(t, semantic)
+					clone := makeSeriesCloneForMutation(t, semantic).value.(*SemanticQuery)
+					if !multipleGroupCallerMatches(t, clone, stage, tc) {
+						t.Fatal("pristine semantic mutation subject rejected")
+					}
+					flat := legacyParseResult(t, clone).Conditions
 					clone.Expression.Children[0].Children[0].Condition.RHS.Source = "wrong-embedded-literal"
+					if !reflect.DeepEqual(flat, legacyParseResult(t, clone).Conditions) {
+						t.Fatal("semantic mutation changed flat leaves")
+					}
 					if multipleGroupCallerMatches(t, clone, stage, tc) {
 						t.Fatal("caller guard accepted semantic embedded literal disagreement")
 					}

@@ -1744,3 +1744,49 @@ schema and scalar values/domains remain caller preconditions. This establishes
 source inventory and ownership only: no grouping values, rows, arrays, binning,
 schema types, null/missing behavior, default filling or backend execution is
 proved. Truth coverage remains positive equality with grouped AND/OR only.
+
+
+### Bounded named arithmetic make-series grouping
+
+The shared source owner additionally accepts explicitly named group expressions
+within the existing bounded arithmetic token envelope: decoded row names, native
+integer/long/real/hexadecimal numeric atoms, unary `+`/`-`, binary `+ - * / %`, and
+balanced parentheses. Bare native-name groups retain their earlier behavior;
+non-name expressions require an explicit native output alias. Exact authored
+expressions and output order remain groups, metric, axis. Every row occurrence,
+including repeats, resolves independently against the same actual upstream;
+earlier new group aliases are never inputs. Numeric-only groups, including zero,
+have no row leaves. Decoded duplicate/colliding names and an unsupported sibling
+reject the whole inventory before publication. Temporary per-group associations,
+source traversal and output growth consume the shared request budget. The shared
+planner/finalizer retain closed assignment ownership and exact actual scope IDs.
+
+Independently authored facts cover 117 standard queries, eight exact historical
+promotions, five caller cases and 37 exclusions (167 unique queries). The original
+five complete historical literal streams, arrays, IDs, classification flags and
+populations remain intact; one complete-query equality dispatcher supplies later
+expectations. A single parameterized returned-graph caller guard checks ordered
+projections, exact numeric/string positive equality leaves, computed markers,
+empty physical `SourceField`, binding/scope ownership and explicit Boolean trees.
+The old G/H string AND/OR callers keep their original facts through a thin adapter.
+The shared resource runner separates full-request exact/one-less work and entry
+cancellation from fresh direct-owner/finalizer entry checks, including repeated
+and empty constant leaf associations. Deliberate typed caller, semantic-only RHS
+and group-input finalizer corruptions exercise those guards. The first full root
+checkpoint exposed a no-op foreign corruption target caused by query-local scope
+IDs; a root-authorized harness repair uses the actual constructor's complete
+query-path/scope reference. Product and independent expectations were unchanged.
+
+Calls/binning, member/index access, automatic names, strings/Booleans/logical or
+comparison group expressions, malformed spans, collisions, missing/scalar-only
+or opaque inputs and existing clause/callee restrictions remain excluded. Finite
+cases do not exhaust spellings or group lengths. Valid compatible numeric source
+schemas and scalar values remain caller preconditions. This represents source
+inventory and ownership, not group values, arithmetic evaluation or result types,
+arrays/rows/binning/default-fill, null/missing behavior or backend execution.
+Truth coverage remains positive equality with grouped AND/OR only.
+
+Corruption checks preserve each returned extraction or semantic DTO type through
+one shared typed clone helper. Every exact mutation subject must first pass the
+same caller guard, preventing semantic-tree normalization from making rejection
+vacuous. Embedded semantic-only operand mutations also preserve the flat leaves.

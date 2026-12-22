@@ -141,6 +141,9 @@ func TestMakeSeriesArithmeticExcludedAndJSON(t *testing.T) {
 		"let F=(X:(Ts:datetime,Price:real)){X | make-series Total=sum(Price+Units) on Ts step 1h}; F(" + arithmeticSeriesInput + ")",
 	} {
 		t.Run(fmt.Sprintf("role-%d", i), func(t *testing.T) {
+			if arithmeticGroupSeriesCheckPromotion(t, q) {
+				return
+			}
 			if numericDefaultSeriesCheckPromotion(t, q) || mainBoundsSeriesCheckPromotion(t, q) {
 				return
 			}
