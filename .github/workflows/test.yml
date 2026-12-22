@@ -89,6 +89,8 @@ jobs:
     name: race
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      KQL_RACE_REPORT_NAME: kql-race.jsonl
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -110,7 +112,29 @@ jobs:
         run: go mod download
 
       - name: Run short tests with race detection
-        run: go test -short -race -count=1 -timeout=15m ./...
+        env:
+          KQL_RACE_REPORT: ${{ runner.temp }}/${{ env.KQL_RACE_REPORT_NAME }}
+        run: |
+          set +e
+          go test -json -short -race -count=1 -timeout=15m ./... > "$KQL_RACE_REPORT"
+          go_status=$?
+          python3 .github/race-report.py "$KQL_RACE_REPORT" --output "$KQL_RACE_REPORT.summary.json" --go-exit "$go_status"
+          report_status=$?
+          if [ "$go_status" -ne 0 ]; then
+            exit "$go_status"
+          fi
+          exit "$report_status"
+
+      - name: Retain race transcript
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kql-race-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/${{ env.KQL_RACE_REPORT_NAME }}
+            ${{ runner.temp }}/${{ env.KQL_RACE_REPORT_NAME }}.summary.json
+          if-no-files-found: error
+          retention-days: 7
 
   generated-corpus:
     name: generated corpus

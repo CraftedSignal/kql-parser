@@ -270,7 +270,8 @@ for exactly one explicit `Alias=sum(Expression)`, `Alias=min(Expression)`,
 `Alias=variancepif(ValueColumn,PredicateColumn)`, or zero-argument `Alias=count()`
 with a direct column axis, an authored positive duration literal, and optionally
 one direct bare `Column` group or explicit `GroupAlias=Column`. The metric may
-have an optional exact `default=0`. Main `on Axis step Duration` permits
+have an optional default consisting of exactly one unsigned native integer,
+long, real or hexadecimal numeric token (including the existing `default=0`). Main `on Axis step Duration` permits
 independently optional `from` then `to` clauses before `step`; each bound is
 exactly one bare native identifier or native `datetime(...)` literal token.
 Datetime tokens retain their authored spelling, including `datetime(null)` and
@@ -314,6 +315,17 @@ empty-hint ownership propagates across passthroughs; this does not change legacy
 authored-expression hints for direct assignment aliases such as `One=X`.
 Neither `project` nor `assignment` here asserts scalar values or row preservation.
 Defaults and range bounds add no output bindings, row inputs or filter leaves.
+Default source such as `default=1.0`, `default=1L`, `default=0x10`, or
+`default=1e-2` preserves these same ownership rules across the existing seventeen
+callees and suffix forms. An exponent sign inside one real token is not a unary
+expression. Signed defaults, parentheses, expressions, names, calls, typed
+constructors/null, strings, Boolean values and duration tokens remain excluded;
+`1m` and `1.25m` are duration spellings, not numeric default atoms. Valid compatible
+scalar default types and runtime values are caller preconditions. This source
+lineage support performs no numeric, fill, null/missing or backend evaluation.
+The numeric-default tests exhaust the declared four-token-class, four-argument-
+layout, five-suffix finite core and separately retain five exact historical
+promotions without changing their original queries, flags or populations.
 The original default/bare-group exclusion fixtures retain their exact query IDs
 and now assert the admitted inventory. Eleven exact historical main-bound
 exclusions retain their IDs, queries and original classification declarations,
@@ -343,8 +355,8 @@ check, not range, type, or backend evaluation. Grammar-only `M`/`y`, zero/null,
 signs, surrounding parentheses, expressions and scalar parameters remain opaque.
 So do missing/normalized steps, options, main bounds outside the two native
 token classes, reordered/repeated/missing bound operands or main/alternate
-hybrids, inline alternate-range bound expressions/literals, defaults other than
-exact `0`, multiple metrics/groups,
+hybrids, inline alternate-range bound expressions/literals, defaults outside
+the single unsigned numeric-token form, multiple metrics/groups,
 automatic names, duplicate decoded output
 names, computed axes/groups, expressions outside the bounded arithmetic domain
 and unresolved/scalar input roles. `count(V)`,

@@ -96,12 +96,17 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 		}
 	}
 	// Defaults and bounds affect values, not the finite output-name inventory.
-	// Exact authored zero, alternate bare bound names and main bare-name or
+	// One unsigned native numeric default atom, alternate bare bound names and main bare-name or
 	// native datetime tokens are source shapes only, including typed-null source.
 	// Valid compatible scalar bound values remain caller preconditions.
 	cursor := close + 1
 	if kind(cursor, KQLLexerDEFAULT) {
-		if !kind(cursor+1, KQLLexerASSIGN) || !kind(cursor+2, KQLLexerINT_NUMBER) || tokens[cursor+2].GetText() != "0" {
+		if !kind(cursor+1, KQLLexerASSIGN) || cursor+2 >= len(tokens) {
+			return plan, false
+		}
+		switch tokens[cursor+2].GetTokenType() {
+		case KQLLexerINT_NUMBER, KQLLexerLONG_NUMBER, KQLLexerREAL_NUMBER, KQLLexerHEX_NUMBER:
+		default:
 			return plan, false
 		}
 		cursor += 3
