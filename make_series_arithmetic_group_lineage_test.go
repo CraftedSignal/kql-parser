@@ -276,6 +276,9 @@ func TestMakeSeriesArithmeticGroupExcludedAndJSON(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			if binGroupCheckPromotion(t, tc.query) {
+				return
+			}
 			countifSeriesEach(t, tc.query, func(t *testing.T, o extremaObservation, _ any) {
 				if !tc.malformed && (len(o.root.errors) != 0 || o.body != nil && len(o.body.errors) != 0) {
 					t.Fatal("native-valid excluded source gained syntax rejection")
