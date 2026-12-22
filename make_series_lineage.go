@@ -96,8 +96,9 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 		}
 	}
 	// Defaults and bounds affect values, not the finite output-name inventory.
-	// Only exact authored zero and two bare bound names are admitted here;
-	// valid compatible scalar bound values remain caller preconditions.
+	// Exact authored zero, alternate bare bound names and main bare-name or
+	// native datetime tokens are source shapes only, including typed-null source.
+	// Valid compatible scalar bound values remain caller preconditions.
 	cursor := close + 1
 	if kind(cursor, KQLLexerDEFAULT) {
 		if !kind(cursor+1, KQLLexerASSIGN) || !kind(cursor+2, KQLLexerINT_NUMBER) || tokens[cursor+2].GetText() != "0" {
@@ -118,17 +119,30 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 		return plan, false
 	}
 	cursor += 2
-	stepIndex := cursor + 1
-	if kind(cursor, KQLLexerSTEP) {
-		cursor += 2
-	} else if kind(cursor, KQLLexerIN) {
+	var stepIndex int
+	if kind(cursor, KQLLexerIN) {
 		if !kind(cursor+1, KQLLexerRANGE) || !kind(cursor+2, KQLLexerLPAREN) || !kind(cursor+3, KQLLexerIDENTIFIER) || !kind(cursor+4, KQLLexerCOMMA) || !kind(cursor+5, KQLLexerIDENTIFIER) || !kind(cursor+6, KQLLexerCOMMA) || !kind(cursor+8, KQLLexerRPAREN) {
 			return plan, false
 		}
 		stepIndex = cursor + 7
 		cursor += 9
 	} else {
-		return plan, false
+		// Main bounds are independently optional and ordered. Consume one source
+		// atom per clause without introducing a row input or evaluating its value.
+		for _, clause := range [...]int{KQLLexerFROM, KQLLexerTO} {
+			budget.step()
+			if kind(cursor, clause) {
+				if !kind(cursor+1, KQLLexerIDENTIFIER) && !kind(cursor+1, KQLLexerDATETIME_LITERAL) {
+					return plan, false
+				}
+				cursor += 2
+			}
+		}
+		if !kind(cursor, KQLLexerSTEP) {
+			return plan, false
+		}
+		stepIndex = cursor + 1
+		cursor += 2
 	}
 	if stepIndex >= len(tokens) {
 		return plan, false

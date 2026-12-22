@@ -1257,6 +1257,20 @@ func bindingHasNoRowValueIdentity(flow *QueryDataflow, binding FieldBinding, bud
 	return false
 }
 
+// bindingOwnerAndSources shares the existing local/foreign annotation owner.
+func (b *kqlDataflowBuilder) bindingOwnerAndSources(ref FieldBindingRef) (*QueryDataflow, FieldBinding, map[string]string) {
+	path := ref.BindingQueryPath
+	owner, sources := b.flow, b.bindingSources
+	if path != "" {
+		owner = b.extractor.bindingContext.session.flows[path]
+		if owner != b.flow {
+			sources = b.extractor.bindingContext.session.bindingSources[owner]
+		}
+	}
+	index, _ := strconv.Atoi(strings.TrimPrefix(ref.BindingID, "b"))
+	return owner, owner.Bindings[index], sources
+}
+
 func (b *kqlDataflowBuilder) annotate(conditions []Condition) {
 	for i := range conditions {
 		b.budget.step()
@@ -1274,20 +1288,11 @@ func (b *kqlDataflowBuilder) annotate(conditions []Condition) {
 		condition.FieldBinding = b.lookup(condition.InputScopeID, condition.Field)
 		b.annotateOperand(condition.RHS, condition.InputScopeID, &stage)
 		if condition.FieldBinding.Kind == "binding" {
-			index, _ := strconv.Atoi(strings.TrimPrefix(condition.FieldBinding.BindingID, "b"))
-			bindingFlow := b.flow
-			if condition.FieldBinding.BindingQueryPath != "" {
-				bindingFlow = b.extractor.bindingContext.session.flows[condition.FieldBinding.BindingQueryPath]
-			}
-			binding := bindingFlow.Bindings[index]
+			bindingFlow, binding, sources := b.bindingOwnerAndSources(*condition.FieldBinding)
 			condition.IsComputed = binding.Kind != "passthrough" || b.lookupBindingInput(binding, bindingFlow, condition.FieldBinding.BindingQueryPath).Kind == "binding"
 			if bindingHasNoRowValueIdentity(bindingFlow, binding, b.budget) {
 				condition.SourceField = ""
 			} else if condition.IsComputed {
-				sources := b.bindingSources
-				if bindingFlow != b.flow {
-					sources = b.extractor.bindingContext.session.bindingSources[bindingFlow]
-				}
 				if sourceField, found := sources[binding.ID]; found {
 					condition.SourceField = sourceField
 				} else {

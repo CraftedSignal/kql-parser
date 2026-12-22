@@ -161,7 +161,16 @@ func (b *kqlDataflowBuilder) publishExplicitOutputs(stage *DataflowStage, input 
 		} else {
 			id = b.addBinding(stage, out.field, out.kind, out.expression, input)
 		}
-		if out.scalar {
+		noRowSource := out.scalar
+		if out.kind == "passthrough" {
+			ref := b.lookupValue(input, out.field)
+			if ref.Kind == "binding" {
+				owner, upstream, sources := b.bindingOwnerAndSources(ref)
+				hint, present := sources[upstream.ID]
+				noRowSource = bindingHasNoRowValueIdentity(owner, upstream, b.budget) || present && hint == ""
+			}
+		}
+		if noRowSource {
 			b.budget.reserveMetadataStrings(1, id)
 			b.bindingSources[id] = ""
 		}
