@@ -114,7 +114,7 @@
     "make_series_real_bounds_lineage_test.go": "4b9aea9a8452d91e55ab876c3605a54381c05829a6cdea33ae6e6dbe945e3b59",
     "make_series_real_step_lineage_test.go": "fe9ad7bb29cec2f39d59b18f9bf1292f6ba96c030a06b2db9752b2c8e517598f",
     "make_series_multiple_group_lineage_test.go": "b688ea16357493f104230db735139ce97d1b0db32075025a5429664e928fabfd",
-    "make_series_arithmetic_group_lineage_test.go": "19ccefc30d9d45bf06eb332d40f0b6bdc018c30866f8155dae67e506f6fc2d80"
+    "make_series_arithmetic_group_lineage_test.go": "8d460daec6e77de00f8c800ccfacb7aa3d2133a898b35573178aa6f6581ee2a3"
   },
   "capabilities": [
     {
