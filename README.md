@@ -327,9 +327,14 @@ Direct datatable roots retain their authored source before documentation-preambl
 heuristics, including compact constructor syntax, leading or internal comments
 and multiline continuations. This uses the existing constructor prefix/trivia
 boundary shared with externaldata; it adds no constructor row-value guarantee.
-Explicit documentation-wrapper selection remains a separate path. Its physical
-source inventory can still expose a normalized datatable surrogate; this bounded
-root-preservation change does not certify that independent inventory channel.
+The 34 frozen documentation-constructor inventory cases retain physical sources
+by authored occurrence across standalone/inline Query markers, Unicode/CRLF,
+leading lets, unused functions and join children. Generated datatable/externaldata
+surrogates are withheld individually; separately authored tables named
+DatatableResult or ExtDataResult remain physical. Six projected constructors
+also retain ordered X:long/project ownership and the existing positive equality
+binding and legacy expression hint. Structural inventory does not admit
+unsupported schemas or certify rows, URI retrieval, types or backend execution.
 
 The step must be one native grammar duration literal with a nonzero digit:
 documented short units `d`, `h`, `m`, `s`, `ms`, `tick(s)`, `microsecond(s)`, or

@@ -595,8 +595,8 @@ func hasSourceOperatorPrefix(text, keyword string) bool {
 // Exact copied pieces preserve unrelated occurrences even when their spelling
 // equals a wildcard-stripped table. Synthetic overlapping pieces are withheld
 // conservatively; they cannot establish independent authored table identity.
-func (s *sourcePatternScan) normalizedQuery(text string, mapped *kqlMappedSource) string {
-	if len(s.spans) == 0 && len(s.wrappers) == 0 {
+func (s *sourcePatternScan) normalizedQuery(text string, mapped *kqlMappedSource, constructorSpans ...kqlByteSpan) string {
+	if len(s.spans) == 0 && len(s.wrappers) == 0 && len(constructorSpans) == 0 {
 		return text
 	}
 	if mapped == nil || mapped.Original != s.original || mapped.Text != text {
@@ -613,6 +613,16 @@ func (s *sourcePatternScan) normalizedQuery(text string, mapped *kqlMappedSource
 	s.budget.reserveWork(len(text))
 	s.budget.reserveMetadata(1, len(text))
 	masked := make([]bool, len(text))
+	// These spans already address the same extractor's normalized byte space;
+	// retain the identity/reachability guard above before consuming them.
+	for _, span := range constructorSpans {
+		s.budget.step()
+		checkedKQLSpan(span, text)
+		s.budget.reserveWork(span.End - span.Start)
+		for i := span.Start; i < span.End; i++ {
+			masked[i] = true
+		}
+	}
 	at := 0
 	for _, piece := range mapped.Pieces {
 		s.budget.step()
@@ -731,6 +741,7 @@ func sourceSelectorsPossible(tokens []antlr.Token, budget *parseBudget) bool {
 
 type sourceInventoryContext struct {
 	mapped              *kqlMappedSource
+	constructorSpans    []kqlByteSpan
 	tokens              []antlr.Token
 	selectedTokens      []antlr.Token
 	selectors           *sourcePatternScan

@@ -48,14 +48,13 @@ func TestDatatableRootPreamblePublicAndJSON(t *testing.T) {
 	cases := []struct {
 		name, query, constructor string
 		sources                  []string
-		inventoryUnproved        bool
 	}{
-		{"compact-root", "datatable(X:long)[1] | project One=X, Two=X, Three=X\n| where One == 1", "datatable(X:long)[1]", []string{}, false},
-		{"block-trivia-root", "datatable/* ctor */(X:long)[1] | project One=X, Two=X, Three=X\n| where One == 1", "datatable/* ctor */(X:long)[1]", []string{}, false},
-		{"leading-trivia-root", "/* root */ datatable(X:long)[1] | project One=X, Two=X, Three=X\n| where One == 1", "datatable(X:long)[1]", []string{}, false},
-		{"line-trivia-root", "datatable // ctor\n(X:long)[1] | project One=X, Two=X, Three=X\n| where One == 1", "datatable // ctor\n(X:long)[1]", []string{}, false},
-		{"explicit-documentation", "Description: Demonstrates generated columns.\nQuery:\ndatatable(X:long)[1] | project One=X, Two=X, Three=X\n| where One == 1", "datatable(X:long)[1]", []string{}, true},
-		{"identifier-prefix-control", "datatableCatalog | project One=X, Two=X, Three=X\n| where One == 1", "", []string{"datatableCatalog"}, false},
+		{"compact-root", "datatable(X:long)[1] | project One=X, Two=X, Three=X\n| where One == 1", "datatable(X:long)[1]", []string{}},
+		{"block-trivia-root", "datatable/* ctor */(X:long)[1] | project One=X, Two=X, Three=X\n| where One == 1", "datatable/* ctor */(X:long)[1]", []string{}},
+		{"leading-trivia-root", "/* root */ datatable(X:long)[1] | project One=X, Two=X, Three=X\n| where One == 1", "datatable(X:long)[1]", []string{}},
+		{"line-trivia-root", "datatable // ctor\n(X:long)[1] | project One=X, Two=X, Three=X\n| where One == 1", "datatable // ctor\n(X:long)[1]", []string{}},
+		{"explicit-documentation", "Description: Demonstrates generated columns.\nQuery:\ndatatable(X:long)[1] | project One=X, Two=X, Three=X\n| where One == 1", "datatable(X:long)[1]", []string{}},
+		{"identifier-prefix-control", "datatableCatalog | project One=X, Two=X, Three=X\n| where One == 1", "", []string{"datatableCatalog"}},
 	}
 	if len(cases) != 6 {
 		t.Fatal("supplemental population changed")
@@ -67,8 +66,7 @@ func TestDatatableRootPreamblePublicAndJSON(t *testing.T) {
 				if len(v.errors) != 0 || v.flow == nil || !v.flow.Complete || len(v.flow.Diagnostics) != 0 {
 					t.Fatal("datatable root lost complete public ownership")
 				}
-				// Wrapper inventory remains independently unproved; desired [] and observed failure are retained.
-				if !tc.inventoryUnproved {
+				{
 					if len(o.sources) != len(tc.sources) {
 						t.Fatalf("physical source inventory: %v", o.sources)
 					}
