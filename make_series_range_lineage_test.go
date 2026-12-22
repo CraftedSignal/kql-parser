@@ -344,6 +344,9 @@ func rangeSeriesBoundaryCases() []rangeSeriesCase {
 
 func rangeSeriesCheck(t *testing.T, tc rangeSeriesCase) {
 	t.Helper()
+	if identifierStepSeriesCheckPromotion(t, tc.query) {
+		return
+	}
 	if mainBoundsSeriesCheckPromotion(t, tc.query) || arithmeticSeriesCheckPromotion(t, tc.query) {
 		return
 	}
