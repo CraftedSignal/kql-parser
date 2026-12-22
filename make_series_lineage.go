@@ -8,8 +8,8 @@ import (
 
 const makeSeriesCommand = "make-series"
 
-// makeSeriesPlan keeps authored metric inputs in argument order. Only count()
-// has no inputs; every present name is validated independently before admission.
+// makeSeriesPlan keeps authored metric field inputs in argument order. Count()
+// and numeric-only expressions have none; every name is proved before admission.
 type makeSeriesPlan struct {
 	outputs      []explicitOutput
 	callee       string
@@ -47,8 +47,23 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 	}
 	plan.callee = tokens[3].GetText()
 	close := 0
+	arithmetic := false
 	switch plan.callee {
-	case "sum", "min", "max", "avg", "dcount", "stdev", "variance", "variancep", "countif":
+	case "sum", "min", "max", "avg", "dcount", "stdev", "variance", "variancep":
+		if !kind(3, KQLLexerIDENTIFIER) {
+			return plan, false
+		}
+		close = matchingParen(tokens, 4, budget)
+		if close < 0 {
+			return plan, false
+		}
+		var valid bool
+		plan.metricInputs, valid = makeSeriesArithmeticInputs(tokens, 5, close, name, budget)
+		if !valid {
+			return plan, false
+		}
+		arithmetic = true
+	case "countif":
 		if !kind(3, KQLLexerIDENTIFIER) || !kind(6, KQLLexerRPAREN) {
 			return plan, false
 		}
@@ -67,16 +82,18 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 		return plan, false
 	}
 	budget.reserveMetadataStrings(0, plan.callee)
-	// The admitted shapes have zero, one or two direct-column arguments. Keep
-	// repeated authored occurrences and prove each role against the same input.
-	for i := 5; i < close; i += 2 {
-		budget.step()
-		input, ok := name(i)
-		if !ok || input == "" {
-			return plan, false
+	// Other branches retain their exact zero/one/two direct-column arities.
+	// Every repeated occurrence is proved against the same actual input.
+	if !arithmetic {
+		for i := 5; i < close; i += 2 {
+			budget.step()
+			input, ok := name(i)
+			if !ok || input == "" {
+				return plan, false
+			}
+			budget.reserveMetadataStrings(0, input)
+			plan.metricInputs = appendTemporary(plan.metricInputs, budget, input)
 		}
-		budget.reserveMetadataStrings(0, input)
-		plan.metricInputs = appendTemporary(plan.metricInputs, budget, input)
 	}
 	// Defaults and bounds affect values, not the finite output-name inventory.
 	// Only exact authored zero and two bare bound names are admitted here;

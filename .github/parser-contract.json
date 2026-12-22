@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "8bbb52941334592aa3169c7eb587aef5a9760ef20c6ae2b1e4e96d406ccc2219",
+    "README.md": "938ea5fade9f289e070cc7609cdc9feddae658b433e2800693d9f81e0325a91d",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -19,7 +19,7 @@
     "union_expression_completeness_test.go": "6780b3cc7c47a201b49013ebacdd5822af44e948c9237edd13fcf4d415d72212",
     "parse_where_expression_completeness_test.go": "809ffb17b7c0ac696b790b3a719b1957b0217ced566935e7a9fb542429b0b101",
     "fuzz_failure_test.go": "5e5571cea7728bed2259bdf1e58c181e73df3a7f4503c43cd49963608b4115c6",
-    "fuzz_test.go": "a1e126d315c8d61b18a88cdd5cc2398dbe67073b06ddc2a7d710ddb4e44895f9",
+    "fuzz_test.go": "907f2e5351cc278db29f22282d79a65fe683adf0e2e86c83745e9959af5b0a10",
     "let_opaque_dependency_test.go": "2d29ac0add8af0da5b8c10dd376eb23862163495e896b72bf9691558c4f25b9b",
     "docs/superpowers/specs/2026-12-12-invocation-dataflow.md": "35147c4f96b85869ab60c0dc5cf6de33187ad3d8fa05cd138c9b710f2c49db8d",
     "invocation_api_contract_test.go": "59015f1ff9853f0c5251c634d765ad5e3af529ac9516518a6174271e196571a9",
@@ -71,18 +71,18 @@
     "search_binding_r1_roles_test.go": "aa3d65564d13032d42c8f1c363e25e2fc6101a05db27bbd842b22d7b9e1cf027",
     "search_binding_roles.go": "ef6783c4f073f24c1aeba59fbd3dd35b08902cb288640b4ef401c4377d365580",
     "extend_scalar_source_test.go": "a60d2e5d321876ceef28bc9327b5703d8d6afee8453e79977ee2590c3d36dd61",
-    "make_series_lineage.go": "31c292bc1356d99412d60df393ff5c4be79ee50348da8747d68e1dc3abd6710e",
-    "make_series_lineage_test.go": "aee23395f280d0035a29886ef7ab90a5dd383245c0f62ff0e2108561e45fc155",
+    "make_series_lineage.go": "c638755041a9886448a74a56a6da75dbf34b7189b768fcc7bb2a9ed64d4e64aa",
+    "make_series_lineage_test.go": "d2b0f72e667f241000d83a270304d100d94117daaaf1ed35ded17eaa49a47151",
     "dataflow.go": "ad1f5d13bc7e2a815025443663834717f8941428b6f350478e90400caad2d8a4",
     "make_series_ownership_test.go": "0f67e40efc8f3d677038a4f0bf8ea3293ae598cc626cacb72127de6a89cc8fe6",
     "make_series_count_lineage_test.go": "479901b23a9e7503ed9e7cfd16d970a5eeb605c3305caecb475433a9590c7877",
-    "make_series_extrema_lineage_test.go": "dad6aecb8b6942fc537664a9a34b1a4290aa425e72e1a4a232d72ceadde7842b",
-    "make_series_avg_lineage_test.go": "737396b0e217fc799882c4046f284c8c1304866442bd8ceffe936ad7ce4cf1c3",
-    "make_series_numeric_lineage_test.go": "3a70581a534b2600f12f3bb409e7f90e8e3b0c0685b59204b6400e2f22ddde5a",
+    "make_series_extrema_lineage_test.go": "750d5cf8a34f74bd11e0827ca7c4cb82644ab90ecfaf21bbca20f0a2e50ef710",
+    "make_series_avg_lineage_test.go": "195d7a6f5fa0629f1a46128273967a9a26cdf57a909232cd5275fa067b3697e1",
+    "make_series_numeric_lineage_test.go": "36924c20f53df066074a475e8f1d6b94a5a4585fe5f08ded993ba3f83aca15f7",
     "make_series_countif_lineage_test.go": "60e2fbe53bbb57c968ceff0e56bb649a67fe4cea307fc275f80724e983850e80",
     "make_series_conditional_lineage_test.go": "c9131f136640c8817a261aa4062f7db7c62ac4aa7051c839f8e2eef36620ab0a",
     "make_series_statistical_conditional_lineage_test.go": "6644b3bbe7f3c91c04fbdfa32977a1f57149d99c6cd5fcc928cfaa891b9b2509",
-    "make_series_range_lineage_test.go": "53545fc321715184a78e7050e4e87b713bd5a3745a698aad529000e262e9d882",
+    "make_series_range_lineage_test.go": "2edf6c9e89c3e2aebea774a9c4f6bb2985eb4572bfabafa5acf32383cae71e64",
     "mv_expand_lineage.go": "9f11aa0df36208c76f792f75fc24c3d5943f5acf93c244ca3e74da7d6613a8f7",
     "mv_expand_lineage_test.go": "a3eb2dd7fb66883a808758f99292c8bfeb36094c5564995e313e1eb0cde88240",
     "mv_expand_quoted_test.go": "b38b70e230a2364b3486c74005f4ba7060f94c37409099bd96998bb6ba326a67",
@@ -99,7 +99,9 @@
     "constructor_tokens.go": "4ef88afe0f37f66f137f1b0a69d45658a2497aafc7000aa61d12fb717d9857be",
     "membership_source.go": "431fffed7833c357c47d8bed3481aaa24bc16246f2c9713c1fc3b298093167b4",
     "datasource_patterns.go": "4e43cec2cdef4c95cc8a96cdaba5c94105e0965c40a7206f02474deb1aa5ee69",
-    "datatable_schema_comment_test.go": "a4c809e35d12e5d039f2fdefc34db00b25a683ef6d73834a44e2b48d5705f634"
+    "datatable_schema_comment_test.go": "a4c809e35d12e5d039f2fdefc34db00b25a683ef6d73834a44e2b48d5705f634",
+    "make_series_arithmetic.go": "7ec51f31bf5e94f5f4bf53b3ba2a2bb549aea21d9376ef2cd57bc16df8ea2788",
+    "make_series_arithmetic_lineage_test.go": "92b3f0dd4d35eb094ec61435b948ead03fffa63189c72d12d475c91aa154fa2c"
   },
   "capabilities": [
     {
@@ -370,9 +372,9 @@
     },
     {
       "id": "kql.stage-lineage",
-      "contract": "Dataflow completeness describes represented stage and field lineage, separately from predicate completeness and query execution. Supported distinct named outputs retain authored order and input ownership; standalone * retains the field environment. Explicit extend scalar-reference assignments with proved closed-input row absence have no row SourceField; known row columns retain precedence and unresolved/open roles retain their prior attribution. Bounded make-series syntax with one explicit sum(direct input-column), min(direct input-column), max(direct input-column), avg(direct input-column), dcount(direct input-column), stdev(direct input-column), variance(direct input-column), variancep(direct input-column), countif(direct predicate column), sumif(direct value-column,direct predicate-column), avgif(direct value-column,direct predicate-column), minif(direct value-column,direct predicate-column), maxif(direct value-column,direct predicate-column), dcountif(direct value-column,direct predicate-column), varianceif(direct value-column,direct predicate-column), variancepif(direct value-column,direct predicate-column), or zero-argument count() alias, a direct input-column axis, an authored positive documented duration literal and optional one bare direct-column group or explicit direct-column group alias uses project/assignment output ownership in group, metric, axis order. Count has no metric column leaf but retains actual upstream rowset input ownership; downstream binding references have no physical-row SourceField hint. Selected-callee lexical ambiguity, unsupported argument/name tokens and all other excluded forms remain wholly opaque. The numeric callees establish only lineage, not distinct counts, statistical values/formulas, accuracy, coercion or null/missing behavior. Countif retains its one direct column input; predicate truth, Boolean type inference, count values, arrays, coercion, null/missing behavior, bins and backend execution remain outside the guarantee. The seven two-argument conditional aggregates retain both authored arguments in exact Expression order, including repeated occurrences, with each required to be a genuine nonempty direct row-column reference in the actual upstream InputScopeID before any output publication. No public per-argument leaf array is introduced. Numeric value and Boolean predicate compatibility are caller preconditions; type inference, predicate truth, aggregate values and backend validity are not established. New downstream coverage remains positive equality with grouped AND/OR. General value/predicate expressions stay opaque. The optional dcountif accuracy argument stays excluded. Repeated value/predicate names establish source shape only, not numeric/Boolean compatibility. Statistical conditional support adds no statistics/formulas/accuracy, null/missing behavior, arrays/binning, backend execution or whole-population correctness guarantee. Negation, inequality and other operators gain no guarantee. Optional exact default=0 and main on Axis step Duration or alternate on Axis in range(StartName,StopName,Duration) share the same bounded field inventory. Range bounds are bare names with valid compatible scalar bound values as caller preconditions; bound lexical roles/types/values are not proved. Exact authored alternate source is retained: inclusive alternate stop and different bin alignment do not establish main/alternate equivalence. Bounds/defaults add no output bindings, row inputs or filter leaves. All metric/axis/group row inputs must pass the existing same-actual-upstream ownership proof atomically before any output publication. Other default values, inline bound expressions/literals, main explicit bounds, options, automatic metrics, multiple groups/metrics and computed row inputs remain excluded. Bounded mv-expand and legacy mvexpand direct-column items with optional distinct aliases and per-item scalar typeof source clauses retain ordered assignment outputs sharing one actual upstream InputScopeID; all sibling inputs are proved before publication and unexpanded bindings retain their identities through inheritance. Supported kind=bag|array or bagexpansion=bag|array, optional item index alone or after kind, and positive decimal literal limit remain exact authored source. Index is appended with empty Expression; known upstream/index-output collisions stay opaque, while unknown open-schema collision absence is a caller precondition. Types remain source assertions with no inferred DeclaredType metadata. Expanded/index outputs have no physical-row SourceField, including invocation body paths. Unsupported scalar/computed/member/indexed/absent/ambiguous/duplicate/malformed forms stay wholly opaque. Header/options/type/index/limit inputs add no predicates; downstream coverage remains positive equality grouped AND/OR. Exact legacy source is retained without asserting modern/legacy execution equivalence. Known index-name collision detection includes visible active tabular-formal declarations even when the unchanged row reference resolves through an open actual as input. Existing removal/closed-scope lookup stops and foreign reference ownership are preserved; an omitted or previously removed formal name does not create a blanket index-output ban. This internal declared-name fact adds no public schema inference.",
+      "contract": "Dataflow completeness describes represented stage and field lineage, separately from predicate completeness and query execution. Supported distinct named outputs retain authored order and input ownership; standalone * retains the field environment. Explicit extend scalar-reference assignments with proved closed-input row absence have no row SourceField; known row columns retain precedence and unresolved/open roles retain their prior attribution. Bounded make-series syntax with one explicit sum(bounded arithmetic expression), min(bounded arithmetic expression), max(bounded arithmetic expression), avg(bounded arithmetic expression), dcount(bounded arithmetic expression), stdev(bounded arithmetic expression), variance(bounded arithmetic expression), variancep(bounded arithmetic expression), countif(direct predicate column), sumif(direct value-column,direct predicate-column), avgif(direct value-column,direct predicate-column), minif(direct value-column,direct predicate-column), maxif(direct value-column,direct predicate-column), dcountif(direct value-column,direct predicate-column), varianceif(direct value-column,direct predicate-column), variancepif(direct value-column,direct predicate-column), or zero-argument count() alias, a direct input-column axis, an authored positive documented duration literal and optional one bare direct-column group or explicit direct-column group alias uses project/assignment output ownership in group, metric, axis order. Count has no metric column leaf but retains actual upstream rowset input ownership; downstream binding references have no physical-row SourceField hint. Selected-callee lexical ambiguity, unsupported argument/name tokens and all other excluded forms remain wholly opaque. The numeric callees establish only lineage, not distinct counts, statistical values/formulas, accuracy, coercion or null/missing behavior. Countif retains its one direct column input; predicate truth, Boolean type inference, count values, arrays, coercion, null/missing behavior, bins and backend execution remain outside the guarantee. The seven two-argument conditional aggregates retain both authored arguments in exact Expression order, including repeated occurrences, with each required to be a genuine nonempty direct row-column reference in the actual upstream InputScopeID before any output publication. No public per-argument leaf array is introduced. Numeric value and Boolean predicate compatibility are caller preconditions; type inference, predicate truth, aggregate values and backend validity are not established. New downstream coverage remains positive equality with grouped AND/OR. General conditional value/predicate expressions stay opaque. The optional dcountif accuracy argument stays excluded. Repeated value/predicate names establish source shape only, not numeric/Boolean compatibility. Statistical conditional support adds no statistics/formulas/accuracy, null/missing behavior, arrays/binning, backend execution or whole-population correctness guarantee. Negation, inequality and other operators gain no guarantee. Optional exact default=0 and main on Axis step Duration or alternate on Axis in range(StartName,StopName,Duration) share the same bounded field inventory. Range bounds are bare names with valid compatible scalar bound values as caller preconditions; bound lexical roles/types/values are not proved. Exact authored alternate source is retained: inclusive alternate stop and different bin alignment do not establish main/alternate equivalence. Bounds/defaults add no output bindings, row inputs or filter leaves. All metric/axis/group row inputs must pass the existing same-actual-upstream ownership proof atomically before any output publication. Other default values, inline bound expressions/literals, main explicit bounds, options, automatic metrics, multiple groups/metrics, computed axes/groups and other unrepresented row inputs remain excluded. Bounded mv-expand and legacy mvexpand direct-column items with optional distinct aliases and per-item scalar typeof source clauses retain ordered assignment outputs sharing one actual upstream InputScopeID; all sibling inputs are proved before publication and unexpanded bindings retain their identities through inheritance. Supported kind=bag|array or bagexpansion=bag|array, optional item index alone or after kind, and positive decimal literal limit remain exact authored source. Index is appended with empty Expression; known upstream/index-output collisions stay opaque, while unknown open-schema collision absence is a caller precondition. Types remain source assertions with no inferred DeclaredType metadata. Expanded/index outputs have no physical-row SourceField, including invocation body paths. Unsupported scalar/computed/member/indexed/absent/ambiguous/duplicate/malformed forms stay wholly opaque. Header/options/type/index/limit inputs add no predicates; downstream coverage remains positive equality grouped AND/OR. Exact legacy source is retained without asserting modern/legacy execution equivalence. Known index-name collision detection includes visible active tabular-formal declarations even when the unchanged row reference resolves through an open actual as input. Existing removal/closed-scope lookup stops and foreign reference ownership are preserved; an omitted or previously removed formal name does not create a blanket index-output ban. This internal declared-name fact adds no public schema inference. The eight nonconditional arithmetic forms accept one fully consumed token expression with genuine decoded row-column occurrences, native integer/long/real/hexadecimal numeric literals, unary +/-, binary + - * / %, and balanced parentheses. Numeric-only arithmetic is included; every field occurrence passes existing explicitReference same-actual-input proof before atomic publication, preserving symbolic open inputs and row-binding precedence. Exact authored expressions/repeated occurrences are retained without a new public dependency array. Duration operands including 1.25m, constructor calls, strings/Boolean/null/member/index/comparison/Boolean expressions remain excluded. Ten exact retained historical arithmetic queries now assert independently frozen owned outputs; their old unsupported histories remain immutable. The original nine incorrectly positive m-duration cases retain IDs/queries as opaque rejections after independent primary/source correction, and a separate real-only positive seed retains numeric-only ownership. No math, type/range/coercion, row/array value or backend execution is established.",
       "declared_status": "partial",
-      "doc_ref": "README.md; docs/superpowers/specs/2026-12-12-invocation-dataflow.md; docs/superpowers/specs/2026-12-12-constructor-lineage.md; README.md (bounded authored default/range/bare-group lineage)",
+      "doc_ref": "README.md; docs/superpowers/specs/2026-12-12-invocation-dataflow.md; docs/superpowers/specs/2026-12-12-constructor-lineage.md; README.md (bounded authored default/range/bare-group lineage); README.md (bounded make-series arithmetic operand lineage)",
       "evidence": [
         {
           "path": "scalar_scope_conformance_test.go",
@@ -467,7 +469,7 @@
         {
           "path": "make_series_lineage_test.go",
           "symbol": "TestMakeSeriesLineageUnsupported",
-          "what_it_asserts": "Original one-change syntax/role/name/duration rows are retained verbatim. Exact default=0 and bare-group rows now assert independently frozen positive inventories; all remaining unsupported neighbors preserve accepted opaque incomplete output with no partial bindings."
+          "what_it_asserts": "Original one-change syntax/role/name/duration rows are retained verbatim. Exact default=0, bare-group and later root-licensed sum(V * 2) rows now assert independently frozen positive inventories; all remaining unsupported neighbors preserve accepted opaque incomplete output with no partial bindings."
         },
         {
           "path": "make_series_lineage_test.go",
@@ -537,7 +539,7 @@
         {
           "path": "make_series_extrema_lineage_test.go",
           "symbol": "TestMakeSeriesExtremaLineageExcludedAndJSON",
-          "what_it_asserts": "Thirty-four independently frozen excluded call/name/step/role fixtures require no supported authoritative series publication: accepted syntax stays opaque/incomplete with empty inventories and an owned diagnostic; syntax rejection stays diagnostic. This does not claim every fixture is accepted."
+          "what_it_asserts": "All thirty-four original rows retain IDs/queries. The exact min(V+1) and max(V+1) rows now assert independently frozen owned arithmetic output under explicit later promotion; all other boundary assertions retain opaque/diagnostic behavior without partial publication."
         },
         {
           "path": "make_series_extrema_lineage_test.go",
@@ -562,7 +564,7 @@
         {
           "path": "make_series_avg_lineage_test.go",
           "symbol": "TestMakeSeriesAvgLineageExcludedAndJSON",
-          "what_it_asserts": "Twenty-seven independently authored boundary rows retain their exact query IDs; exact default=0 now asserts its admitted inventory. The other twenty-six exclusions distinguish grammar-accepted opaque/incomplete stages with no partial output inventory from deliberately malformed syntax with diagnostics, including ambiguous selected callees, non-column arguments, unsupported options/range/names and lexical roles across extraction/semantic DTOs and typed JSON."
+          "what_it_asserts": "Twenty-seven independently authored boundary rows retain their exact query IDs; exact default=0 and later explicitly promoted computed-argument row now assert independently frozen admitted inventories. The other twenty-five exclusions distinguish grammar-accepted opaque/incomplete stages with no partial output inventory from deliberately malformed syntax with diagnostics, including ambiguous selected callees, non-column arguments, unsupported options/range/names and lexical roles across extraction/semantic DTOs and typed JSON."
         },
         {
           "path": "make_series_numeric_lineage_test.go",
@@ -582,7 +584,7 @@
         {
           "path": "make_series_numeric_lineage_test.go",
           "symbol": "TestMakeSeriesNumericLineageExcludedAndJSON",
-          "what_it_asserts": "Twenty-seven boundary rows per numeric callee retain their exact query IDs; each exact default=0 row now asserts its admitted inventory. The other twenty-six exclusions per callee distinguish grammar-accepted opaque/incomplete output with no partial bindings from malformed syntax diagnostics, including overloads, selected callee shadows and unsupported expressions/options/names across extraction/semantic DTOs and typed JSON."
+          "what_it_asserts": "Twenty-seven boundary rows per numeric callee retain their exact query IDs; each exact default=0 and later explicitly promoted computed-argument row now assert independently frozen admitted inventories. The other twenty-five exclusions per callee distinguish grammar-accepted opaque/incomplete output with no partial bindings from malformed syntax diagnostics, including overloads, selected callee shadows and unsupported expressions/options/names across extraction/semantic DTOs and typed JSON."
         },
         {
           "path": "make_series_countif_lineage_test.go",
@@ -642,7 +644,7 @@
         {
           "path": "make_series_range_lineage_test.go",
           "symbol": "TestMakeSeriesRangeLineagePublicAndJSON",
-          "what_it_asserts": "The independently frozen281 exact source fixtures include204 combinations of17 existing aggregate arities, default absent/exact0, main/alternate named bounds and no/bare/aliased group, plus root/source-motivated ownership and excluded boundaries. Eight public APIs and typed JSON require exact authored Source/Expression, group/metric/axis inventory and immediately preceding actual input ownership; values/types/bins are not evaluated. Fourteen exact old exclusion queries retain their IDs and are deliberately promoted through independently frozen expected-output assertions; all other old rows/guards remain."
+          "what_it_asserts": "The independently frozen281 exact source fixtures include204 combinations of17 existing aggregate arities, default absent/exact0, main/alternate named bounds and no/bare/aliased group, plus root/source-motivated ownership and excluded boundaries. Eight public APIs and typed JSON require exact authored Source/Expression, group/metric/axis inventory and immediately preceding actual input ownership; values/types/bins are not evaluated. Fourteen exact old exclusion queries retain their IDs and are deliberately promoted through independently frozen expected-output assertions; two further exact arithmetic rows (computed-value and root-computed_metric) retain IDs/queries and now assert independently frozen owned output under later explicit promotion. All other old rows/guards remain."
         },
         {
           "path": "make_series_range_lineage_test.go",
@@ -713,13 +715,38 @@
           "path": "mv_expand_lineage_test.go",
           "symbol": "TestMVExpandLineageDeclaredFormalIndexCollision",
           "what_it_asserts": "The original640641a6 test prefix and all eight query spellings are retained. Modern and later explicitly promoted legacy function-body controls across eight APIs and typed JSON reach actual body ownership: declared/open and inherited-extend Idx collisions stay opaque, while omitted/removed names admit exact A/index assignments. Original failed R1 source freeze, RED and legacy exclusion adjudication remain historical evidence; this later repair does not rewrite them. No predicates, row values or backend validity are inferred."
+        },
+        {
+          "path": "make_series_arithmetic_lineage_test.go",
+          "symbol": "TestMakeSeriesArithmeticFinitePublicAndJSON",
+          "what_it_asserts": "Eight existing families across five operators and four reachable native numeric literal classes, plus eight retained 1.25m duration rejection rows, drive real public APIs and typed JSON with independently authored exact expression/output ordering and downstream binding ownership; no numeric evaluation."
+        },
+        {
+          "path": "make_series_arithmetic_lineage_test.go",
+          "symbol": "TestMakeSeriesArithmeticSourceAndOwnership",
+          "what_it_asserts": "Exact primary project Total, symbolic/closed/projected/quoted/trivia/repeated/unary/parenthesized/foreign-role fixtures preserve authored source, actual input and derived output identity. Original m-duration literal-only witness retains its ID/query as opaque after independent root correction, with failed V1 evidence archived."
+        },
+        {
+          "path": "make_series_arithmetic_lineage_test.go",
+          "symbol": "TestMakeSeriesArithmeticExcludedAndJSON",
+          "what_it_asserts": "Hidden unsupported operands, missing/opaque/scalar/ambiguous/foreign roles and unchanged callee/conditional/suffix boundaries require wholly opaque inventory or diagnostic syntax rejection without partial stage bindings across eight APIs and typed JSON."
+        },
+        {
+          "path": "make_series_arithmetic_lineage_test.go",
+          "symbol": "TestMakeSeriesArithmeticRealConstantSeed",
+          "what_it_asserts": "A separate real-only native fuzz seed has independently expected numeric-only source/output ownership; original duration seed is retained as a rejection control."
+        },
+        {
+          "path": "make_series_arithmetic_lineage_test.go",
+          "symbol": "TestMakeSeriesArithmeticResources",
+          "what_it_asserts": "Pre-canceled and tiny-work public extraction/semantic calls withhold conditions, dataflow and binding graph atomically; no phase-specific resource claim."
         }
       ],
       "evidence_strength": [
         "semantic",
         "shape"
       ],
-      "remaining_gap": "Constructor completeness describes declared column ownership, not general row-value syntax, constant/type validation, coercion or row evaluation. Unnamed print outputs and unrepresented constructor shapes remain opaque. General aggregation, join, multiplicity, ordering and backend semantics remain partial. Distinct computed automatic names, unresolved scalar roles, catalog validity, row deduplication and multiplicity remain outside represented field lineage. Make-series arrays, element/schema types, binning/range/domain validation, row/group evaluation, automatic names, general aggregates/options/expressions and backend execution remain unsupported. Token-shape positivity does not establish a valid backend duration. Mv-expand row values/count/order, cast/index values, element type inference, null/missing behavior, backend validity and execution remain unsupported. Compatible runtime inputs and open-schema collision validity are caller preconditions; simultaneous bagexpansion/item-index and general computed expansion stay excluded. The four retained legacy mvexpand function-body collision controls now reach body ownership under a later explicit promotion. Historical R1 failed expectations and post-RED exclusions remain immutable. The six retained local-datatable shadow controls now reach independently checked declaration/local-let/body/generated-column ownership under a later explicit promotion. Historical freezes/RED remain immutable; broader raw constructor payload and general function-body/backend execution are not established."
+      "remaining_gap": "Constructor completeness describes declared column ownership, not general row-value syntax, constant/type validation, coercion or row evaluation. Unnamed print outputs and unrepresented constructor shapes remain opaque. General aggregation, join, multiplicity, ordering and backend semantics remain partial. Distinct computed automatic names, unresolved scalar roles, catalog validity, row deduplication and multiplicity remain outside represented field lineage. Make-series arrays, element/schema types, binning/range/domain validation, row/group evaluation, automatic names, general aggregates/options/expressions outside the bounded arithmetic domain and backend execution remain unsupported. Token-shape positivity does not establish a valid backend duration. Mv-expand row values/count/order, cast/index values, element type inference, null/missing behavior, backend validity and execution remain unsupported. Compatible runtime inputs and open-schema collision validity are caller preconditions; simultaneous bagexpansion/item-index and general computed expansion stay excluded. The four retained legacy mvexpand function-body collision controls now reach body ownership under a later explicit promotion. Historical R1 failed expectations and post-RED exclusions remain immutable. The six retained local-datatable shadow controls now reach independently checked declaration/local-let/body/generated-column ownership under a later explicit promotion. Historical freezes/RED remain immutable; broader raw constructor payload and general function-body/backend execution are not established."
     },
     {
       "id": "kql.incomplete",

@@ -344,6 +344,9 @@ func rangeSeriesBoundaryCases() []rangeSeriesCase {
 
 func rangeSeriesCheck(t *testing.T, tc rangeSeriesCase) {
 	t.Helper()
+	if arithmeticSeriesCheckPromotion(t, tc.query) {
+		return
+	}
 	countifSeriesEach(t, tc.query, func(t *testing.T, o extremaObservation, value any) {
 		if tc.excluded {
 			extremaUnsupported(t, o, false)
