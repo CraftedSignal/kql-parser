@@ -340,6 +340,38 @@ conversion and insertion for a genuinely absent step remain unchanged. The reser
 source ownership support does not evaluate steps, bins, arrays, default fill,
 rows, null/missing behavior or backend execution. Downstream truth coverage
 remains positive equality with grouped AND/OR.
+A later bounded integer-step arm also retains one native `INT_NUMBER` or
+`LONG_NUMBER` token at the shared main/alternate step position. Its unsigned
+decimal spelling must contain a nonzero digit: `1`, `001`, `1L` and `1l` are
+source shapes; `0`, `00`, `0L` and `0l` stay excluded. This reuses the existing
+non-identifier spelling scan while preserving duration `M`/`y` guards and the
+identifier arm. Real, hexadecimal and decimal tokens, outer signs, parentheses,
+computed steps and numeric alternate bounds remain outside this extension.
+The nonzero spelling check establishes no runtime range, overflow, type,
+coercion or scalar compatibility. Valid compatible scalar-constant inputs and
+runtime domains remain caller preconditions; steps add no row input, output or
+predicate, and no bin/array/default-fill/row/null/missing/backend behavior is
+established. The existing seventeen callees, eight arithmetic families, defaults,
+bounds, selected-callee identity, actual/foreign row owners, finalizer, ordered
+closed outputs, atomic publication and empty physical-row hints remain intact.
+The integer-step suite retains 103 independently authored fresh cases (80 finite
+token/argument/suffix/default cells plus 23 supplementary cases), five exact
+historical source-owner promotions and 32 exclusions through eight public APIs
+and typed JSON. Original sum `integer_step`, range `numeric-step` and identifier
+`step-shape/8/main` plus `/range` queries, IDs, classification declarations,
+expected arrays and populations remain unchanged; complete-query equality routes
+those four rows to separate later ownership expectations. One additional exact
+quoted-name count history, `T | make-series ['project']=count() on X step 1 |
+where X==1`, receives independently authored axis-equality ownership expectations
+after the first shared integration exposed its old opaque-completeness
+assertion. That failed run remains retained evidence; the original print and
+invalid quoted-name controls stay unchanged. All five test files were frozen
+before repair checks. The original
+sum32, range281 and identifier63-positive/9-history/28-exclusion populations are
+preserved. Historical temporal-axis spellings assert source intent only, without
+claiming numeric-step runtime compatibility. Numeric-bound and reserved-`STEP`
+controls remain excluded. New truth coverage stays positive equality with grouped
+AND/OR.
 Default source such as `default=1.0`, `default=1L`, `default=0x10`, or
 `default=1e-2` preserves these same ownership rules across the existing seventeen
 callees and suffix forms. An exponent sign inside one real token is not a unary
