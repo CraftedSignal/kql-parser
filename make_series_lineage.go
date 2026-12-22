@@ -161,7 +161,7 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 			if strings.HasSuffix(step.GetText(), "M") || strings.HasSuffix(step.GetText(), "y") {
 				return plan, false
 			}
-		case KQLLexerTIMESPAN_LITERAL:
+		case KQLLexerTIMESPAN_LITERAL, KQLLexerINT_NUMBER, KQLLexerLONG_NUMBER:
 		default:
 			return plan, false
 		}

@@ -15,6 +15,9 @@ func TestQuotedPrintAndSeriesDeclarations(t *testing.T) {
 		if errors := Validate(q); len(errors) != 0 {
 			t.Fatalf("validate %q: %v", q, errors)
 		}
+		if integerStepSeriesCheckPromotion(t, q) {
+			continue
+		}
 		parsed, analyzed := ExtractConditions(q), AnalyzeQuery(q)
 		wantComplete := strings.HasPrefix(q, "print")
 		if len(parsed.Errors) != 0 || len(analyzed.Errors) != 0 || parsed.Dataflow == nil || analyzed.Dataflow == nil || parsed.Dataflow.Complete != wantComplete || analyzed.Dataflow.Complete != wantComplete || len(parsed.Conditions) != 1 || len(analyzed.Conditions) != 1 {
