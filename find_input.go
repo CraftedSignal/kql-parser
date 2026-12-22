@@ -149,7 +149,7 @@ func findSourceHasFilters(tokens []antlr.Token, bindings []LetStatement, limit i
 		if prev == KQLLexerPIPE && findStageMayHidePredicates(typ) || (prev == -1 || prev == KQLLexerLPAREN) && (typ == KQLLexerWHERE || typ == KQLLexerSEARCH || typ == KQLLexerPARSE_WHERE) {
 			return true
 		}
-		if prev == -1 || i+1 == unionLevels[depth] || prev == KQLLexerLPAREN && openSource || prev == KQLLexerCOMMA && unionLevels[depth] > 0 {
+		if prev == -1 || i+1 == unionLevels[depth] || prev == KQLLexerLPAREN && openSource || prev == KQLLexerCOMMA && unionLevels[depth] > 0 || findBareJoinSource(tokens, i, budget) {
 			if findOpaqueSourceCall(tokens, i, budget) {
 				return true
 			}
@@ -239,6 +239,47 @@ func findInputSourceName(tokens []antlr.Token, index int, budget *parseBudget) s
 		}
 	}
 	return ""
+}
+
+// findBareJoinSource identifies an unqualified table-name RHS immediately
+// before ON, after optional join/lookup kinds and hints. Nested parentheses in
+// hint expressions do not change which join operator owns the source.
+func findBareJoinSource(tokens []antlr.Token, index int, budget *parseBudget) bool {
+	if index < 0 || index >= len(tokens) {
+		return false
+	}
+	if typ := tokens[index].GetTokenType(); typ != KQLLexerIDENTIFIER && typ != KQLLexerQUOTED_IDENTIFIER {
+		return false
+	}
+	if nextDefaultTokenType(tokens, index, budget) != KQLLexerON || previousDefaultTokenType(tokens, index, budget) == KQLLexerDOT {
+		return false
+	}
+	depth := 0
+	for i := index - 1; i >= 0; i-- {
+		budget.step()
+		if tokens[i].GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		typ := tokens[i].GetTokenType()
+		switch typ {
+		case KQLLexerRPAREN:
+			depth++
+		case KQLLexerLPAREN:
+			if depth == 0 {
+				return false
+			}
+			depth--
+		case KQLLexerJOIN, KQLLexerLOOKUP:
+			if depth == 0 {
+				return previousDefaultTokenType(tokens, i, budget) == KQLLexerPIPE
+			}
+		case KQLLexerPIPE, KQLLexerSEMICOLON:
+			if depth == 0 {
+				return false
+			}
+		}
+	}
+	return false
 }
 
 // Join and lookup accept options before their parenthesized RHS. Stop at
