@@ -4695,6 +4695,39 @@ func stripNamedFunctionParams(query string, recorders ...*kqlSourceRecorder) str
 	return finishKQLRecorded(query, result, recorder)
 }
 
+// hasMakeSeriesStep recognizes the clause keyword without treating nested
+// arguments, quoted names, literals or comments as an authored step clause.
+func hasMakeSeriesStep(source string, budget *parseBudget) bool {
+	parens, brackets, braces := 0, 0, 0
+	seenOn := false
+	for _, token := range significantKQLTokens(searchTokens(source, budget), budget) {
+		budget.step()
+		switch token.GetTokenType() {
+		case KQLLexerLPAREN:
+			parens++
+		case KQLLexerRPAREN:
+			parens--
+		case KQLLexerLBRACKET:
+			brackets++
+		case KQLLexerRBRACKET:
+			brackets--
+		case KQLLexerLBRACE:
+			braces++
+		case KQLLexerRBRACE:
+			braces--
+		case KQLLexerON:
+			if parens == 0 && brackets == 0 && braces == 0 {
+				seenOn = true
+			}
+		case KQLLexerSTEP:
+			if seenOn && parens == 0 && brackets == 0 && braces == 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // normalizeMakeSeries handles make-series syntax variants:
 // 1. "in range(start, end, step)" -> "from start to end step step"
 // 2. Missing step -> add "step 1h"
@@ -4702,6 +4735,10 @@ func normalizeMakeSeries(query string, recorders ...*kqlSourceRecorder) string {
 	var recorder *kqlSourceRecorder
 	if len(recorders) != 0 {
 		recorder = recorders[0]
+	}
+	var budget *parseBudget
+	if recorder != nil {
+		budget = recorder.Budget
 	}
 	lowerQuery := kqlSyntaxView(query, recorders...)
 	var b strings.Builder
@@ -4788,7 +4825,7 @@ func normalizeMakeSeries(query string, recorders ...*kqlSourceRecorder) string {
 					}
 				}
 			}
-		} else if !strings.Contains(lowerClause, " step ") && !strings.Contains(lowerClause, "\nstep ") && !strings.Contains(lowerClause, "\tstep ") {
+		} else if !hasMakeSeriesStep(makeSeriesClause, budget) {
 			// No step clause found, add default step
 			// Find position after "on expression" to insert step
 			// Simple approach: find where to insert before | or end

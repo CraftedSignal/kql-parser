@@ -268,8 +268,9 @@ for exactly one explicit `Alias=sum(Expression)`, `Alias=min(Expression)`,
 `Alias=maxif(ValueColumn,PredicateColumn)`, `Alias=dcountif(ValueColumn,PredicateColumn)`,
 `Alias=varianceif(ValueColumn,PredicateColumn)`,
 `Alias=variancepif(ValueColumn,PredicateColumn)`, or zero-argument `Alias=count()`
-with a direct column axis, an authored positive duration literal, and optionally
-one direct bare `Column` group or explicit `GroupAlias=Column`. The metric may
+with a direct column axis, an authored positive duration literal or one ordinary
+native identifier step atom, and optionally one direct bare `Column` group or
+explicit `GroupAlias=Column`. The metric may
 have an optional default consisting of exactly one unsigned native integer,
 long, real or hexadecimal numeric token (including the existing `default=0`). Main `on Axis step Duration` permits
 independently optional `from` then `to` clauses before `step`; each bound is
@@ -314,7 +315,31 @@ including through an actual unaliased `project` passthrough. Existing private
 empty-hint ownership propagates across passthroughs; this does not change legacy
 authored-expression hints for direct assignment aliases such as `One=X`.
 Neither `project` nor `assignment` here asserts scalar values or row preservation.
-Defaults and range bounds add no output bindings, row inputs or filter leaves.
+Defaults, range bounds and step names add no output bindings, row inputs or
+filter leaves. Both main `step Interval` and alternate
+`in range(StartName,StopName,Interval)` retain one ordinary native identifier
+as authored source. Valid compatible scalar-constant step values, including any
+required positivity and domain properties, are caller preconditions. The name
+neither authenticates a declaration or scalar role nor proves a type or value;
+digits in an identifier do not prove positivity. Quoted names, expressions,
+calls, member/index access and the reserved `step` keyword remain excluded from
+this identifier arm. The existing duration-token guards remain unchanged.
+The identifier-step tests retain 63 fresh source cases (40 finite argument/
+suffix/default combinations and 23 supplementary cases), nine exact historical
+promotions and 28 exclusions. The original sum/count `scalar_step` and range
+`scalar-step` queries, IDs, classification declarations and populations remain
+unchanged; complete-query equality routes them to separate later ownership
+expectations. Six further exact avg/countif/numeric-family historical queries receive separate
+later ownership expectations through the same complete-query routing, preserving
+all original literals, IDs, flags and suite populations. The range `Duration`
+name gains no scalar-declaration or backend validity proof. Token-aware native
+clause recognition retains authored whitespace/comments after `step` without
+adding a second synthetic step; nested tokens, quoted names and literal/comment
+contents do not stand in for the clause keyword. Existing alternate range
+conversion and insertion for a genuinely absent step remain unchanged. The reserved-`STEP` historical control remains excluded. This
+source ownership support does not evaluate steps, bins, arrays, default fill,
+rows, null/missing behavior or backend execution. Downstream truth coverage
+remains positive equality with grouped AND/OR.
 Default source such as `default=1.0`, `default=1L`, `default=0x10`, or
 `default=1e-2` preserves these same ownership rules across the existing seventeen
 callees and suffix forms. An exponent sign inside one real token is not a unary

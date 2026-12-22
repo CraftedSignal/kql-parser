@@ -153,24 +153,28 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 		return plan, false
 	}
 	step := tokens[stepIndex]
-	switch step.GetTokenType() {
-	case KQLLexerTIMESPAN_SHORT:
-		if strings.HasSuffix(step.GetText(), "M") || strings.HasSuffix(step.GetText(), "y") {
+	// A bare name is source only. Compatible positive scalar-constant values
+	// remain caller preconditions; neither lexical identity nor value is proved.
+	if step.GetTokenType() != KQLLexerIDENTIFIER {
+		switch step.GetTokenType() {
+		case KQLLexerTIMESPAN_SHORT:
+			if strings.HasSuffix(step.GetText(), "M") || strings.HasSuffix(step.GetText(), "y") {
+				return plan, false
+			}
+		case KQLLexerTIMESPAN_LITERAL:
+		default:
 			return plan, false
 		}
-	case KQLLexerTIMESPAN_LITERAL:
-	default:
-		return plan, false
-	}
-	positive := false
-	for _, c := range step.GetText() {
-		budget.step()
-		if c >= '1' && c <= '9' {
-			positive = true
+		positive := false
+		for _, c := range step.GetText() {
+			budget.step()
+			if c >= '1' && c <= '9' {
+				positive = true
+			}
 		}
-	}
-	if !positive {
-		return plan, false
+		if !positive {
+			return plan, false
+		}
 	}
 	budget.reserveWork(len(source))
 	runes := []rune(source)
