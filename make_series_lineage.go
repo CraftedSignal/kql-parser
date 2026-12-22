@@ -15,6 +15,7 @@ type makeSeriesPlan struct {
 	callee       string
 	metricInputs []string
 	groupInputs  [][]string
+	binGroup     bool
 }
 
 // makeSeriesOutputs proves only an authored finite output-name inventory. It
@@ -216,17 +217,25 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 			if kind(cursor, KQLLexerASSIGN) {
 				first = cursor + 1
 				cursor = first
-				// This arithmetic envelope has no internal commas. The shared
-				// helper rejects incomplete parentheses and every other form.
+				// Only top-level commas separate groups. Reuse the balanced
+				// parenthesis owner for arithmetic and the bounded bin call.
 				for cursor < len(tokens) && !kind(cursor, KQLLexerCOMMA) {
 					budget.step()
+					if kind(cursor, KQLLexerLPAREN) {
+						close := matchingParen(tokens, cursor, budget)
+						if close < 0 {
+							return plan, false
+						}
+						cursor = close
+					}
 					cursor++
 				}
 			}
-			inputs, valid := makeSeriesArithmeticInputs(tokens, first, cursor, name, budget)
+			inputs, bin, valid := makeSeriesGroupInputs(tokens, first, cursor, name, budget)
 			if !valid {
 				return plan, false
 			}
+			plan.binGroup = plan.binGroup || bin
 			plan.groupInputs = appendTemporary(plan.groupInputs, budget, inputs)
 			outputs = appendTemporary(outputs, budget, explicitOutput{field: group, kind: "assignment", expression: expression(first, cursor-1)})
 			if !kind(cursor, KQLLexerCOMMA) {
@@ -260,6 +269,11 @@ func (b *kqlDataflowBuilder) planMakeSeries(source, input string) ([]explicitOut
 	// change another aggregate's builtin identity.
 	if scalar, uncertain := b.lexicalScalar(plan.callee); scalar || uncertain {
 		return nil, false
+	}
+	if plan.binGroup {
+		if scalar, uncertain := b.lexicalScalar(makeSeriesBinCallee); scalar || uncertain {
+			return nil, false
+		}
 	}
 	proveInputs := func(names []string) bool {
 		for _, name := range names {

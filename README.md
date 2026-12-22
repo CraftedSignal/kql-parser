@@ -1777,7 +1777,8 @@ checkpoint exposed a no-op foreign corruption target caused by query-local scope
 IDs; a root-authorized harness repair uses the actual constructor's complete
 query-path/scope reference. Product and independent expectations were unchanged.
 
-Calls/binning, member/index access, automatic names, strings/Booleans/logical or
+Calls outside the bounded aliased `bin` source form below, member/index access,
+automatic names, strings/Booleans/logical or
 comparison group expressions, malformed spans, collisions, missing/scalar-only
 or opaque inputs and existing clause/callee restrictions remain excluded. Finite
 cases do not exhaust spellings or group lengths. Valid compatible numeric source
@@ -1790,3 +1791,26 @@ Corruption checks preserve each returned extraction or semantic DTO type through
 one shared typed clone helper. Every exact mutation subject must first pass the
 same caller guard, preventing semantic-tree normalization from making rejection
 vacuous. Embedded semantic-only operand mutations also preserve the flat leaves.
+
+### Bounded named bin make-series grouping
+
+An explicitly aliased complete lowercase unqualified native `bin` call with two
+positional arguments adds a bounded group source form. Each argument must consume
+the existing arithmetic token envelope; their decoded row occurrences retain
+argument order and repeats, while numeric constants and the callee add no row
+leaves. The shared parenthesis and argument owners distinguish internal commas
+from group separators. Only used `bin` calls require an unambiguous builtin lexical
+identity; scalar/function/tabular shadowing stays opaque, and unrelated names do
+not block the builtin. Every group, metric and axis row input resolves against
+the same actual upstream before atomic publication, retaining exact expressions,
+group/metric/axis order, collision checks and the common finalizer. Frozen facts
+cover 65 public cases (including 48 finite cells), one exact historical bin
+promotion, the original named local `T` constructor, three typed callers and 30
+exclusions through eight public APIs and typed JSON. Existing budget and pristine
+mutation guards are reused. The old 37 arithmetic-group exclusion literals and
+population remain intact, with only the exact prior bin query promoted. Nested
+calls, whole-call parentheses, around-call arithmetic, other/quoted/case-variant
+callees, automatic names, malformed or unproved inputs remain outside this arm.
+Compatible scalar values and schemas are caller preconditions. No grouping math,
+result type, bins, arrays, rows, default-fill, null/missing or backend execution is
+proved; downstream truth coverage remains positive equality grouped AND/OR.
