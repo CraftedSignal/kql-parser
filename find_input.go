@@ -149,7 +149,7 @@ func findSourceHasFilters(tokens []antlr.Token, bindings []LetStatement, limit i
 		if prev == KQLLexerPIPE && findStageMayHidePredicates(typ) || (prev == -1 || prev == KQLLexerLPAREN) && (typ == KQLLexerWHERE || typ == KQLLexerSEARCH || typ == KQLLexerPARSE_WHERE) {
 			return true
 		}
-		if prev == -1 || i+1 == unionLevels[depth] || prev == KQLLexerLPAREN && openSource || prev == KQLLexerCOMMA && unionLevels[depth] > 0 {
+		if prev == -1 || i+1 == unionLevels[depth] || prev == KQLLexerLPAREN && openSource || prev == KQLLexerCOMMA && unionLevels[depth] > 0 || prev == KQLLexerJOIN || prev == KQLLexerLOOKUP {
 			if findOpaqueSourceCall(tokens, i, budget) {
 				return true
 			}
