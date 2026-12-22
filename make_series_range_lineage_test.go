@@ -458,6 +458,9 @@ func TestMakeSeriesRangeLineagePublicAndJSON(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			if numericBoundsSeriesCheckPromotion(t, tc.query) {
+				return
+			}
 			if integerStepSeriesCheckPromotion(t, tc.query) {
 				return
 			}

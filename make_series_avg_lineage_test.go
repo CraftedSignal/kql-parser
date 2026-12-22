@@ -138,6 +138,9 @@ func TestMakeSeriesAvgLineageExcludedAndJSON(t *testing.T) {
 		{"unclosed-call", "T | make-series Mean=avg(V on TS step 1h", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if numericBoundsSeriesCheckPromotion(t, tc.query) {
+				return
+			}
 			if identifierStepSeriesCheckPromotion(t, tc.query) {
 				return
 			}

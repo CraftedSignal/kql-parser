@@ -186,7 +186,7 @@ func TestMakeSeriesStatisticalConditionalLineagePublicAndJSON(t *testing.T) {
 	if len(cases) != 169 {
 		t.Fatalf("frozen ordinary case count: %d", len(cases))
 	}
-	// Exact main-bound promotions use the shared independently frozen dispatcher.
+	// Exact main-bound and numeric-bound promotions use the shared frozen dispatchers.
 	conditionalSeriesCheckCases(t, cases)
 }
 

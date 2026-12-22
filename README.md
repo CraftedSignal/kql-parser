@@ -372,6 +372,40 @@ preserved. Historical temporal-axis spellings assert source intent only, without
 claiming numeric-step runtime compatibility. Numeric-bound and reserved-`STEP`
 controls remain excluded. New truth coverage stays positive equality with grouped
 AND/OR.
+A later numeric-bound source arm supersedes the earlier numeric-bound exclusion
+only for one unsigned native `INT_NUMBER` or `LONG_NUMBER` token, including zero,
+at optional main `FROM` then `TO` or alternate range start/end. The shared atom
+predicate retains ordinary names in both forms and native datetime literals only
+in main. Bounds do not use the step nonzero scan. Main ordering, exact three
+alternate arguments, step/duration/name policies, seventeen callees, eight metric
+arithmetic families, defaults, groups, actual/foreign row owners, finalizer,
+ordered closed outputs, atomic publication and empty physical-row hints remain
+unchanged. Bound/step atoms add no row leaves, outputs or filter conditions.
+
+The numeric-bound suite retains 65 independently authored fresh cases (32 finite
+single-position cells, eight both-bound class/layout combinations, 24
+supplementary cases and one preserved uppercase-name control), 16 exact
+historical promotions and 48 exclusions through
+eight public APIs and typed JSON using the existing owner oracle. The original
+64/16/48 facts and all ten tests were frozen before compiled RED and product.
+The first full run exposed a root fixture case error: uppercase `STEP` is an
+ordinary native identifier, while lowercase `step` is reserved. The root-corrected
+65/16/48 facts preserve that name as a separate positive control and use lowercase
+`step` for the exclusion. All ten tests were frozen again before focused repair;
+the original RED and failed full run remain evidence, without product/name-policy
+changes or a claim that original RED covered the correction. Nine original
+ordered literal streams, query bytes, IDs, classifications/flags, expected arrays
+and population guards remain intact. Complete-query equality alone routes the
+later histories, including two main FROM atom controls and fourteen alternate
+rows. Historical temporal axes prove authored intent only, without numeric-bound
+runtime compatibility. Real/hexadecimal/decimal tokens, outer signs,
+parentheses, calls/computed/general bounds, malformed ordering/arity and alternate
+datetime remain excluded. Valid compatible scalar-constant boundary and step
+values remain caller preconditions. No scalar name/identity/type/value/constancy,
+evaluation/order/range/overflow/domain/coercion, bin/array/row/default-fill,
+null/missing or backend guarantees follow. New truth coverage remains positive
+equality with grouped AND/OR.
+
 Default source such as `default=1.0`, `default=1L`, `default=0x10`, or
 `default=1e-2` preserves these same ownership rules across the existing seventeen
 callees and suffix forms. An exponent sign inside one real token is not a unary
