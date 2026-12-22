@@ -327,6 +327,9 @@ func TestMakeSeriesCountLineageOpaqueBoundariesAndJSON(t *testing.T) {
 		{"sum_empty_column", "T | make-series Series=sum(['']) on TS step 1h by GroupAlias=G"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if multipleGroupSeriesCheckPromotion(t, tc.query) {
+				return
+			}
 			if numericBoundsSeriesCheckPromotion(t, tc.query) {
 				return
 			}

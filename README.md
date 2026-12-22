@@ -1707,3 +1707,40 @@ including finite/nonzero representability, underflow and overflow. No scalar
 binding identity/evaluation/type/value/constancy/order/range/domain/coercion/
 compatibility, bin/array/row/default-fill/null/missing or backend guarantees
 follow. Truth remains positive equality with grouped AND/OR.
+
+
+### Bounded multiple-group make-series source lineage
+
+The existing `make-series` source owner additionally accepts a nonempty,
+comma-separated list of native column names or existing `name=name` aliases
+in either supported suffix layout. Each group reads the same actual upstream
+rowset independently; earlier aliases in the list do not become inputs to
+later groups. Repeated source columns under distinct aliases are supported.
+Decoded output names must remain distinct across every group, metric and axis.
+Outputs preserve authored group order followed by the unchanged metric and axis.
+The shared source planner, atomic actual-input proof and finalizer retain exact
+expressions, closed assignment ownership, foreign invocation identity and no
+physical-row `SourceField` hints. Temporary list growth and traversal consume the
+shared request budget.
+
+Independently frozen facts cover 95 fresh standard queries (including a finite
+64-case layout/order/alias-mask/metric core), three group-caller queries, nine
+exact historical queries and 35 exclusions across eight public APIs and typed
+JSON. Caller cases preserve ordered `project G,H`, typed string positive equality
+and authored grouped AND/OR on the same returned graph, including foreign series
+outputs. Original historical query bytes, IDs, classification declarations,
+expected arrays, populations and all six ordered literal streams remain intact;
+one complete-query equality dispatcher supplies their later source expectations.
+Resource checks distinguish full-request exact/one-less work and entry cancellation
+from direct source-owner/finalizer entry checks. Checked returned-graph caller and
+finalizer corruptions exercise the independent ownership guards.
+
+Malformed lists, computed/non-name members, decoded output collisions, missing or
+scalar-only closed inputs and unproved opaque actual owners remain excluded.
+Symbolic open row inputs retain their existing policy. Existing aggregate,
+argument, axis, default, boundary and step restrictions remain in force. Finite
+cases do not exhaust all spellings or group lengths. Valid compatible source
+schema and scalar values/domains remain caller preconditions. This establishes
+source inventory and ownership only: no grouping values, rows, arrays, binning,
+schema types, null/missing behavior, default filling or backend execution is
+proved. Truth coverage remains positive equality with grouped AND/OR only.
