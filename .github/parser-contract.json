@@ -654,7 +654,7 @@
         {
           "path": "make_series_range_lineage_test.go",
           "symbol": "TestMakeSeriesRangeLineagePublicAndJSON",
-          "what_it_asserts": "The independently frozen281 exact source fixtures include204 combinations of17 existing aggregate arities, default absent/exact0, main/alternate named bounds and no/bare/aliased group, plus root/source-motivated ownership and excluded boundaries. Eight public APIs and typed JSON require exact authored Source/Expression, group/metric/axis inventory and immediately preceding actual input ownership; values/types/bins are not evaluated. Fourteen exact old exclusion queries retain their IDs and are deliberately promoted through independently frozen expected-output assertions; two further exact arithmetic rows (computed-value and root-computed_metric) retain IDs/queries and now assert independently frozen owned output under later explicit promotion. All other old rows/guards remain."
+          "what_it_asserts": "The independently frozen281 exact source fixtures include204 combinations of17 existing aggregate arities, default absent/exact0, main/alternate named bounds and no/bare/aliased group, plus root/source-motivated ownership and excluded boundaries. Eight public APIs and typed JSON require exact authored Source/Expression, group/metric/axis inventory and immediately preceding actual input ownership; values/types/bins are not evaluated. Fourteen exact old exclusion queries retain their IDs and are deliberately promoted through independently frozen expected-output assertions; two further exact arithmetic rows (computed-value and root-computed_metric) retain IDs/queries and now assert independently frozen owned output under later explicit promotion. The exact default-one, default-real and root-nonzero_default rows additionally have later independently frozen numeric-default ownership expectations through complete-query equality routing; their original IDs, queries, excluded flags, empty historical output declarations and281-row population remain unchanged. Other unsupported controls and guards retain their existing assertions."
         },
         {
           "path": "make_series_range_lineage_test.go",
@@ -739,7 +739,7 @@
         {
           "path": "make_series_arithmetic_lineage_test.go",
           "symbol": "TestMakeSeriesArithmeticExcludedAndJSON",
-          "what_it_asserts": "Hidden unsupported operands, missing/opaque/scalar/ambiguous/foreign roles and unchanged callee/conditional/suffix boundaries require wholly opaque inventory or diagnostic syntax rejection without partial stage bindings across eight APIs and typed JSON."
+          "what_it_asserts": "Hidden unsupported operands, missing/opaque/scalar/ambiguous/foreign roles and unchanged callee/conditional/suffix boundaries retain opaque inventory or diagnostic syntax rejection without partial stage bindings across eight APIs and typed JSON, except for separately frozen exact historical promotions. The original role-8 query T | make-series Total=sum(V+1) default=1 on Ts step 1h now has later independently frozen numeric-default ownership expectations through complete-query equality routing; its original query, ID, negative fixture declaration and22-expression/15-role populations remain unchanged. Existing exact main-bound promotion routing remains unchanged; all other unsupported controls retain their existing assertions."
         },
         {
           "path": "make_series_arithmetic_lineage_test.go",
@@ -759,7 +759,7 @@
         {
           "path": "make_series_main_bounds_lineage_test.go",
           "symbol": "TestMakeSeriesMainBoundsExcludedAndJSON",
-          "what_it_asserts": "35 independently frozen disallowed-atom/clause/unchanged-row-policy controls withhold all authoritative bound-stage outputs; malformed input may diagnose. No new syntax/backend guarantee."
+          "what_it_asserts": "The original35 independently frozen disallowed-atom/clause/unchanged-row-policy query rows, IDs and negative classifications remain unchanged. The34 other rows continue to withhold authoritative bound-stage outputs or diagnose malformed syntax. The exact unchanged/default row now has later independently frozen numeric-default ownership expectations through complete-query equality routing, retaining its original query, ID and35-row population. No new syntax/backend guarantee."
         },
         {
           "path": "make_series_main_bounds_lineage_test.go",
