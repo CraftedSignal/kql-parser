@@ -299,7 +299,7 @@ func conditionalSeriesCheckCases(t *testing.T, cases []conditionalSeriesCase) {
 	t.Helper()
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if rangeSeriesCheckPromotion(t, tc.query) {
+			if mainBoundsSeriesCheckPromotion(t, tc.query) || rangeSeriesCheckPromotion(t, tc.query) {
 				return
 			}
 			countifSeriesEach(t, tc.query, func(t *testing.T, o extremaObservation, value any) {

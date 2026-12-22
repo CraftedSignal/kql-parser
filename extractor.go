@@ -5314,15 +5314,15 @@ func replaceExternalDataBudgeted(query string, budget *parseBudget, recorders ..
 // stripDocumentationPreamble removes documentation wrappers from queries
 // Some queries are wrapped with "Description:...Query:..." headers
 func stripDocumentationPreamble(query string, recorders ...*kqlSourceRecorder) string {
-	// A constructor keyword may be separated from its schema by a line
-	// comment. Keep the whole authored source before line-based prose recovery
-	// can mistake the following schema parenthesis for a new query root.
+	// Keep authored constructor roots before line-based prose recovery can
+	// discard a long first line or mistake a continuation parenthesis for a
+	// new query root. The shared prefix guard retains keyword/trivia boundaries.
 	var budget *parseBudget
 	if len(recorders) != 0 && recorders[0] != nil {
 		budget = recorders[0].Budget
 	}
 	start, ok := letHeaderTrivia(query, 0, budget)
-	if ok && hasKQLSourceOperatorPrefix(query[start:], "externaldata", budget) {
+	if ok && (hasKQLSourceOperatorPrefix(query[start:], "externaldata", budget) || hasKQLSourceOperatorPrefix(query[start:], "datatable", budget)) {
 		return query
 	}
 

@@ -270,10 +270,15 @@ for exactly one explicit `Alias=sum(Expression)`, `Alias=min(Expression)`,
 `Alias=variancepif(ValueColumn,PredicateColumn)`, or zero-argument `Alias=count()`
 with a direct column axis, an authored positive duration literal, and optionally
 one direct bare `Column` group or explicit `GroupAlias=Column`. The metric may
-have an optional exact `default=0`. Both main `on Axis step Duration` and
-alternate `on Axis in range(StartName,StopName,Duration)` forms retain their
-original authored source. Range bounds must be bare names; valid compatible
-scalar bound values are caller preconditions, with no bound role or value proof.
+have an optional exact `default=0`. Main `on Axis step Duration` permits
+independently optional `from` then `to` clauses before `step`; each bound is
+exactly one bare native identifier or native `datetime(...)` literal token.
+Datetime tokens retain their authored spelling, including `datetime(null)` and
+lexer-permitted whitespace, without null, date, value, type or range interpretation.
+The alternate `on Axis in range(StartName,StopName,Duration)` form continues to
+require two bare names. Both forms retain their original authored source. Valid
+compatible scalar bound values are caller preconditions; bound name roles and
+values are not proved or collected as row dependencies.
 The alternate stop is inclusive and its bin alignment differs from main syntax;
 this lineage support does not assert equivalent bins or values. The
 sum/min/max/avg/dcount/stdev/variance/variancep forms accept one bounded arithmetic
@@ -303,22 +308,38 @@ argument, including a quoted empty name, is not `count()`.
 The stage uses `Effect: "project"` with derived `assignment` bindings in group,
 metric, axis order and a closed output-name inventory. Each binding reads the
 actual upstream row scope and retains its exact authored expression; downstream
-references resolve to those bindings without a physical-row `SourceField` hint.
+references resolve to those bindings without a physical-row `SourceField` hint,
+including through an actual unaliased `project` passthrough. Existing private
+empty-hint ownership propagates across passthroughs; this does not change legacy
+authored-expression hints for direct assignment aliases such as `One=X`.
 Neither `project` nor `assignment` here asserts scalar values or row preservation.
 Defaults and range bounds add no output bindings, row inputs or filter leaves.
 The original default/bare-group exclusion fixtures retain their exact query IDs
-and now assert the admitted inventory. Ten exact historical arithmetic exclusions
+and now assert the admitted inventory. Eleven exact historical main-bound
+exclusions retain their IDs, queries and original classification declarations,
+with exact-query routing to independently frozen owned-output expectations.
+Ten exact historical arithmetic exclusions
 retain their IDs/queries and now assert independently frozen owned outputs; all
 other exclusions remain unchanged. Original failed numeric-domain expectations
 remain historical evidence; their nine duration queries now require opacity.
+
+Direct datatable roots retain their authored source before documentation-preamble
+heuristics, including compact constructor syntax, leading or internal comments
+and multiline continuations. This uses the existing constructor prefix/trivia
+boundary shared with externaldata; it adds no constructor row-value guarantee.
+Explicit documentation-wrapper selection remains a separate path. Its physical
+source inventory can still expose a normalized datatable surrogate; this bounded
+root-preservation change does not certify that independent inventory channel.
 
 The step must be one native grammar duration literal with a nonzero digit:
 documented short units `d`, `h`, `m`, `s`, `ms`, `tick(s)`, `microsecond(s)`, or
 an unsigned `time(...)` / `timespan(...)` clock literal. This is a token-shape
 check, not range, type, or backend evaluation. Grammar-only `M`/`y`, zero/null,
 signs, surrounding parentheses, expressions and scalar parameters remain opaque.
-So do missing/normalized steps, options, main-syntax axis bounds, inline range
-bound expressions/literals, defaults other than exact `0`, multiple metrics/groups,
+So do missing/normalized steps, options, main bounds outside the two native
+token classes, reordered/repeated/missing bound operands or main/alternate
+hybrids, inline alternate-range bound expressions/literals, defaults other than
+exact `0`, multiple metrics/groups,
 automatic names, duplicate decoded output
 names, computed axes/groups, expressions outside the bounded arithmetic domain
 and unresolved/scalar input roles. `count(V)`,
