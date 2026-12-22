@@ -260,9 +260,9 @@ binning behavior. A result alias named `kind` (for example, `kind=count()`)
 remains distinct from the parameter. Unsupported kind values are diagnosed;
 parameters after the axis clause are not documented syntax. This syntax support
 does not add summarize aggregation metadata. Bounded field lineage is represented
-for exactly one explicit `Alias=sum(Column)`, `Alias=min(Column)`,
-`Alias=max(Column)`, `Alias=avg(Column)`, `Alias=dcount(Column)`,
-`Alias=stdev(Column)`, `Alias=variance(Column)`, `Alias=variancep(Column)`,
+for exactly one explicit `Alias=sum(Expression)`, `Alias=min(Expression)`,
+`Alias=max(Expression)`, `Alias=avg(Expression)`, `Alias=dcount(Expression)`,
+`Alias=stdev(Expression)`, `Alias=variance(Expression)`, `Alias=variancep(Expression)`,
 `Alias=countif(Column)`, `Alias=sumif(ValueColumn,PredicateColumn)`,
 `Alias=avgif(ValueColumn,PredicateColumn)`, `Alias=minif(ValueColumn,PredicateColumn)`,
 `Alias=maxif(ValueColumn,PredicateColumn)`, `Alias=dcountif(ValueColumn,PredicateColumn)`,
@@ -275,8 +275,19 @@ alternate `on Axis in range(StartName,StopName,Duration)` forms retain their
 original authored source. Range bounds must be bare names; valid compatible
 scalar bound values are caller preconditions, with no bound role or value proof.
 The alternate stop is inclusive and its bin alignment differs from main syntax;
-this lineage support does not assert equivalent bins or values. The sum/min/max/avg/dcount/stdev/variance/variancep forms require one genuine nonempty direct
-column argument. The countif form requires one genuine nonempty direct predicate
+this lineage support does not assert equivalent bins or values. The
+sum/min/max/avg/dcount/stdev/variance/variancep forms accept one bounded arithmetic
+argument: direct nonempty row-column names (including quoted names), native
+integer/long/real/hexadecimal numeric literals, unary `+`/`-`, binary
+`+ - * / %`, and balanced parentheses. Numeric-only expressions are included.
+Every authored field occurrence must resolve in the same actual upstream scope;
+existing symbolic open-input ownership and row-binding precedence are preserved.
+Exact expressions, comments, literal spelling and repeated field occurrences are
+retained without evaluation or a public dependency vector. For example,
+`Total=sum(Price * Units) on Ts step 1h | project Total` retains derived Total
+ownership. Bare `1.25m` is a duration in minutes and stays excluded from numeric
+arguments; constructor calls such as `decimal(...)` also remain outside this
+bounded operand form. The countif form requires one genuine nonempty direct predicate
 column and retains that column input; Boolean type is a caller precondition, not
 inferred here. The sumif/avgif/minif/maxif/dcountif/varianceif/variancepif forms require two genuine nonempty
 direct input columns, in authored value/predicate order. Each argument must be a
@@ -296,7 +307,10 @@ references resolve to those bindings without a physical-row `SourceField` hint.
 Neither `project` nor `assignment` here asserts scalar values or row preservation.
 Defaults and range bounds add no output bindings, row inputs or filter leaves.
 The original default/bare-group exclusion fixtures retain their exact query IDs
-and now assert the admitted inventory; other exclusions remain unchanged.
+and now assert the admitted inventory. Ten exact historical arithmetic exclusions
+retain their IDs/queries and now assert independently frozen owned outputs; all
+other exclusions remain unchanged. Original failed numeric-domain expectations
+remain historical evidence; their nine duration queries now require opacity.
 
 The step must be one native grammar duration literal with a nonzero digit:
 documented short units `d`, `h`, `m`, `s`, `ms`, `tick(s)`, `microsecond(s)`, or
@@ -306,7 +320,8 @@ signs, surrounding parentheses, expressions and scalar parameters remain opaque.
 So do missing/normalized steps, options, main-syntax axis bounds, inline range
 bound expressions/literals, defaults other than exact `0`, multiple metrics/groups,
 automatic names, duplicate decoded output
-names, complex column expressions and unresolved/scalar input roles. `count(V)`,
+names, computed axes/groups, expressions outside the bounded arithmetic domain
+and unresolved/scalar input roles. `count(V)`,
 general conditional-aggregate value/predicate expressions and differently
 spelled/quoted callees remain outside this bounded
 lineage support. Admitting the native `count` call does not expand the represented

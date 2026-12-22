@@ -451,6 +451,9 @@ func TestMakeSeriesExtremaLineageExcludedAndJSON(t *testing.T) {
 		{"max-variant", "T | make-series M=maxif(V,true) on TS step 1h", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if arithmeticSeriesCheckPromotion(t, tc.query) {
+				return
+			}
 			for api, o := range extremaViews(t, tc.query) {
 				t.Run(api, func(t *testing.T) { extremaUnsupported(t, o, tc.body) })
 			}

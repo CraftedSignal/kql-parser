@@ -8,6 +8,9 @@ import (
 // FuzzKQLParser is a crash/panic fuzz test for the KQL parser.
 // It checks extraction and declaration-enabled semantic conversion on arbitrary input.
 func FuzzKQLParser(f *testing.F) {
+	f.Add(arithmeticSeriesSeed)
+	f.Add(arithmeticSeriesConstantSeed)
+	f.Add(arithmeticSeriesRealConstantSeed)
 	f.Add(`let A=1; print B=2 | distinct X=A | where X==1`)
 	f.Add(`let F=(T:(A:long)){T | distinct *}; F(datatable(A:long,B:long)[1,2]) | where B==2`)
 	f.Add(`T | project ['A B']=a, B=b | distinct B,['A B'] | where B==1`)
