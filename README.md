@@ -1814,3 +1814,16 @@ callees, automatic names, malformed or unproved inputs remain outside this arm.
 Compatible scalar values and schemas are caller preconditions. No grouping math,
 result type, bins, arrays, rows, default-fill, null/missing or backend execution is
 proved; downstream truth coverage remains positive equality grouped AND/OR.
+
+### Bounded string-transform make-series grouping
+
+The bounded `make-series` group owner also accepts an explicit alias using
+exactly `tolower(Column)` or `toupper(Column)`, where the sole argument is one
+direct identifier from the actual upstream input scope. The native builtin must
+not be shadowed by a lexical scalar. The transforms remain independent of the
+metric and can accompany any metric form already represented by the bounded
+make-series lineage owner. The authored expression is retained and its direct
+field dependency is recorded; no case conversion, input type, runtime value, null or
+missing behavior, array, row, or backend result is evaluated or established.
+Other calls and argument shapes remain opaque. Downstream predicate
+coverage remains positive equality with grouped AND/OR only.
