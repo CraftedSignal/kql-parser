@@ -16,6 +16,7 @@ type makeSeriesPlan struct {
 	metricInputs []string
 	groupInputs  [][]string
 	binGroup     bool
+	strcatGroup  bool
 }
 
 // makeSeriesOutputs proves only an authored finite output-name inventory. It
@@ -231,11 +232,12 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 					cursor++
 				}
 			}
-			inputs, bin, valid := makeSeriesGroupInputs(tokens, first, cursor, name, budget)
-			if !valid {
+			inputs, groupCall, valid := makeSeriesGroupInputs(tokens, first, cursor, name, budget)
+			if !valid || groupCall == makeSeriesStrcatCallee && plan.callee != "count" {
 				return plan, false
 			}
-			plan.binGroup = plan.binGroup || bin
+			plan.binGroup = plan.binGroup || groupCall == makeSeriesBinCallee
+			plan.strcatGroup = plan.strcatGroup || groupCall == makeSeriesStrcatCallee
 			plan.groupInputs = appendTemporary(plan.groupInputs, budget, inputs)
 			outputs = appendTemporary(outputs, budget, explicitOutput{field: group, kind: "assignment", expression: expression(first, cursor-1)})
 			if !kind(cursor, KQLLexerCOMMA) {
@@ -272,6 +274,11 @@ func (b *kqlDataflowBuilder) planMakeSeries(source, input string) ([]explicitOut
 	}
 	if plan.binGroup {
 		if scalar, uncertain := b.lexicalScalar(makeSeriesBinCallee); scalar || uncertain {
+			return nil, false
+		}
+	}
+	if plan.strcatGroup {
+		if scalar, uncertain := b.lexicalScalar(makeSeriesStrcatCallee); scalar || uncertain {
 			return nil, false
 		}
 	}
