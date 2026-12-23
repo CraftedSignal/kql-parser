@@ -165,8 +165,7 @@
       ],
       "evidence_strength": [
         "semantic",
-        "shape",
-        "syntax"
+        "shape"
       ],
       "remaining_gap": "This sampled scope oracle is not a general Kusto event evaluator and does not establish missing/null/coercion semantics."
     },
