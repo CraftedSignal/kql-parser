@@ -113,15 +113,24 @@ func (e *conditionExtractor) analyzeConstructorSource(source ITabularSourceConte
 		}
 		printArgs := args.AllPrintArg()
 		mixedPrint := len(printArgs) == 2 && printArgs[0].ASSIGN() == nil && printArgs[1].ASSIGN() != nil
+		allUnnamedPrint := len(printArgs) >= 2
+		if allUnnamedPrint {
+			for _, arg := range printArgs {
+				if arg.ASSIGN() != nil {
+					allUnnamedPrint = false
+					break
+				}
+			}
+		}
 		for i, arg := range printArgs {
 			e.budget.step()
-			unassignedSupported := len(printArgs) == 1 || mixedPrint && i == 0
+			unassignedSupported := len(printArgs) == 1 || allUnnamedPrint || mixedPrint && i == 0
 			if arg.Expression() == nil || arg.ASSIGN() == nil && !unassignedSupported {
 				return result
 			}
 			name := ""
 			if arg.ASSIGN() == nil {
-				name = "print_0"
+				name = fmt.Sprintf("print_%d", i)
 			} else if arg.Identifier() != nil {
 				name = e.authoredIdentifier(arg.Identifier())
 			} else if quoted := arg.QUOTED_IDENTIFIER(); quoted != nil {

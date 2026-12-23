@@ -5,7 +5,8 @@
   "sources": [
     "https://learn.microsoft.com/en-us/kusto/query/datatable-operator",
     "https://learn.microsoft.com/en-us/kusto/query/print-operator",
-    "https://learn.microsoft.com/en-us/kusto/query/range-operator"
+    "https://learn.microsoft.com/en-us/kusto/query/range-operator",
+    "https://learn.microsoft.com/en-us/kusto/query/named-expressions"
   ],
   "cases": [
     {
@@ -54,13 +55,13 @@
     },
     {
       "name": "datatable quoted Unicode identities",
-      "query": "datatable(['é space']:string, ['点.名']:long)['a',1]",
+      "query": "datatable(['\u00e9 space']:string, ['\u70b9.\u540d']:long)['a',1]",
       "syntax_diagnostics": [],
       "diagnostics": [],
       "intent": "datatable quoted Unicode identities",
       "columns": [
-        "é space:string",
-        "点.名:long"
+        "\u00e9 space:string",
+        "\u70b9.\u540d:long"
       ]
     },
     {
@@ -89,13 +90,13 @@
     },
     {
       "name": "named print quoted Unicode identities",
-      "query": "print ['é space']='a', ['点.名']=2",
+      "query": "print ['\u00e9 space']='a', ['\u70b9.\u540d']=2",
       "syntax_diagnostics": [],
       "diagnostics": [],
       "intent": "named print quoted Unicode identities",
       "columns": [
-        "é space:string",
-        "点.名:long"
+        "\u00e9 space:string",
+        "\u70b9.\u540d:long"
       ]
     },
     {
@@ -179,6 +180,20 @@
       "intent": "single unnamed print scalar gets reference generated name",
       "columns": [
         "print_0:long"
+      ]
+    },
+    {
+      "name": "multiple unnamed print scalars get ordered reference generated names",
+      "query": "let x = () {rand(1000)}; let y = () {toscalar(rand(1000))}; print x, x, y, y",
+      "syntax_diagnostics": [],
+      "diagnostics": [],
+      "intent": "multiple unnamed print scalars get ordered reference generated names",
+      "evidence_boundary": true,
+      "columns": [
+        "print_0:real",
+        "print_1:real",
+        "print_2:real",
+        "print_3:real"
       ]
     }
   ]
