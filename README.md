@@ -268,8 +268,9 @@ for exactly one explicit `Alias=sum(Expression)`, `Alias=min(Expression)`,
 `Alias=maxif(ValueColumn,PredicateColumn)`, `Alias=dcountif(ValueColumn,PredicateColumn)`,
 `Alias=varianceif(ValueColumn,PredicateColumn)`,
 `Alias=variancepif(ValueColumn,PredicateColumn)`, or zero-argument `Alias=count()`
-with a direct column axis, an authored positive duration literal or one ordinary
-native identifier step atom, and optionally one direct bare `Column` group or
+with a direct column axis, an authored positive duration literal, one supported positive native INT_NUMBER,
+LONG_NUMBER, REAL_NUMBER, or HEX_NUMBER step token, or one ordinary native
+identifier step atom, and optionally one direct bare `Column` group or
 explicit `GroupAlias=Column`. The metric may
 have an optional default consisting of exactly one unsigned native integer,
 long, real or hexadecimal numeric token (including the existing `default=0`). Main `on Axis step Duration` permits
@@ -346,7 +347,7 @@ decimal spelling must contain a nonzero digit: `1`, `001`, `1L` and `1l` are
 source shapes; `0`, `00`, `0L` and `0l` stay excluded. This reuses the existing
 non-identifier spelling scan while preserving duration `M`/`y` guards and the
 identifier arm. Real, hexadecimal and decimal tokens, outer signs, parentheses,
-computed steps and numeric alternate bounds remain outside this extension.
+computed steps and numeric alternate bounds remain outside this integer extension.
 The nonzero spelling check establishes no runtime range, overflow, type,
 coercion or scalar compatibility. Valid compatible scalar-constant inputs and
 runtime domains remain caller preconditions; steps add no row input, output or
@@ -1703,7 +1704,7 @@ adapters. Both entire original ordered literal streams, arrays, query bytes, IDs
 classification declarations and population guards remain intact: integer-step
 103 positive/five historical/32 excluded, real-bound 89 positive/five historical/
 54 excluded. Long-axis histories assert authored source intent only. Zero-real
-significands, hexadecimal/decimal/general step expressions, outer unary signs,
+significands, decimal/general step expressions, outer unary signs,
 parentheses/calls/computed forms, malformed clauses, alternate datetime bounds
 and unproved actual row ownership remain excluded under their prior policies.
 
@@ -1713,6 +1714,19 @@ including finite/nonzero representability, underflow and overflow. No scalar
 binding identity/evaluation/type/value/constancy/order/range/domain/coercion/
 compatibility, bin/array/row/default-fill/null/missing or backend guarantees
 follow. Truth remains positive equality with grouped AND/OR.
+
+
+### Bounded hexadecimal make-series step lineage
+
+A later bounded make-series step arm admits one native `HEX_NUMBER` token at
+the shared main/alternate step position when at least one hexadecimal digit
+is nonzero. Prefix and digit case are retained exactly; `0x0` and `0X00` remain
+opaque. Outer signs, additional tokens, and computed expressions remain excluded.
+The token is source shape only: no magnitude, range, type, coercion, scalar
+compatibility, binning, array, row, null/missing or backend behavior is proved.
+The independently expected public cases cover lowercase/uppercase spellings,
+main and alternate layouts, zero controls, and downstream positive equality
+binding. Truth remains positive equality with grouped AND/OR.
 
 
 ### Bounded multiple-group make-series source lineage

@@ -181,6 +181,9 @@ func TestMakeSeriesRealStepExcludedAndJSON(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			if hexStepSeriesCheckPromotion(t, tc.query) {
+				return
+			}
 			countifSeriesEach(t, tc.query, func(t *testing.T, o extremaObservation, _ any) { extremaUnsupported(t, o, false) })
 		})
 	}
