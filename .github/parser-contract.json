@@ -117,7 +117,7 @@
     "make_series_arithmetic_group_lineage_test.go": "139e5a4bcb82d826fae952989f9eb2e11b6e1d9fd6cfc63bf6f7748ba3bef4c0",
     "make_series_group.go": "ddd519d8c2e1cc9465a9ac14149f69588750d004f17d5de3e0de425ec6f7a4ac",
     "make_series_bin_group_lineage_test.go": "26c6ebb070486c1bb40e3130cbe20a66868e607f4f5654c9f077d6ed709886bb",
-    "make_series_scalar_call_group_lineage_test.go": "baa7be9a6caafe2d552f87f69e0eb4f30fcc08071fb8c6b655e0484c13c75191",
+    "make_series_scalar_call_group_lineage_test.go": "b3f12854524856a8379704521be167abc5bed30a41b585c005f4ffb1e6a347ec",
     "docs/superpowers/specs/2026-12-23-kql-make-series-strcat-group-lineage.md": "3fa1b4849e7dda96a3274ae1c9cbc01f9e3059c0d9c680f6ceb8970506011541",
     "docs/superpowers/plans/2026-12-23-kql-make-series-strcat-group-lineage.md": "761707ec3266eb7d83e5c9592ab25b7944274112f2f4fe72cce210fc206067fb"
   },

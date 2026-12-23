@@ -20,7 +20,7 @@ func TestMakeSeriesStrcatGroupLineage(t *testing.T) {
 			}
 			for i, field := range []string{"Series", "Bucket"} {
 				c := v.conditions[i]
-				if c.Field != field || c.InputScopeID != stage.OutputScopeID || c.FieldBinding == nil || c.FieldBinding.BindingID != stage.BindingIDs[map[string]int{"Bucket": 0, "Series": 1}[field]] {
+				if c.Field != field || c.Operator != "==" || c.Negated || c.ValueReference != "" || len(c.Alternatives) != 0 || c.InputScopeID != stage.OutputScopeID || c.FieldBinding == nil || c.FieldBinding.BindingID != stage.BindingIDs[map[string]int{"Bucket": 0, "Series": 1}[field]] {
 					t.Fatalf("predicate %d does not bind to make-series output: %+v", i, c)
 				}
 			}
