@@ -283,3 +283,61 @@ func TestMakeSeriesLineageValidatorRejectsCorruption(t *testing.T) {
 		})
 	}
 }
+
+func TestMakeSeriesStringTransformGroupLineage(t *testing.T) {
+	for _, tc := range []struct{ name, transform string }{
+		{"tolower", "tolower(G)"},
+		{"toupper", "toupper(G)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			query := "T | make-series Series=count() on TS step 1h by Bucket=" + tc.transform + " | where Series == 1 and Bucket == \"x\""
+			source := "make-series Series=count() on TS step 1h by Bucket=" + tc.transform
+			outputs := []makeSeriesExpectedOutput{{"Bucket", tc.transform}, {"Series", "count()"}, {"TS", "TS"}}
+			parsed := ExtractConditions(query)
+			if parsed.Expression == nil || parsed.Expression.Operator != BooleanAnd || len(parsed.Expression.Children) != 2 || parsed.Expression.Children[0].Operator != BooleanCondition || parsed.Expression.Children[1].Operator != BooleanCondition {
+				t.Fatalf("expected grouped AND of equality leaves: %+v", parsed.Expression)
+			}
+			for api, v := range makeSeriesPublicViews(query) {
+				t.Run(api, func(t *testing.T) {
+					stage := checkMakeSeriesPublic(t, v, source, outputs)
+					if len(v.conditions) != 2 || v.conditions[0].Operator != "==" || v.conditions[1].Operator != "==" || v.conditions[0].Field != "Series" || v.conditions[1].Field != "Bucket" || v.flow == nil {
+						t.Fatalf("expected two positive equality leaves: %+v", v.conditions)
+					}
+					if len(stage.Inputs) != 1 {
+						t.Fatalf("expected actual upstream input owner: %+v", stage)
+					}
+					var group *FieldBinding
+					for i := range v.flow.Bindings {
+						if v.flow.Bindings[i].ID == stage.BindingIDs[0] {
+							group = &v.flow.Bindings[i]
+						}
+					}
+					if group == nil || group.InputScopeID != stage.Inputs[0].ScopeID {
+						t.Fatalf("transform dependency lost upstream owner: %+v", group)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestMakeSeriesStringTransformGroupExcluded(t *testing.T) {
+	for _, tc := range []struct{ name, query string }{
+		{"zero_arguments", "T | make-series Series=count() on TS step 1h by Bucket=tolower()"},
+		{"multiple_arguments", "T | make-series Series=count() on TS step 1h by Bucket=tolower(G,H)"},
+		{"nested_call", "T | make-series Series=count() on TS step 1h by Bucket=tolower(strcat(G,\"x\"))"},
+		{"shadowed", "let tolower=(x:string){x}; T | make-series Series=count() on TS step 1h by Bucket=tolower(G)"},
+		{"scalar_input", "let G=\"x\"; T | make-series Series=count() on TS step 1h by Bucket=tolower(G)"},
+		{"non_count", "T | make-series Series=sum(V) on TS step 1h by Bucket=tolower(G)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for api, v := range makeSeriesPublicViews(tc.query) {
+				t.Run(api, func(t *testing.T) {
+					if v.flow == nil || v.flow.Complete {
+						t.Fatalf("excluded string transform certified complete: %+v", v.flow)
+					}
+				})
+			}
+		})
+	}
+}
