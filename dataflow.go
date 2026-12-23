@@ -1590,7 +1590,7 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 					sourceAbort("orphan generated binding")
 				}
 			} else {
-				if stage.Effect == "generate" || binding.DeclaredType != "" {
+				if stage.Effect == "generate" || binding.DeclaredType != "" && !isMVExpandCommand(stage.Command) {
 					sourceAbort("ordinary binding has generated metadata")
 				}
 				if _, ok := scopes[binding.InputScopeID]; !ok {

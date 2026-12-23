@@ -22,8 +22,8 @@ type mvExpandInput struct {
 }
 
 // mvExpandSourceOutputs proves only the retained source's finite direct-column
-// inventory. Types and options remain authored source, never inferred schema or
-// row execution. Admission and public graph validation share this one plan.
+// inventory. Explicit per-item type tokens remain source metadata, never inferred
+// schema or row execution. Admission and public graph validation share this plan.
 func mvExpandSourceOutputs(source string, budget *parseBudget) (mvExpandPlan, bool) {
 	var plan mvExpandPlan
 	tokens := significantKQLTokens(searchTokens(source, budget), budget)
@@ -101,6 +101,8 @@ func mvExpandSourceOutputs(source string, budget *parseBudget) (mvExpandPlan, bo
 			if !kind(cursor+1, KQLLexerTYPEOF) || !kind(cursor+2, KQLLexerLPAREN) || cursor+3 >= len(tokens) || !constructorScalarType(tokens[cursor+3].GetText()) || !kind(cursor+4, KQLLexerRPAREN) {
 				return plan, false
 			}
+			plan.outputs[len(plan.outputs)-1].declaredType = tokens[cursor+3].GetText()
+			budget.reserveMetadataStrings(0, tokens[cursor+3].GetText())
 			cursor += 5
 		}
 		if !kind(cursor, KQLLexerCOMMA) {
@@ -247,7 +249,7 @@ func validateMVExpandStage(flow *QueryDataflow, stage DataflowStage, scope Field
 			continue
 		}
 		i := binding.Ordinal
-		if i < 0 || i >= len(outputs) || stage.BindingIDs[i] != binding.ID || scope.BindingIDs[i] != binding.ID || binding.Kind != "assignment" || binding.Field != outputs[i].field || binding.Expression != outputs[i].expression || binding.InputScopeID != stage.Inputs[0].ScopeID || binding.DeclaredType != "" {
+		if i < 0 || i >= len(outputs) || stage.BindingIDs[i] != binding.ID || scope.BindingIDs[i] != binding.ID || binding.Kind != "assignment" || binding.Field != outputs[i].field || binding.Expression != outputs[i].expression || binding.InputScopeID != stage.Inputs[0].ScopeID || binding.DeclaredType != outputs[i].declaredType {
 			sourceAbort("invalid mv-expand output binding")
 		}
 	}

@@ -719,7 +719,11 @@ admitted grammar. Type clauses accept `bool`, `datetime`,
 `decimal`, `double`, `dynamic`, `guid`, `int`, `long`, `real`, `string` and
 `timespan` as source spelling only. Exact options, type clauses and modern/legacy
 spelling remain in `Stage.Source`; they do not infer element types or populate
-constructor-only `DeclaredType` schema metadata. The documented modern and legacy
+types for untyped expansion items. For an explicit `to typeof(TypeName)` clause,
+the exact authored type name is retained as `DeclaredType` on that item's output
+binding; it is structural source metadata and does not model a runtime cast or
+element type. Constructor `DeclaredType` schema metadata remains separate. The
+documented modern and legacy
 default row limits differ; their execution is not modeled or equated.
 
 Every expansion item must resolve as a direct upstream row-column role before
