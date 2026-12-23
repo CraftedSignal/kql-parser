@@ -35,7 +35,7 @@ func TestConstructorOwnedSourceRegression(t *testing.T) {
 }
 
 func TestConstructorUnsupportedShapesRemainOpaque(t *testing.T) {
-	for _, query := range []string{`print 1, x=2`, `print x=1,x=2`, `datatable(x:long,x:string)[1,"x"]`, `datatable(x:long,y:string)[1]`, `datatable(x:unknown)[1]`} {
+	for _, query := range []string{`print 1, 2`, `print x=1,x=2`, `datatable(x:long,x:string)[1,"x"]`, `datatable(x:long,y:string)[1]`, `datatable(x:unknown)[1]`} {
 		t.Run(query, func(t *testing.T) {
 			r := ExtractConditions(query)
 			if r.Dataflow == nil || r.Dataflow.Complete || len(r.Dataflow.Bindings) != 0 || len(r.Dataflow.Diagnostics) == 0 {
@@ -65,6 +65,46 @@ func TestUnnamedPrintPreservesSingleGeneratedOutput(t *testing.T) {
 	condition := r.Conditions[0]
 	if condition.Field != "print_0" || condition.FieldBinding == nil || condition.FieldBinding.Kind != "binding" || condition.FieldBinding.BindingID != binding.ID || condition.SourceField != "" {
 		t.Fatalf("downstream condition did not retain generated output ownership: %+v", condition)
+	}
+}
+
+func TestMixedPrintPreservesOrderedGeneratedOutputs(t *testing.T) {
+	const source = `print 0 + 1 + 2 + 3 + 4 + 5, x = "Wow!"`
+	const query = source + ` | where print_0 == 15 and x == "Wow!"`
+	for i, value := range allQueryAPIs(query) {
+		t.Run(string(rune('0'+i)), func(t *testing.T) {
+			r := legacyParseResult(t, value)
+			if len(r.Errors) != 0 || r.Dataflow == nil || !r.Dataflow.Complete || len(r.Conditions) != 2 {
+				t.Fatalf("mixed print should expose complete outputs and both predicates: %+v", r)
+			}
+			flow := r.Dataflow
+			if len(flow.Stages) != 2 || len(flow.Bindings) != 2 {
+				t.Fatalf("mixed print graph: %+v", flow)
+			}
+			stage := flow.Stages[0]
+			if stage.Command != "print" || stage.Source != source || stage.Effect != "generate" || stage.PipeStage != -1 || len(stage.Inputs) != 0 || len(stage.BindingIDs) != 2 {
+				t.Fatalf("print source ownership: %+v", stage)
+			}
+			for i, want := range []struct {
+				field, expression, value string
+				kind                     OperandKind
+			}{{"print_0", "0 + 1 + 2 + 3 + 4 + 5", "15", OperandNumber}, {"x", `"Wow!"`, "Wow!", OperandString}} {
+				binding := flow.Bindings[i]
+				if binding.Field != want.field || binding.Expression != want.expression || binding.Kind != "generated" || binding.InputScopeID != "" || binding.StageID != stage.ID || binding.Ordinal != i || i >= len(stage.BindingIDs) || stage.BindingIDs[i] != binding.ID {
+					t.Fatalf("generated output %d: %+v", i, binding)
+				}
+				condition := r.Conditions[i]
+				if condition.Field != want.field || condition.RHS == nil || condition.RHS.Kind != want.kind || condition.RHS.Value != want.value || condition.FieldBinding == nil || condition.FieldBinding.Kind != "binding" || condition.FieldBinding.BindingID != binding.ID || condition.SourceField != "" {
+					t.Fatalf("condition lost generated output owner: %+v", condition)
+				}
+			}
+		})
+	}
+	for _, query := range []string{`print 1, 2, x = 3`, `print x = 1, 2`, `print x = 1, x = 2`} {
+		r := ExtractConditions(query)
+		if r.Dataflow == nil || r.Dataflow.Complete || len(r.Dataflow.Bindings) != 0 || len(r.Dataflow.Diagnostics) == 0 {
+			t.Fatalf("unsupported print shape published partial output ownership: %s: %+v", query, r.Dataflow)
+		}
 	}
 }
 

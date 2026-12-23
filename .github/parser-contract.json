@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "3e66fa11a7ae5ca7fddba4e190a12609bacbe6fc4aa611b18fac765afe186310",
+    "README.md": "9d1cad7ce61d90a910415b9af053e07c4cbeb3f8fd8eb27a3ea207e548bde256",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -32,7 +32,7 @@
     "reachable_let_token_budget_regression_test.go": "b47c82bc4d58d19294bac633718ae19be18c7ba67bbd7674f577a75482be6402",
     "docs/superpowers/specs/2026-12-12-constructor-lineage.md": "bfe48dee706df708e9af243671719e0cb302f791a81684e3e44dccfdf947ea1b",
     "constructor_api_contract_test.go": "a6d552d28a82fd757d41677ec7f1d8eebe5a8c50b0966c56c6cb7735af029a3f",
-    "constructor_lineage_test.go": "3b1cb75cdb39f512914e6a45d140648293ef0733c74948fa2d3665723febb829",
+    "constructor_lineage_test.go": "af071913f8593c30001c9bb9736ae7a24a07d3c879d6fe1e066ab7acc3f7a632",
     "tools/kusto-reference-oracle/check-constructor-contract.cjs": "1982dccda7e67a749bfcaa355c9f6b72f25d10102d2463fa04fb13461c57a69e",
     "testdata/kusto_constructor_contract.json": "0672d2386bc51960caa7de306f1f8a190909b0300ba349cd76327cae17e346d5",
     "source_text_recovery_test.go": "f843f514b01b3b3e9f63a0a45f8bf10f5fbc8cc57773a42a4a7f1fa6a604fb44",
@@ -92,7 +92,7 @@
     "KQLParser.g4": "299a1450827c357b64e57055d0001b1fbcc9422f67e6e811992b925aa75f7e66",
     "binding_analysis.go": "1e3b464c77e79dcc9b1daf862271db331c456f5d5b88bb83ebd5a3965b15fa59",
     "datatable_rows.go": "c06be8ab452d5a1bf44034ef876ad34b8adfd5dbb896b334faf34b49a5cdc827",
-    "constructor_source.go": "72c5f05818c4f864db88ca089fd3e9bcc60c30357b8be02ed1dc4e32cca47682",
+    "constructor_source.go": "587f0f2ca048e8679725489c3b1ce5cef93e8841fe67ec16248dfdb428f6afbb",
     "local_constructor_split_token_test.go": "fde5929cbf3e2c25c9ef16f0fed17c274da46d18c68d1fbfc5ed258982da34c5",
     "limits.go": "1b790ee80b82737707d3b6bc78e8e9ebc6f1202139607b7ce9e126795ae37b1a",
     "extractor.go": "c14f6cb42c775ff26ce60e2efb6f75c0fc846f5136c66a17a876366b23df0aee",
@@ -125,7 +125,9 @@
     "find_input.go": "0c0b5a977ee42bbc81a0aa6effb2eb08a83ec068364461f79e9e721d98e5897d",
     "find_input_expression_completeness_test.go": "dd391fa68a7b19c3f83b06f171195c88d5db8f20d7041fd988c2f9802566c2ce",
     "docs/superpowers/specs/2026-12-24-kql-make-series-hex-step.md": "3bda5e029ada2f6798a87b115c2ff67d159bef83c166f7f466107e98fb8e2762",
-    "docs/superpowers/plans/2026-12-24-kql-make-series-hex-step.md": "2822faeb7f4adb62af547b35c6595f87fb4d4736487eced41e8f1bc788725e34"
+    "docs/superpowers/plans/2026-12-24-kql-make-series-hex-step.md": "2822faeb7f4adb62af547b35c6595f87fb4d4736487eced41e8f1bc788725e34",
+    "docs/superpowers/specs/2026-12-24-kql-mixed-print-lineage.md": "8f91828698288136f9af2a6cb99fdbec39172cc764ffe721d667faa020363d9c",
+    "docs/superpowers/plans/2026-12-24-kql-mixed-print-lineage.md": "dcb3a501d7cd7093f92d6188d2733a56918f1d94a7acb5f7e7f8f5b544501439"
   },
   "capabilities": [
     {
@@ -1033,7 +1035,7 @@
         {
           "path": "constructor_lineage_test.go",
           "symbol": "TestUnnamedPrintPreservesSingleGeneratedOutput",
-          "what_it_asserts": "The single unnamed scalar `print 1` publishes the generated `print_0` binding with exact expression and no inferred type; downstream positive equality resolves to that binding, with complete dataflow and no physical row field. The multi-argument mixed `print 1, x=2` control remains opaque."
+          "what_it_asserts": "The single unnamed scalar `print 1` publishes generated `print_0` with exact expression and no inferred type; downstream positive equality resolves to that binding. The documented two-argument mixed form publishes ordered `print_0` and `x` outputs with their exact scalar source and downstream bindings across eight public APIs; multiple unnamed outputs and duplicate names remain opaque."
         },
         {
           "path": "constructor_api_contract_test.go",
@@ -1044,13 +1046,18 @@
           "path": "make_series_lineage_test.go",
           "symbol": "TestMakeSeriesHexStepLineage",
           "what_it_asserts": "Lowercase/uppercase nonzero hexadecimal step tokens preserve exact source and ordered make-series output ownership in main and alternate forms; zero and excluded token/expression controls remain opaque; downstream positive equality binds to the generated output with no physical-row SourceField. Four exact historical query bytes remain in their frozen exclusion populations and use a separate complete-query-equality owner expectation."
+        },
+        {
+          "path": "constructor_lineage_test.go",
+          "symbol": "TestMixedPrintPreservesOrderedGeneratedOutputs",
+          "what_it_asserts": "The exact Microsoft mixed `print` example publishes ordered generated `print_0` and `x` outputs, exact authored expressions, and typed downstream positive-equality owners through eight public APIs; multiple unnamed outputs, reversed assignment order, and duplicate names remain opaque."
         }
       ],
       "evidence_strength": [
         "semantic",
         "shape"
       ],
-      "remaining_gap": "Constructor completeness describes declared column ownership, not general row-value syntax, constant/type validation, coercion or row evaluation. Multi-argument unnamed print outputs and unrepresented constructor shapes remain opaque. General aggregation, join, multiplicity, ordering and backend semantics remain partial. Distinct computed automatic names, unresolved scalar roles, catalog validity, row deduplication and multiplicity remain outside represented field lineage. Make-series arrays, element/schema types, binning/range/domain validation, row/group evaluation, automatic names, general aggregates/options/expressions outside the bounded arithmetic, bin, strcat, tolower and toupper domains and backend execution remain unsupported. Token-shape positivity does not establish a valid backend duration. Mv-expand row values/count/order, cast/index values, element type inference, null/missing behavior, backend validity and execution remain unsupported. Compatible runtime inputs and open-schema collision validity are caller preconditions; simultaneous bagexpansion/item-index and general computed expansion stay excluded. The four retained legacy mvexpand function-body collision controls now reach body ownership under a later explicit promotion. Historical R1 failed expectations and post-RED exclusions remain immutable. The six retained local-datatable shadow controls now reach independently checked declaration/local-let/body/generated-column ownership under a later explicit promotion. Historical freezes/RED remain immutable; broader raw constructor payload and general function-body/backend execution are not established."
+      "remaining_gap": "Constructor completeness describes declared column ownership, not general row-value syntax, constant/type validation, coercion or row evaluation. Multiple unnamed print outputs and unrepresented constructor shapes remain opaque. General aggregation, join, multiplicity, ordering and backend semantics remain partial. Distinct computed automatic names, unresolved scalar roles, catalog validity, row deduplication and multiplicity remain outside represented field lineage. Make-series arrays, element/schema types, binning/range/domain validation, row/group evaluation, automatic names, general aggregates/options/expressions outside the bounded arithmetic, bin, strcat, tolower and toupper domains and backend execution remain unsupported. Token-shape positivity does not establish a valid backend duration. Mv-expand row values/count/order, cast/index values, element type inference, null/missing behavior, backend validity and execution remain unsupported. Compatible runtime inputs and open-schema collision validity are caller preconditions; simultaneous bagexpansion/item-index and general computed expansion stay excluded. The four retained legacy mvexpand function-body collision controls now reach body ownership under a later explicit promotion. Historical R1 failed expectations and post-RED exclusions remain immutable. The six retained local-datatable shadow controls now reach independently checked declaration/local-let/body/generated-column ownership under a later explicit promotion. Historical freezes/RED remain immutable; broader raw constructor payload and general function-body/backend execution are not established."
     },
     {
       "id": "kql.incomplete",
