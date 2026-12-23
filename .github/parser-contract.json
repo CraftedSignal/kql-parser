@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "96a569b86773fbf532f998ec510ad0589834346ec25e52dc5e8ba57061731969",
+    "README.md": "3604a0cac42725045b32499a5958f653009fe844192b2b0e4d560ad424c77480",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
