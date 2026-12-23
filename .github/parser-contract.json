@@ -72,7 +72,7 @@
     "search_binding_roles.go": "ef6783c4f073f24c1aeba59fbd3dd35b08902cb288640b4ef401c4377d365580",
     "extend_scalar_source_test.go": "a60d2e5d321876ceef28bc9327b5703d8d6afee8453e79977ee2590c3d36dd61",
     "make_series_lineage.go": "68700a2aa944a0d5e16b70c2b897888e4ca6e5c321b2b9e950c85bbea811d226",
-    "make_series_lineage_test.go": "70a61a8005d584f25691dfecb64bed5b1746bd5c1f7e87f1a57f60400b17fbd7",
+    "make_series_lineage_test.go": "b6adac135ed80fc18c4c13eaa5fa86b807aa570e54feef35713063b406d98c22",
     "dataflow.go": "0b9345a5ca824613536925341148984d08067a760dcf31c2924df83b285da454",
     "make_series_ownership_test.go": "0f67e40efc8f3d677038a4f0bf8ea3293ae598cc626cacb72127de6a89cc8fe6",
     "make_series_count_lineage_test.go": "fdd0b7eae546163b359fa757ab70273ba0f80848ca32d75b0190999e9e331577",

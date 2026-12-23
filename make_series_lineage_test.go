@@ -296,14 +296,17 @@ func TestMakeSeriesStringTransformGroupLineage(t *testing.T) {
 			source := "make-series Series=" + tc.metric + " on TS step 1h by Bucket=" + tc.transform
 			outputs := []makeSeriesExpectedOutput{{"Bucket", tc.transform}, {"Series", tc.metric}, {"TS", "TS"}}
 			parsed := ExtractConditions(query)
-			if parsed.Expression == nil || parsed.Expression.Operator != BooleanAnd || len(parsed.Expression.Children) != 2 || parsed.Expression.Children[0].Operator != BooleanCondition || parsed.Expression.Children[1].Operator != BooleanCondition {
+			if parsed.Expression == nil || parsed.Expression.Operator != BooleanAnd || len(parsed.Expression.Children) != 2 || parsed.Expression.Children[0].Operator != BooleanCondition || parsed.Expression.Children[0].ConditionIndex != 0 || parsed.Expression.Children[1].Operator != BooleanCondition || parsed.Expression.Children[1].ConditionIndex != 1 {
 				t.Fatalf("expected grouped AND of equality leaves: %+v", parsed.Expression)
 			}
 			for api, v := range makeSeriesPublicViews(query) {
 				t.Run(api, func(t *testing.T) {
 					stage := checkMakeSeriesPublic(t, v, source, outputs)
-					if len(v.conditions) != 2 || v.conditions[0].Operator != "==" || v.conditions[1].Operator != "==" || v.conditions[0].Negated || v.conditions[1].Negated || v.conditions[0].ValueReference != "" || v.conditions[1].ValueReference != "" || len(v.conditions[0].Alternatives) != 0 || len(v.conditions[1].Alternatives) != 0 || v.conditions[0].Field != "Series" || v.conditions[1].Field != "Bucket" || v.flow == nil {
+					if len(v.conditions) != 2 || v.conditions[0].Operator != "==" || v.conditions[1].Operator != "==" || v.conditions[0].Negated || v.conditions[1].Negated || v.conditions[0].ValueReference != "" || v.conditions[1].ValueReference != "" || v.conditions[0].Value != "1" || v.conditions[1].Value != "x" || len(v.conditions[0].Alternatives) != 0 || len(v.conditions[1].Alternatives) != 0 || v.conditions[0].Field != "Series" || v.conditions[1].Field != "Bucket" || v.flow == nil {
 						t.Fatalf("expected two positive equality leaves: %+v", v.conditions)
+					}
+					if v.conditions[0].FieldBinding == nil || v.conditions[1].FieldBinding == nil || v.conditions[0].FieldBinding.ScopeID != stage.OutputScopeID || v.conditions[1].FieldBinding.ScopeID != stage.OutputScopeID || v.conditions[0].FieldBinding.BindingID != stage.BindingIDs[1] || v.conditions[1].FieldBinding.BindingID != stage.BindingIDs[0] {
+						t.Fatalf("predicate leaves must bind to the exact make-series outputs: %+v", v.conditions)
 					}
 					if len(stage.Inputs) != 1 {
 						t.Fatalf("expected actual upstream input owner: %+v", stage)
@@ -321,6 +324,22 @@ func TestMakeSeriesStringTransformGroupLineage(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("grouped_or", func(t *testing.T) {
+		query := "T | make-series Series=count() on TS step 1h by Bucket=tolower(G) | where Series == 1 or Bucket == \"x\""
+		for api, v := range makeSeriesPublicViews(query) {
+			t.Run(api, func(t *testing.T) {
+				stage := checkMakeSeriesPublic(t, v, "make-series Series=count() on TS step 1h by Bucket=tolower(G)", []makeSeriesExpectedOutput{{"Bucket", "tolower(G)"}, {"Series", "count()"}, {"TS", "TS"}})
+				if len(v.conditions) != 2 || v.conditions[0].Operator != "==" || v.conditions[1].Operator != "==" || v.conditions[0].Negated || v.conditions[1].Negated || v.conditions[0].Field != "Series" || v.conditions[1].Field != "Bucket" || v.conditions[0].Value != "1" || v.conditions[1].Value != "x" || len(v.conditions[0].Alternatives) != 0 || len(v.conditions[1].Alternatives) != 0 || v.conditions[0].FieldBinding == nil || v.conditions[1].FieldBinding == nil || v.conditions[0].FieldBinding.ScopeID != stage.OutputScopeID || v.conditions[1].FieldBinding.ScopeID != stage.OutputScopeID || v.conditions[0].FieldBinding.BindingID != stage.BindingIDs[1] || v.conditions[1].FieldBinding.BindingID != stage.BindingIDs[0] {
+					t.Fatalf("grouped OR must preserve exact output bindings and values: %+v", v.conditions)
+				}
+			})
+		}
+		parsed := ExtractConditions(query)
+		if parsed.Expression == nil || parsed.Expression.Operator != BooleanOr || len(parsed.Expression.Children) != 2 || parsed.Expression.Children[0].Operator != BooleanCondition || parsed.Expression.Children[0].ConditionIndex != 0 || parsed.Expression.Children[1].Operator != BooleanCondition || parsed.Expression.Children[1].ConditionIndex != 1 {
+			t.Fatalf("expected grouped OR expression: %+v", parsed.Expression)
+		}
+	})
 }
 
 func TestMakeSeriesStringTransformGroupExcluded(t *testing.T) {
