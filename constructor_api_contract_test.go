@@ -38,8 +38,8 @@ func TestConstructorSDKSupportedShapes(t *testing.T) {
 			}
 		})
 	}
-	if checked != 13 {
-		t.Fatalf("expected thirteen supported SDK controls, got %d", checked)
+	if checked != 14 {
+		t.Fatalf("expected fourteen supported SDK controls, got %d", checked)
 	}
 }
 

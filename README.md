@@ -1557,8 +1557,10 @@ for a column containing multiple generated rows.
 
 Static datatable/externaldata schemas, a named range column, and print with
 explicit unique output names participate in projection and invocation lineage.
-Unnamed print outputs, duplicate names and unrepresented constructor shapes remain opaque
-with `unsupported_source_dataflow`. The graph describes column ownership,
+A single unnamed scalar `print` expression publishes the generated `print_0`
+column without inferring its type. Multi-argument unnamed print outputs, duplicate
+names and unrepresented constructor shapes remain opaque with
+`unsupported_source_dataflow`. The graph describes column ownership,
 not type validation, coercion or row evaluation. Generated fields have no
 physical `SourceField`, and a generated `EventID` cannot prove a Windows event
 type. Datatable rows remain authored text; schema completeness does not certify
