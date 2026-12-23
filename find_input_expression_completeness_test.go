@@ -3,6 +3,7 @@ package kql
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -135,6 +136,41 @@ func TestFindInputSafeSourcesRemainComplete(t *testing.T) {
 				t.Fatalf("analyze incomplete: %+v", s)
 			}
 		})
+	}
+}
+
+func TestFindInputMalformedChildReportsSyntaxDiagnostic(t *testing.T) {
+	query := `find in ((T | where A == ), U) where B == 2`
+	p := ExtractConditions(query)
+	s := AnalyzeQuery(query)
+	if !strings.Contains(strings.Join(p.Errors, " "), "mismatched input ')'") || !p.ExpressionIncomplete || p.Expression != nil || !containsConditionField(p.Conditions, "B") || !containsString(p.DataSources, "T") || !containsString(p.DataSources, "U") {
+		t.Errorf("extract omitted syntax diagnostic or lost healthy outer result: %+v", p)
+	}
+	if !strings.Contains(strings.Join(s.Errors, " "), "mismatched input ')'") || !s.ExpressionIncomplete || s.Expression != nil || !containsConditionField(s.Conditions, "B") || !containsString(s.DataSources, "T") || !containsString(s.DataSources, "U") {
+		t.Errorf("analyze omitted syntax diagnostic or lost healthy outer result: %+v", s)
+	}
+}
+
+func containsSyntaxError(errors []string) bool {
+	for _, err := range errors {
+		if strings.Contains(err, "mismatched input") || strings.Contains(err, "no viable alternative") || strings.Contains(err, "extraneous input") {
+			return true
+		}
+	}
+	return false
+}
+
+func TestFindInputUnionChildDoesNotReportSyntaxDiagnostic(t *testing.T) {
+	query := `find in ((union (T | where A==1), U)) where B==2`
+	if p := ExtractConditions(query); len(p.Errors) != 0 {
+		t.Fatalf("valid union input reported syntax error: %+v", p)
+	}
+	if s := AnalyzeQuery(query); len(s.Errors) != 0 {
+		t.Fatalf("valid union input reported syntax error: %+v", s)
+	}
+	malformed := `find in ((union (T | where A==), U)) where B==2`
+	if p := ExtractConditions(malformed); !containsSyntaxError(p.Errors) {
+		t.Fatalf("malformed union child omitted syntax error: %+v", p)
 	}
 }
 

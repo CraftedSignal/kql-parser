@@ -7136,8 +7136,15 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		}
 	}
 
+	findInputExpressionIncomplete := hasFindInputFilters(rawStream.GetAllTokens(), utf8.RuneCountInString(query[:rootStart]), letStatements, len(letStatements), budget)
+	var findInputSyntaxDiagnostics []string
+	if findInputExpressionIncomplete {
+		findInputSyntaxDiagnostics = findInputSyntaxErrors(query, rawStream.GetAllTokens(), budget)
+	}
+
 	// Combine errors
 	allErrors := append(lexerErrors.errors, parserErrors.errors...)
+	allErrors = append(allErrors, findInputSyntaxDiagnostics...)
 	allErrors = append(allErrors, extractor.errors...)
 	if source.Binding == nil {
 		allErrors = tabularUDFDiagnostic(allErrors, usedTabularFunctions, budget)
@@ -7258,7 +7265,6 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 			allErrors = append(allErrors, note)
 		}
 	}
-	findInputExpressionIncomplete := hasFindInputFilters(rawStream.GetAllTokens(), utf8.RuneCountInString(query[:rootStart]), letStatements, len(letStatements), budget)
 	parseWhereExpressionIncomplete, forkFacetExpressionIncomplete := scanParseWhereAndForkFacetFilters(rawStream.GetAllTokens(), utf8.RuneCountInString(query[:rootStart]), budget)
 	partitionExpressionIncomplete := normalization.partitionExpressionIncomplete
 	letExpressionIncomplete := false

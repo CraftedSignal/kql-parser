@@ -95,7 +95,7 @@
     "constructor_source.go": "5296cc7f67dacb2ee34ada7e3b413e2840776817dd30092ca9da30940de0ec1b",
     "local_constructor_split_token_test.go": "fde5929cbf3e2c25c9ef16f0fed17c274da46d18c68d1fbfc5ed258982da34c5",
     "limits.go": "1b790ee80b82737707d3b6bc78e8e9ebc6f1202139607b7ce9e126795ae37b1a",
-    "extractor.go": "7d3fe23c63cc89837b4a7df5f59dd255ef6d11e15701f6898e579dc6da81dd99",
+    "extractor.go": "c14f6cb42c775ff26ce60e2efb6f75c0fc846f5136c66a17a876366b23df0aee",
     "constructor_tokens.go": "4ef88afe0f37f66f137f1b0a69d45658a2497aafc7000aa61d12fb717d9857be",
     "membership_source.go": "431fffed7833c357c47d8bed3481aaa24bc16246f2c9713c1fc3b298093167b4",
     "datasource_patterns.go": "183f223396ccab479fa150aa79cd9628e90d136432590d749e1eeaf1b0a9bd3d",
@@ -121,7 +121,9 @@
     "docs/superpowers/specs/2026-12-23-kql-make-series-strcat-group-lineage.md": "3fa1b4849e7dda96a3274ae1c9cbc01f9e3059c0d9c680f6ceb8970506011541",
     "docs/superpowers/plans/2026-12-23-kql-make-series-strcat-group-lineage.md": "761707ec3266eb7d83e5c9592ab25b7944274112f2f4fe72cce210fc206067fb",
     "docs/superpowers/plans/2026-12-23-kql-make-series-string-group-transform.md": "f7dcf20445a7fa4adb9975de6dcd3b86730c89384dbb1f4232e981d5c45189be",
-    "docs/superpowers/specs/2026-12-23-kql-make-series-replace-string-group-lineage.md": "d1ca77b58f9e09949cbc98cab51f175c325c58600931915158e85c562442bcc7"
+    "docs/superpowers/specs/2026-12-23-kql-make-series-replace-string-group-lineage.md": "d1ca77b58f9e09949cbc98cab51f175c325c58600931915158e85c562442bcc7",
+    "find_input.go": "0c0b5a977ee42bbc81a0aa6effb2eb08a83ec068364461f79e9e721d98e5897d",
+    "find_input_expression_completeness_test.go": "dd391fa68a7b19c3f83b06f171195c88d5db8f20d7041fd988c2f9802566c2ce"
   },
   "capabilities": [
     {
@@ -1063,10 +1065,21 @@
           "path": "query_parameter_invocation_test.go",
           "symbol": "TestQueryParameterInvocationOwnershipBoundaries",
           "what_it_asserts": "Declared external parameters in scalar/tabular actuals, captured bodies and nested scopes withhold all owned semantic structures across eight APIs; exact lexical shadows and member/property controls retain ownership."
+        },
+        {
+          "path": "find_input_expression_completeness_test.go",
+          "symbol": "TestFindInputMalformedChildReportsSyntaxDiagnostic",
+          "what_it_asserts": "Both public APIs diagnose malformed nested find-input syntax, mark the root incomplete and retain healthy outer conditions and sources."
+        },
+        {
+          "path": "find_input_expression_completeness_test.go",
+          "symbol": "TestFindInputUnionChildDoesNotReportSyntaxDiagnostic",
+          "what_it_asserts": "Valid nested union input controls remain diagnostic-free; malformed union child predicates receive syntax diagnostics through both public APIs."
         }
       ],
       "evidence_strength": [
-        "shape"
+        "shape",
+        "syntax"
       ],
       "remaining_gap": "The sampled malformed-filter, union and parse-where ownership families have direct propagation evidence; other documented ownership families and backend execution remain outside these bounded assertions."
     },
