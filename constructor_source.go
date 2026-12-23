@@ -115,7 +115,8 @@ func (e *conditionExtractor) analyzeConstructorSource(source ITabularSourceConte
 		mixedPrint := len(printArgs) == 2 && printArgs[0].ASSIGN() == nil && printArgs[1].ASSIGN() != nil
 		for i, arg := range printArgs {
 			e.budget.step()
-			if arg.Expression() == nil || arg.ASSIGN() == nil && len(printArgs) != 1 && !(mixedPrint && i == 0) {
+			unassignedSupported := len(printArgs) == 1 || mixedPrint && i == 0
+			if arg.Expression() == nil || arg.ASSIGN() == nil && !unassignedSupported {
 				return result
 			}
 			name := ""
