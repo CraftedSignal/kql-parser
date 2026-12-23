@@ -1009,7 +1009,7 @@
         {
           "path": "make_series_scalar_call_group_lineage_test.go",
           "symbol": "TestMakeSeriesReplaceStringGroupLineage",
-          "what_it_asserts": "Exact explicit-alias replace_string source, ordered Bucket/Series/TS outputs, direct G dependency at actual input scope, downstream output binding, and structural AND of positive equality leaves across public and typed JSON views."
+          "what_it_asserts": "Public and typed JSON views preserve exact source, ordered outputs, upstream ownership, and positive equality output bindings. Separate assertions check the extraction AND structure and planner's sole G dependency."
         },
         {
           "path": "make_series_scalar_call_group_lineage_test.go",
