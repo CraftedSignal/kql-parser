@@ -129,6 +129,141 @@ func hasFindInputFilters(tokens []antlr.Token, sourceStart int, bindings []LetSt
 	return false
 }
 
+// findInputSyntaxErrors parses the authored query before find normalization
+// discards its input list. The normalized root parse cannot diagnose malformed
+// child predicates because those tokens no longer exist there.
+func findInputSyntaxErrors(query string, tokens []antlr.Token, budget *parseBudget) []string {
+	runes := []rune(query)
+	for i := 0; i < len(tokens); i++ {
+		budget.step()
+		if tokens[i].GetChannel() != antlr.TokenDefaultChannel || tokens[i].GetTokenType() != KQLLexerFIND {
+			continue
+		}
+		in := i + 1
+		for in < len(tokens) && tokens[in].GetTokenType() != KQLLexerIN && tokens[in].GetTokenType() != antlr.TokenEOF {
+			budget.step()
+			in++
+		}
+		if in >= len(tokens) || tokens[in].GetTokenType() != KQLLexerIN {
+			continue
+		}
+		open := in + 1
+		for open < len(tokens) && tokens[open].GetTokenType() != KQLLexerLPAREN && tokens[open].GetTokenType() != KQLLexerWHERE {
+			budget.step()
+			open++
+		}
+		if open >= len(tokens) || tokens[open].GetTokenType() != KQLLexerLPAREN {
+			continue
+		}
+		depth, branchStart := 1, open+1
+		for j := open + 1; j < len(tokens); j++ {
+			budget.step()
+			token := tokens[j]
+			if token.GetChannel() != antlr.TokenDefaultChannel {
+				continue
+			}
+			switch token.GetTokenType() {
+			case KQLLexerLPAREN:
+				depth++
+			case KQLLexerRPAREN:
+				depth--
+			case KQLLexerCOMMA:
+				if depth == 1 {
+					if diagnostic := parseFindInputBranch(runes, tokens, branchStart, j-1, budget); diagnostic != "" {
+						return []string{diagnostic}
+					}
+					branchStart = j + 1
+				}
+			}
+			if depth == 0 {
+				if diagnostic := parseFindInputBranch(runes, tokens, branchStart, j-1, budget); diagnostic != "" {
+					return []string{diagnostic}
+				}
+				break
+			}
+		}
+	}
+	return nil
+}
+
+func parseFindInputBranch(runes []rune, tokens []antlr.Token, start, end int, budget *parseBudget) string {
+	for start <= end && tokens[start].GetChannel() != antlr.TokenDefaultChannel {
+		start++
+	}
+	for end >= start && tokens[end].GetChannel() != antlr.TokenDefaultChannel {
+		end--
+	}
+	if start > end {
+		return ""
+	}
+	// Find input items commonly wrap a complete query expression in one
+	// additional pair of parentheses. The root Query rule accepts the contents
+	// but rejects that wrapper around a union expression.
+	for start < end && tokens[start].GetTokenType() == KQLLexerLPAREN && tokens[end].GetTokenType() == KQLLexerRPAREN {
+		depth, matchingEnd := 0, -1
+		for i := start; i <= end; i++ {
+			budget.step()
+			if tokens[i].GetChannel() != antlr.TokenDefaultChannel {
+				continue
+			}
+			switch tokens[i].GetTokenType() {
+			case KQLLexerLPAREN:
+				depth++
+			case KQLLexerRPAREN:
+				depth--
+				if depth == 0 {
+					matchingEnd = i
+				}
+			}
+			if depth < 0 || depth == 0 && matchingEnd >= 0 {
+				break
+			}
+		}
+		if matchingEnd != end {
+			break
+		}
+		innerStart := start + 1
+		for innerStart < matchingEnd && tokens[innerStart].GetChannel() != antlr.TokenDefaultChannel {
+			innerStart++
+		}
+		if innerStart >= matchingEnd || tokens[innerStart].GetTokenType() != KQLLexerUNION {
+			break
+		}
+		start++
+		end--
+		for start <= end && tokens[start].GetChannel() != antlr.TokenDefaultChannel {
+			start++
+		}
+		for end >= start && tokens[end].GetChannel() != antlr.TokenDefaultChannel {
+			end--
+		}
+	}
+	from, to := tokens[start].GetStart(), tokens[end].GetStop()+1
+	if from < 0 || to > len(runes) || from >= to {
+		return ""
+	}
+	branch := string(runes[from:to])
+	if start <= end && tokens[start].GetTokenType() == KQLLexerUNION {
+		// In this grammar union is a pipeline stage. Supply a harmless table
+		// prefix so the authored union item is checked in its valid context.
+		branch = "T | " + branch
+	}
+	lexerErrors := &errorListener{DefaultErrorListener: antlr.NewDefaultErrorListener(), budget: budget}
+	stream := preflight(branch, budget, false, lexerErrors)
+	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: stream, budget: budget})
+	parser.RemoveErrorListeners()
+	parserErrors := &errorListener{DefaultErrorListener: antlr.NewDefaultErrorListener(), budget: budget}
+	parser.AddErrorListener(parserErrors)
+	parser.Query()
+	if len(lexerErrors.errors) != 0 {
+		return lexerErrors.errors[0]
+	}
+	if len(parserErrors.errors) != 0 {
+		return parserErrors.errors[0]
+	}
+	return ""
+}
+
 func findSourceHasFilters(tokens []antlr.Token, bindings []LetStatement, limit int, budget *parseBudget) bool {
 	prev := -1
 	depth := 0
