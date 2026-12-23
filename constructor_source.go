@@ -111,13 +111,16 @@ func (e *conditionExtractor) analyzeConstructorSource(source ITabularSourceConte
 		if args == nil {
 			return result
 		}
-		for _, arg := range args.AllPrintArg() {
+		printArgs := args.AllPrintArg()
+		for _, arg := range printArgs {
 			e.budget.step()
-			if arg.ASSIGN() == nil || arg.Expression() == nil {
+			if arg.Expression() == nil || arg.ASSIGN() == nil && len(printArgs) != 1 {
 				return result
 			}
 			name := ""
-			if arg.Identifier() != nil {
+			if arg.ASSIGN() == nil {
+				name = "print_0"
+			} else if arg.Identifier() != nil {
 				name = e.authoredIdentifier(arg.Identifier())
 			} else if quoted := arg.QUOTED_IDENTIFIER(); quoted != nil {
 				authored, found := e.sourceOwners.authoredToken(quoted.GetSymbol(), e.budget)

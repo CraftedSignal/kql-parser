@@ -35,13 +35,36 @@ func TestConstructorOwnedSourceRegression(t *testing.T) {
 }
 
 func TestConstructorUnsupportedShapesRemainOpaque(t *testing.T) {
-	for _, query := range []string{`print 1`, `print x=1,x=2`, `datatable(x:long,x:string)[1,"x"]`, `datatable(x:long,y:string)[1]`, `datatable(x:unknown)[1]`} {
+	for _, query := range []string{`print 1, x=2`, `print x=1,x=2`, `datatable(x:long,x:string)[1,"x"]`, `datatable(x:long,y:string)[1]`, `datatable(x:unknown)[1]`} {
 		t.Run(query, func(t *testing.T) {
 			r := ExtractConditions(query)
 			if r.Dataflow == nil || r.Dataflow.Complete || len(r.Dataflow.Bindings) != 0 || len(r.Dataflow.Diagnostics) == 0 {
 				t.Fatalf("unsupported constructor published schema: %+v", r)
 			}
 		})
+	}
+}
+
+func TestUnnamedPrintPreservesSingleGeneratedOutput(t *testing.T) {
+	const source = `print 1`
+	r := ExtractConditions(source + ` | where print_0 == 1`)
+	if len(r.Errors) != 0 {
+		t.Fatalf("unexpected parse errors: %v", r.Errors)
+	}
+	flow := r.Dataflow
+	if flow == nil || !flow.Complete || len(flow.Stages) != 2 || len(flow.Bindings) != 1 {
+		t.Fatalf("single unnamed print should publish one complete generated output: %+v", flow)
+	}
+	stage, binding := flow.Stages[0], flow.Bindings[0]
+	if stage.Command != "print" || stage.Source != source || stage.Effect != "generate" || stage.PipeStage != -1 || len(stage.Inputs) != 0 || len(stage.BindingIDs) != 1 || stage.BindingIDs[0] != binding.ID {
+		t.Fatalf("print source ownership: stage=%+v binding=%+v", stage, binding)
+	}
+	if binding.Field != "print_0" || binding.Kind != "generated" || binding.Expression != "1" || binding.DeclaredType != "" || binding.InputScopeID != "" || binding.Ordinal != 0 {
+		t.Fatalf("unnamed print binding: %+v", binding)
+	}
+	condition := r.Conditions[0]
+	if condition.Field != "print_0" || condition.FieldBinding == nil || condition.FieldBinding.Kind != "binding" || condition.FieldBinding.BindingID != binding.ID || condition.SourceField != "" {
+		t.Fatalf("downstream condition did not retain generated output ownership: %+v", condition)
 	}
 }
 

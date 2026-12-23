@@ -172,15 +172,14 @@
       "evidence_boundary": true
     },
     {
-      "name": "unnamed print has reference generated name outside Go support",
+      "name": "single unnamed print scalar gets reference generated name",
       "query": "print 1",
       "syntax_diagnostics": [],
       "diagnostics": [],
-      "intent": "unnamed print has reference generated name outside Go support",
+      "intent": "single unnamed print scalar gets reference generated name",
       "columns": [
         "print_0:long"
-      ],
-      "evidence_boundary": true
+      ]
     }
   ]
 }
