@@ -302,7 +302,7 @@ func TestMakeSeriesStringTransformGroupLineage(t *testing.T) {
 			for api, v := range makeSeriesPublicViews(query) {
 				t.Run(api, func(t *testing.T) {
 					stage := checkMakeSeriesPublic(t, v, source, outputs)
-					if len(v.conditions) != 2 || v.conditions[0].Operator != "==" || v.conditions[1].Operator != "==" || v.conditions[0].Field != "Series" || v.conditions[1].Field != "Bucket" || v.flow == nil {
+					if len(v.conditions) != 2 || v.conditions[0].Operator != "==" || v.conditions[1].Operator != "==" || v.conditions[0].Negated || v.conditions[1].Negated || v.conditions[0].ValueReference != "" || v.conditions[1].ValueReference != "" || len(v.conditions[0].Alternatives) != 0 || len(v.conditions[1].Alternatives) != 0 || v.conditions[0].Field != "Series" || v.conditions[1].Field != "Bucket" || v.flow == nil {
 						t.Fatalf("expected two positive equality leaves: %+v", v.conditions)
 					}
 					if len(stage.Inputs) != 1 {
