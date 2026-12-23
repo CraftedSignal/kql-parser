@@ -12,7 +12,13 @@ func isMVExpandCommand(command string) bool {
 type mvExpandPlan struct {
 	command string
 	outputs []explicitOutput
+	inputs  []mvExpandInput
 	index   string
+}
+
+type mvExpandInput struct {
+	name     string
+	computed bool
 }
 
 // mvExpandSourceOutputs proves only the retained source's finite direct-column
@@ -71,23 +77,26 @@ func mvExpandSourceOutputs(source string, budget *parseBudget) (mvExpandPlan, bo
 		if !ok {
 			return plan, false
 		}
-		inputAt := cursor
+		inputName := field
+		computed := false
+		expression := tokens[cursor].GetText()
 		cursor++
 		if kind(cursor, KQLLexerASSIGN) {
-			inputAt = cursor + 1
-			if _, ok = name(inputAt); !ok {
+			var next int
+			inputName, expression, next, computed, ok = mvExpandInputExpression(tokens, cursor+1, budget)
+			if !ok {
 				return plan, false
 			}
-			cursor += 2
+			cursor = next
 		}
 		if seen[field] {
 			return plan, false
 		}
 		budget.reserveWork(1)
 		seen[field] = true
-		expression := tokens[inputAt].GetText()
 		budget.reserveMetadataStrings(0, field, expression)
 		plan.outputs = appendTemporary(plan.outputs, budget, explicitOutput{field: field, kind: "assignment", expression: expression})
+		plan.inputs = appendTemporary(plan.inputs, budget, mvExpandInput{name: inputName, computed: computed})
 		if kind(cursor, KQLLexerTO) {
 			if !kind(cursor+1, KQLLexerTYPEOF) || !kind(cursor+2, KQLLexerLPAREN) || cursor+3 >= len(tokens) || !constructorScalarType(tokens[cursor+3].GetText()) || !kind(cursor+4, KQLLexerRPAREN) {
 				return plan, false
@@ -130,28 +139,80 @@ func mvExpandSourceOutputs(source string, budget *parseBudget) (mvExpandPlan, bo
 	return plan, true
 }
 
-func (b *kqlDataflowBuilder) planMVExpand(source, input string) ([]explicitOutput, bool) {
+// mvExpandInputExpression retains only a direct input column or the bounded
+// documented named form todynamic(column). Other computed expressions remain
+// opaque until their input provenance can be established independently.
+func mvExpandInputExpression(tokens []antlr.Token, start int, budget *parseBudget) (name, expression string, next int, computed, ok bool) {
+	kind := func(i, typ int) bool { return i >= 0 && i < len(tokens) && tokens[i].GetTokenType() == typ }
+	columnName := func(i int) (string, bool) {
+		if kind(i, KQLLexerIDENTIFIER) {
+			return tokens[i].GetText(), tokens[i].GetText() != ""
+		}
+		if kind(i, KQLLexerQUOTED_IDENTIFIER) {
+			return decodedColumnName(tokens[i].GetText(), budget)
+		}
+		return "", false
+	}
+	if start < 0 || start >= len(tokens) {
+		return "", "", start, false, false
+	}
+	if kind(start, KQLLexerIDENTIFIER) || kind(start, KQLLexerQUOTED_IDENTIFIER) {
+		if start+1 < len(tokens) && kind(start+1, KQLLexerLPAREN) {
+			if tokens[start].GetText() != "todynamic" || !kind(start+2, KQLLexerIDENTIFIER) && !kind(start+2, KQLLexerQUOTED_IDENTIFIER) || !kind(start+3, KQLLexerRPAREN) {
+				return "", "", start, false, false
+			}
+			column, valid := columnName(start + 2)
+			if !valid || column == "" {
+				return "", "", start, false, false
+			}
+			return column, "todynamic(" + tokens[start+2].GetText() + ")", start + 4, true, true
+		}
+		column, valid := columnName(start)
+		if !valid || column == "" {
+			return "", "", start, false, false
+		}
+		return column, tokens[start].GetText(), start + 1, false, true
+	}
+	return "", "", start, false, false
+}
+
+func (b *kqlDataflowBuilder) planMVExpand(source, inputScope string) ([]explicitOutput, bool) {
 	plan, ok := mvExpandSourceOutputs(source, b.budget)
 	if !ok {
 		return nil, false
 	}
 	// Every expression reads this exact upstream environment. Publication never
 	// makes an earlier sibling alias visible to a later item.
+	inputIndex := 0
 	for _, out := range plan.outputs {
 		b.budget.step()
 		if out.expression == "" {
 			continue
 		}
-		kind, scalar, valid := b.explicitReference(decodeKQLIdentifier(out.expression, b.budget), input)
+		if inputIndex >= len(plan.inputs) {
+			return nil, false
+		}
+		input := plan.inputs[inputIndex]
+		inputIndex++
+		if input.computed {
+			scalar, uncertain := b.lexicalScalar("todynamic")
+			if scalar || uncertain {
+				return nil, false
+			}
+		}
+		kind, scalar, valid := b.explicitReference(input.name, inputScope)
 		if !valid || scalar || kind != "passthrough" {
 			return nil, false
 		}
+	}
+	if inputIndex != len(plan.inputs) {
+		return nil, false
 	}
 	// An index adds a name; the primary source does not establish overwrite
 	// behavior for an existing unexpanded column. Known collisions stay opaque.
 	// On an open schema unknown collision absence remains a caller precondition.
 	if plan.index != "" {
-		ref, declared := b.lookupValueWithDeclaredName(input, plan.index)
+		ref, declared := b.lookupValueWithDeclaredName(inputScope, plan.index)
 		if ref.Kind == "binding" || declared {
 			return nil, false
 		}

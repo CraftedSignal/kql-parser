@@ -430,6 +430,117 @@ func TestMVExpandLineageFiltersRemainAtTheirStages(t *testing.T) {
 	})
 }
 
+func TestMVExpandNamedToDynamicExpressionPreservesGroupedPositiveEquality(t *testing.T) {
+	const query = `datatable(Entities:dynamic,Source:string,RiskLevel:string)[dynamic(["x"]),"web","high"] | mv-expand ExpandedEntity = todynamic(Entities) | where (ExpandedEntity == "x" and Source == "web") or RiskLevel == "high"`
+	const stageSource = `mv-expand ExpandedEntity = todynamic(Entities)`
+	wantExpression := &ConditionExpression{Operator: BooleanOr, Children: []*ConditionExpression{
+		{Operator: BooleanAnd, Children: []*ConditionExpression{
+			{Operator: BooleanCondition, ConditionIndex: 0},
+			{Operator: BooleanCondition, ConditionIndex: 1},
+		}},
+		{Operator: BooleanCondition, ConditionIndex: 2},
+	}}
+	wantExpressionShape := `or(and(ExpandedEntity=="x",Source=="web"),RiskLevel=="high")`
+	wantConditions := []struct{ field, value string }{
+		{"ExpandedEntity", "x"},
+		{"Source", "web"},
+		{"RiskLevel", "high"},
+	}
+	for i, value := range allQueryAPIs(query) {
+		t.Run(fmt.Sprintf("api-%d", i), func(t *testing.T) {
+			r := legacyParseResult(t, value)
+			if len(r.Errors) != 0 || r.ExpressionIncomplete || r.Dataflow == nil || !r.Dataflow.Complete {
+				t.Fatalf("complete named dynamic expansion required, errors=%v incomplete=%v dataflow=%+v", r.Errors, r.ExpressionIncomplete, r.Dataflow)
+			}
+			var gotExpressionShape string
+			switch result := value.(type) {
+			case *ParseResult:
+				if result.Expression == nil || !reflect.DeepEqual(result.Expression, wantExpression) {
+					t.Fatalf("positive equality AND/OR tree changed: got %+v want %+v", result.Expression, wantExpression)
+				}
+				gotExpressionShape = mvExpandConditionExpressionShape(result.Expression, result.Conditions)
+			case *SemanticQuery:
+				gotExpressionShape = mvExpandSemanticExpressionShape(result.Expression)
+			default:
+				t.Fatalf("unexpected public API result type %T", value)
+			}
+			if gotExpressionShape != wantExpressionShape {
+				t.Fatalf("positive equality AND/OR leaves changed: got %q want %q", gotExpressionShape, wantExpressionShape)
+			}
+			if len(r.Conditions) != len(wantConditions) {
+				t.Fatalf("condition inventory = %+v", r.Conditions)
+			}
+			for j, want := range wantConditions {
+				got := r.Conditions[j]
+				if got.Field != want.field || got.Operator != "==" || got.Value != want.value || got.Negated {
+					t.Fatalf("condition%d = %+v, want positive equality %s == %q", j, got, want.field, want.value)
+				}
+			}
+			s := mvExpandStage(r)
+			if s == nil || s.Source != stageSource || s.Effect != "assign" || len(s.Inputs) != 1 || len(s.BindingIDs) != 1 {
+				t.Fatalf("named dynamic expansion stage = %+v", s)
+			}
+			binding := mvExpandBinding(t, r.Dataflow, s.BindingIDs[0])
+			if binding.Field != "ExpandedEntity" || binding.Expression != "todynamic(Entities)" || binding.Kind != "assignment" || binding.InputScopeID != s.Inputs[0].ScopeID {
+				t.Fatalf("authored function expression was not retained as a named assignment: %+v", binding)
+			}
+			if r.Conditions[0].FieldBinding == nil || r.Conditions[0].FieldBinding.BindingID != binding.ID || r.Conditions[0].SourceField != "" {
+				t.Fatalf("filter binding escaped expansion output ownership: %+v", r.Conditions[0])
+			}
+		})
+	}
+}
+
+func TestMVExpandNamedToDynamicExpressionRequiresVisibleInputAndKeepsOtherCallsOpaque(t *testing.T) {
+	for _, tc := range []struct{ name, source string }{
+		{name: "missing input", source: `mv-expand ExpandedEntity = todynamic(Missing)`},
+		{name: "different computed function", source: `mv-expand ExpandedEntity = array_concat(Entities, Entities)`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			query := `datatable(Entities:dynamic,Source:string)[dynamic(["x"]),"web"] | ` + tc.source
+			mvExpandEach(t, query, func(t *testing.T, r *ParseResult, _ any) {
+				mvExpandCheckOpaque(t, r, tc.source)
+			})
+		})
+	}
+}
+
+func mvExpandConditionExpressionShape(expression *ConditionExpression, conditions []Condition) string {
+	if expression == nil {
+		return ""
+	}
+	if expression.Operator == BooleanCondition {
+		if expression.ConditionIndex < 0 || expression.ConditionIndex >= len(conditions) {
+			return "invalid-condition-index"
+		}
+		condition := conditions[expression.ConditionIndex]
+		return fmt.Sprintf("%s%s%q", condition.Field, condition.Operator, condition.Value)
+	}
+	children := make([]string, len(expression.Children))
+	for i, child := range expression.Children {
+		children[i] = mvExpandConditionExpressionShape(child, conditions)
+	}
+	return fmt.Sprintf("%s(%s)", expression.Operator, strings.Join(children, ","))
+}
+
+func mvExpandSemanticExpressionShape(expression *SemanticExpression) string {
+	if expression == nil {
+		return ""
+	}
+	if expression.Operator == BooleanCondition {
+		if expression.Condition == nil {
+			return "missing-condition"
+		}
+		condition := expression.Condition
+		return fmt.Sprintf("%s%s%q", condition.Field, condition.Operator, condition.Value)
+	}
+	children := make([]string, len(expression.Children))
+	for i, child := range expression.Children {
+		children[i] = mvExpandSemanticExpressionShape(child)
+	}
+	return fmt.Sprintf("%s(%s)", expression.Operator, strings.Join(children, ","))
+}
+
 // Corrupt the actual public graph, not a stand-in fixture. Existing generic
 // finalization authenticates graph structure; this lane must additionally prove
 // source inventory and derived-value hints. Baseline admission is a prerequisite.
