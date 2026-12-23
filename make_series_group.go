@@ -3,10 +3,11 @@ package kql
 import "github.com/antlr4-go/antlr/v4"
 
 const (
-	makeSeriesBinCallee     = "bin"
-	makeSeriesStrcatCallee  = "strcat"
-	makeSeriesToLowerCallee = "tolower"
-	makeSeriesToUpperCallee = "toupper"
+	makeSeriesBinCallee           = "bin"
+	makeSeriesStrcatCallee        = "strcat"
+	makeSeriesToLowerCallee       = "tolower"
+	makeSeriesToUpperCallee       = "toupper"
+	makeSeriesReplaceStringCallee = "replace_string"
 )
 
 // makeSeriesGroupInputs adds only complete raw builtin calls to the existing
@@ -18,7 +19,7 @@ func makeSeriesGroupInputs(tokens []antlr.Token, first, end int, name func(int) 
 		return inputs, "", ok
 	}
 	callee := tokens[first].GetText()
-	if callee != makeSeriesBinCallee && callee != makeSeriesStrcatCallee && callee != makeSeriesToLowerCallee && callee != makeSeriesToUpperCallee {
+	if callee != makeSeriesBinCallee && callee != makeSeriesStrcatCallee && callee != makeSeriesToLowerCallee && callee != makeSeriesToUpperCallee && callee != makeSeriesReplaceStringCallee {
 		return nil, "", false
 	}
 	if matchingParen(tokens, first+1, budget) != end-1 {
@@ -30,6 +31,13 @@ func makeSeriesGroupInputs(tokens []antlr.Token, first, end int, name func(int) 
 	}
 	if callee == makeSeriesToLowerCallee || callee == makeSeriesToUpperCallee {
 		if len(args) != 1 || len(args[0]) != 1 || args[0][0].GetTokenType() != KQLLexerIDENTIFIER {
+			return nil, "", false
+		}
+		input, valid := name(first + 2)
+		return []string{input}, callee, valid && input != ""
+	}
+	if callee == makeSeriesReplaceStringCallee {
+		if len(args) != 3 || len(args[0]) != 1 || args[0][0].GetTokenType() != KQLLexerIDENTIFIER || len(args[1]) != 1 || args[1][0].GetTokenType() != KQLLexerSTRING_LITERAL || len(args[2]) != 1 || args[2][0].GetTokenType() != KQLLexerSTRING_LITERAL {
 			return nil, "", false
 		}
 		input, valid := name(first + 2)

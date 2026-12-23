@@ -11,14 +11,15 @@ const makeSeriesCommand = "make-series"
 // makeSeriesPlan keeps authored metric and per-group field occurrences in order.
 // Numeric-only expressions have no leaves; every name is proved before admission.
 type makeSeriesPlan struct {
-	outputs      []explicitOutput
-	callee       string
-	metricInputs []string
-	groupInputs  [][]string
-	binGroup     bool
-	strcatGroup  bool
-	tolowerGroup bool
-	toupperGroup bool
+	outputs            []explicitOutput
+	callee             string
+	metricInputs       []string
+	groupInputs        [][]string
+	binGroup           bool
+	strcatGroup        bool
+	tolowerGroup       bool
+	toupperGroup       bool
+	replaceStringGroup bool
 }
 
 // makeSeriesOutputs proves only an authored finite output-name inventory. It
@@ -242,6 +243,7 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 			plan.strcatGroup = plan.strcatGroup || groupCall == makeSeriesStrcatCallee
 			plan.tolowerGroup = plan.tolowerGroup || groupCall == makeSeriesToLowerCallee
 			plan.toupperGroup = plan.toupperGroup || groupCall == makeSeriesToUpperCallee
+			plan.replaceStringGroup = plan.replaceStringGroup || groupCall == makeSeriesReplaceStringCallee
 			plan.groupInputs = appendTemporary(plan.groupInputs, budget, inputs)
 			outputs = appendTemporary(outputs, budget, explicitOutput{field: group, kind: "assignment", expression: expression(first, cursor-1)})
 			if !kind(cursor, KQLLexerCOMMA) {
@@ -293,6 +295,11 @@ func (b *kqlDataflowBuilder) planMakeSeries(source, input string) ([]explicitOut
 	}
 	if plan.toupperGroup {
 		if scalar, uncertain := b.lexicalScalar(makeSeriesToUpperCallee); scalar || uncertain {
+			return nil, false
+		}
+	}
+	if plan.replaceStringGroup {
+		if scalar, uncertain := b.lexicalScalar(makeSeriesReplaceStringCallee); scalar || uncertain {
 			return nil, false
 		}
 	}
