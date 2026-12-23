@@ -10,7 +10,7 @@ const metadataPath = require.resolve('@kusto/language-service-next/package.json'
 const metadata = JSON.parse(fs.readFileSync(metadataPath, 'utf8'));
 assert.equal(fixture.reference_package, metadata.name);
 assert.equal(fixture.reference_version, metadata.version);
-assert.equal(fixture.cases.length, projection ? 17 : 16, 'bounded matrix must not be empty or stale');
+assert.equal(fixture.cases.length, 17, 'bounded matrix must not be empty or stale');
 for (const file of ['bridge.js', 'Kusto.Language.Bridge.js']) {
   const name = path.join(path.dirname(metadataPath), file);
   vm.runInThisContext(fs.readFileSync(name, 'utf8'), { filename: name });

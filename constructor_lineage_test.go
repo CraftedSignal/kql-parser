@@ -2,6 +2,7 @@ package kql
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -35,7 +36,7 @@ func TestConstructorOwnedSourceRegression(t *testing.T) {
 }
 
 func TestConstructorUnsupportedShapesRemainOpaque(t *testing.T) {
-	for _, query := range []string{`print 1, 2`, `print x=1,x=2`, `datatable(x:long,x:string)[1,"x"]`, `datatable(x:long,y:string)[1]`, `datatable(x:unknown)[1]`} {
+	for _, query := range []string{`print x=1,x=2`, `datatable(x:long,x:string)[1,"x"]`, `datatable(x:long,y:string)[1]`, `datatable(x:unknown)[1]`} {
 		t.Run(query, func(t *testing.T) {
 			r := ExtractConditions(query)
 			if r.Dataflow == nil || r.Dataflow.Complete || len(r.Dataflow.Bindings) != 0 || len(r.Dataflow.Diagnostics) == 0 {
@@ -105,6 +106,37 @@ func TestMixedPrintPreservesOrderedGeneratedOutputs(t *testing.T) {
 		if r.Dataflow == nil || r.Dataflow.Complete || len(r.Dataflow.Bindings) != 0 || len(r.Dataflow.Diagnostics) == 0 {
 			t.Fatalf("unsupported print shape published partial output ownership: %s: %+v", query, r.Dataflow)
 		}
+	}
+}
+
+func TestMultipleUnnamedPrintPreservesOrderedGeneratedOutputs(t *testing.T) {
+	const source = `print 1, 2, 3, 4`
+	const query = source + ` | where print_0 == 1 and print_1 == 2 and print_2 == 3 and print_3 == 4`
+	for i, value := range allQueryAPIs(query) {
+		t.Run(string(rune('0'+i)), func(t *testing.T) {
+			r := legacyParseResult(t, value)
+			if len(r.Errors) != 0 || r.ExpressionIncomplete || r.Dataflow == nil || !r.Dataflow.Complete || len(r.Conditions) != 4 {
+				t.Fatalf("multiple unnamed print should retain complete outputs and predicates: %+v", r)
+			}
+			flow := r.Dataflow
+			if len(flow.Stages) != 2 || len(flow.Bindings) != 4 {
+				t.Fatalf("multiple unnamed print graph: %+v", flow)
+			}
+			stage := flow.Stages[0]
+			if stage.Command != "print" || stage.Source != source || stage.Effect != "generate" || stage.PipeStage != -1 || len(stage.Inputs) != 0 || len(stage.BindingIDs) != 4 {
+				t.Fatalf("print source ownership: %+v", stage)
+			}
+			for ordinal, binding := range flow.Bindings {
+				name := fmt.Sprintf("print_%d", ordinal)
+				if binding.Field != name || binding.Expression != fmt.Sprint(ordinal+1) || binding.Kind != "generated" || binding.InputScopeID != "" || binding.StageID != stage.ID || binding.Ordinal != ordinal || stage.BindingIDs[ordinal] != binding.ID {
+					t.Fatalf("generated output %d: %+v", ordinal, binding)
+				}
+				condition := r.Conditions[ordinal]
+				if condition.Field != name || condition.Operator != "==" || condition.RHS == nil || condition.RHS.Kind != OperandNumber || condition.RHS.Value != fmt.Sprint(ordinal+1) || condition.FieldBinding == nil || condition.FieldBinding.Kind != "binding" || condition.FieldBinding.BindingID != binding.ID || condition.SourceField != "" {
+					t.Fatalf("predicate lost generated output owner %d: %+v", ordinal, condition)
+				}
+			}
+		})
 	}
 }
 

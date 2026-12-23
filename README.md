@@ -1559,11 +1559,14 @@ for a column containing multiple generated rows.
 Static datatable/externaldata schemas, a named range column, and print with
 explicit unique output names participate in projection and invocation lineage.
 A single unnamed scalar `print` expression publishes the generated `print_0`
-column without inferring its type. The documented two-argument form with one
-unnamed expression first and one uniquely named expression second publishes both
-outputs in order. Multiple unnamed print outputs, duplicate names and
-unrepresented constructor shapes remain opaque with
-`unsupported_source_dataflow`. The graph describes column ownership,
+column without inferring its type. Multiple unnamed scalar expressions publish
+ordered generated columns (`print_0`, `print_1`, and so on), also without
+inferring their types, matching the documented [`print x, x, y, y` output
+names](https://learn.microsoft.com/en-us/kusto/query/named-expressions). The
+documented two-argument form with one unnamed
+expression first and one uniquely named expression second publishes both
+outputs in order. Duplicate names and unrepresented constructor shapes remain
+opaque with `unsupported_source_dataflow`. The graph describes column ownership,
 not type validation, coercion or row evaluation. Generated fields have no
 physical `SourceField`, and a generated `EventID` cannot prove a Windows event
 type. Datatable rows remain authored text; schema completeness does not certify
