@@ -30,9 +30,9 @@
 
 **Files:** `make_series_group.go`, `make_series_lineage.go`, `make_series_scalar_call_group_lineage_test.go`.
 
-- [ ] Add independent public and typed-JSON positive cases for `replace_string(G, "_", "x")`, exact bindings, actual input scope, `G` dependency, and grouped positive equality predicates.
-- [ ] Add a supported non-count metric case and fail-closed controls for malformed arity, nested/computed arguments, nonliteral replacement arguments, and lexical shadowing.
-- [ ] Run the targeted tests and confirm they fail because this call form is not admitted.
-- [ ] Extend the exact-call owner and builtin-shadow guard only for this signature.
-- [ ] Run focused lineage tests, configured full KQL Go gate, capability/evidence checks, and lint before freezing for independent review.
-- [ ] Commit and push the reviewed branch; merge only after review and required CI pass.
+- [x] Add independent public and typed-JSON positive cases for `replace_string(G, "_", "x")`, exact bindings, actual input scope, `G` dependency, and grouped positive equality predicates.
+- [x] Add a supported non-count metric case and fail-closed controls for malformed arity, nested/computed arguments, nonliteral replacement arguments, and lexical shadowing.
+- [x] Run the targeted test first and confirm it fails because this call form is not admitted; the focused regression then passes after implementation.
+- [x] Extend the exact-call owner and builtin-shadow guard only for this signature.
+- [x] Run focused lineage tests, the full non-race KQL Go suite, all 116 contract evidence hash checks, and configured lint. The local full race suite timed out after ten minutes in the unrelated `TestReachableScalarTabularSubqueriesMakeDataflowIncomplete`; hosted CI remains required.
+- [ ] Push the reviewed branch and merge only after review and required hosted CI pass.

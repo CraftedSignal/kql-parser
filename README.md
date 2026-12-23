@@ -1815,7 +1815,7 @@ Compatible scalar values and schemas are caller preconditions. No grouping math,
 result type, bins, arrays, rows, default-fill, null/missing or backend execution is
 proved; downstream truth coverage remains positive equality grouped AND/OR.
 
-### Bounded string-transform make-series grouping
+### Bounded scalar-call make-series grouping
 
 The bounded `make-series` group owner also accepts an explicit alias using
 exactly `tolower(Column)` or `toupper(Column)`, where the sole argument is one
@@ -1825,5 +1825,12 @@ metric and can accompany any metric form already represented by the bounded
 make-series lineage owner. The authored expression is retained and its direct
 field dependency is recorded; no case conversion, input type, runtime value, null or
 missing behavior, array, row, or backend result is evaluated or established.
-Other calls and argument shapes remain opaque. Downstream predicate
-coverage remains positive equality with grouped AND/OR only.
+The same bounded owner accepts an explicit alias using exactly
+`replace_string(Column, LookupString, RewriteString)`, where the first argument
+is one direct upstream identifier and both remaining arguments are single
+string-literal tokens. It records only the direct column dependency and retains
+the authored expression; it does not perform string replacement or establish
+input type, runtime value, null or missing behavior, arrays, rows, or backend
+results ([`replace_string()`](https://learn.microsoft.com/en-us/kusto/query/replace-string-function?view=microsoft-fabric)).
+Other calls and argument shapes remain opaque. Downstream predicate coverage
+remains positive equality with grouped AND/OR only.
