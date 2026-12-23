@@ -167,7 +167,7 @@ func mvExpandCheckRepresented(t *testing.T, r *ParseResult, source string, want 
 	}
 	for i, w := range want {
 		b := mvExpandBinding(t, r.Dataflow, s.BindingIDs[i])
-		if b.Field != w.Field || b.Kind != "assignment" || b.Expression != w.Expression || b.DeclaredType != "" || b.StageID != s.ID || b.Ordinal != i || b.InputScopeID != s.Inputs[0].ScopeID || b.InputScopeID == s.OutputScopeID {
+		if b.Field != w.Field || b.Kind != "assignment" || b.Expression != w.Expression || b.DeclaredType != w.DeclaredType || b.StageID != s.ID || b.Ordinal != i || b.InputScopeID != s.Inputs[0].ScopeID || b.InputScopeID == s.OutputScopeID {
 			t.Fatalf("output%d expected source role %+v, got %+v", i, w, b)
 		}
 	}
@@ -287,13 +287,39 @@ func mvExpandOutputs(pairs ...string) []mvExpandExpectedBinding {
 	return out
 }
 
+func mvExpandTypedOutputs(items ...string) []mvExpandExpectedBinding {
+	if len(items)%3 != 0 {
+		panic("mvExpandTypedOutputs requires field/expression/type triples")
+	}
+	out := make([]mvExpandExpectedBinding, 0, len(items)/3)
+	for i := 0; i < len(items); i += 3 {
+		out = append(out, mvExpandExpectedBinding{Field: items[i], Kind: "assignment", Expression: items[i+1], DeclaredType: items[i+2]})
+	}
+	return out
+}
+
+func TestMVExpandDeclaredTypeMetadataPublicAndJSON(t *testing.T) {
+	source := "mv-expand A, X=B to typeof(long), C=Keep to typeof(string)"
+	want := mvExpandTypedOutputs("A", "A", "", "X", "B", "long", "C", "Keep", "string")
+	mvExpandEach(t, mvExpandClosedInput+" | "+source, func(t *testing.T, r *ParseResult, value any) {
+		mvExpandCheckRepresented(t, r, source, want)
+		raw, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Count(string(raw), `"declared_type"`); got != 5 || !strings.Contains(string(raw), `"declared_type":"long"`) || strings.Count(string(raw), `"declared_type":"string"`) != 2 {
+			t.Fatalf("JSON must retain only explicit output types and omit the untyped binding: %s", raw)
+		}
+	})
+}
+
 func TestMVExpandLineageFiniteTypeAndOptionBoundaries(t *testing.T) {
 	for _, command := range []string{"mv-expand", "mvexpand"} {
 		for _, typ := range []string{"bool", "datetime", "decimal", "double", "dynamic", "guid", "int", "long", "real", "string", "timespan"} {
 			source := command + " X=A to typeof(" + typ + ")"
 			t.Run(command+"/"+typ, func(t *testing.T) {
 				mvExpandEach(t, mvExpandClosedInput+" | "+source, func(t *testing.T, r *ParseResult, _ any) {
-					mvExpandCheckRepresented(t, r, source, mvExpandOutputs("X", "A"))
+					mvExpandCheckRepresented(t, r, source, mvExpandTypedOutputs("X", "A", typ))
 				})
 			})
 		}
@@ -308,7 +334,7 @@ func TestMVExpandLineageFiniteTypeAndOptionBoundaries(t *testing.T) {
 	}
 	source := "mv-expand kind=bag with_itemindex=Idx X = /* row */ A to typeof(long), B limit 1"
 	mvExpandEach(t, mvExpandClosedInput+" | "+source, func(t *testing.T, r *ParseResult, _ any) {
-		mvExpandCheckRepresented(t, r, source, mvExpandOutputs("X", "A", "B", "B", "Idx", ""))
+		mvExpandCheckRepresented(t, r, source, mvExpandTypedOutputs("X", "A", "long", "B", "B", "", "Idx", "", ""))
 	})
 	for i, source := range []string{"mv-expand A limit 0", "mv-expand A limit -1", "mv-expand A limit 1+1", "mv-expand A limit N", "mv-expand kind=bag bagexpansion=array A", "mv-expand bagexpansion=bag with_itemindex=Idx A", "mv-expand A,", "mv-expand X=", "mv-expand A to typeof()", "mv-expand with_itemindex=Idx X=A, Idx=B"} {
 		t.Run(fmt.Sprintf("excluded-%d", i), func(t *testing.T) {
@@ -328,7 +354,7 @@ func mvExpandCheckGrouped(t *testing.T, r *ParseResult, value any, foreign bool)
 		owner = r.BindingGraph.Invocations[0].Body
 		path = "/binding_graph/invocations/0/body"
 	}
-	s := mvExpandCheckRepresented(t, owner, mvExpandGroupedSource, mvExpandOutputs("X", "A", "B", "B"))
+	s := mvExpandCheckRepresented(t, owner, mvExpandGroupedSource, mvExpandTypedOutputs("X", "A", "long", "B", "B", ""))
 	if len(r.Conditions) != 3 {
 		t.Fatalf("option/type/source text became filter leaves: %+v", r.Conditions)
 	}
@@ -606,7 +632,10 @@ func TestMVExpandLineageValidatorRejectsCorruption(t *testing.T) {
 			scope.BindingIDs = append([]string(nil), s.BindingIDs...)
 		}},
 		{"type hint", func(r *ParseResult, s *DataflowStage, _ *FieldScope) {
-			mvExpandBinding(t, r.Dataflow, s.BindingIDs[0]).DeclaredType = "long"
+			mvExpandBinding(t, r.Dataflow, s.BindingIDs[0]).DeclaredType = "string"
+		}},
+		{"type on untyped sibling", func(r *ParseResult, s *DataflowStage, _ *FieldScope) {
+			mvExpandBinding(t, r.Dataflow, s.BindingIDs[1]).DeclaredType = "long"
 		}},
 		{"physical hint", func(r *ParseResult, _ *DataflowStage, _ *FieldScope) { r.Conditions[0].SourceField = "A" }},
 		{"source kind", func(_ *ParseResult, s *DataflowStage, _ *FieldScope) {
@@ -618,7 +647,7 @@ func TestMVExpandLineageValidatorRejectsCorruption(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			r := ExtractConditions(mvExpandClosedInput + " | " + mvExpandGroupedSource + mvExpandGroupedFilter)
-			s := mvExpandCheckRepresented(t, r, mvExpandGroupedSource, mvExpandOutputs("X", "A", "B", "B"))
+			s := mvExpandCheckRepresented(t, r, mvExpandGroupedSource, mvExpandTypedOutputs("X", "A", "long", "B", "B", ""))
 			tc.change(r, s, mvExpandScope(t, r.Dataflow, s.OutputScopeID))
 			mvExpandRequireFinalizerReject(t, r)
 		})

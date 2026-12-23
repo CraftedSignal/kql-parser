@@ -22,7 +22,7 @@
     "string",
     "timespan"
   ],
-  "type_policy": "Reuse constructorScalarType allowlist to validate source spelling only; retain exact per-item clause in Stage.Source. FieldBinding.DeclaredType stays empty because existing public contract reserves it for generated constructor schemas. No element type inference/evaluation.",
+  "type_policy": "Reuse constructorScalarType allowlist to admit the current finite set of explicit per-item type names. For an explicit to typeof(TypeName) clause, declared_type is the exact authored TypeName on that matching output binding; untyped items and with_itemindex outputs keep declared_type empty. Stage.Source retains full clause/trivia. No element type inference, runtime cast, evaluation, or backend behavior is asserted.",
   "index_policy": "Append named index assignment after expansion bindings, Expression empty, actual upstream InputScopeID; no type or value hint. It is stage-derived, not a row-column leaf.",
   "scope_policy": "assign/inherit retains upstream unknown/closed status naturally; full logical output inventory is finite only on closed upstream. Do not copy passthrough bindings or publish inherited bindings as stage-owned.",
   "predicate_policy": "New controls use positive equality with grouped AND/OR only. Downstream filter Condition.StageID owns where, InputScopeID equals where.Inputs[0], FieldBinding resolves visible expansion binding or unchanged inherited binding. No expansion input/options/type/index/limit is a filter leaf. No physical SourceField for expansion/index outputs, including cross-query-path and JSON/semantic conversion. Existing pre-expansion filters retain their exact prior owner.",
@@ -89,7 +89,7 @@
             "field": "B",
             "kind": "assignment",
             "expression": "B",
-            "declared_type": "",
+            "declared_type": "long",
             "type_source": "authored typeof(long)",
             "input_scope": "same exact stage.Inputs[0].ScopeID",
             "physical_row_source_hint": ""
@@ -156,7 +156,7 @@
             "field": "A",
             "kind": "assignment",
             "expression": "B",
-            "declared_type": "",
+            "declared_type": "long",
             "type_source": "authored typeof(long)",
             "input_scope": "same exact stage.Inputs[0].ScopeID",
             "physical_row_source_hint": ""
@@ -189,7 +189,7 @@
             "field": "A",
             "kind": "assignment",
             "expression": "B",
-            "declared_type": "",
+            "declared_type": "long",
             "type_source": "authored typeof(long)",
             "input_scope": "same exact stage.Inputs[0].ScopeID",
             "physical_row_source_hint": ""
@@ -198,7 +198,7 @@
             "field": "B",
             "kind": "assignment",
             "expression": "A",
-            "declared_type": "",
+            "declared_type": "int",
             "type_source": "authored typeof(int)",
             "input_scope": "same exact stage.Inputs[0].ScopeID",
             "physical_row_source_hint": ""
@@ -239,7 +239,7 @@
             "field": "Y",
             "kind": "assignment",
             "expression": "A",
-            "declared_type": "",
+            "declared_type": "long",
             "type_source": "authored typeof(long)",
             "input_scope": "same exact stage.Inputs[0].ScopeID",
             "physical_row_source_hint": ""
@@ -275,7 +275,7 @@
             "field": "new name",
             "kind": "assignment",
             "expression": "['A']",
-            "declared_type": "",
+            "declared_type": "long",
             "type_source": "authored typeof(long)",
             "input_scope": "same exact stage.Inputs[0].ScopeID",
             "physical_row_source_hint": ""
@@ -485,7 +485,7 @@
             "field": "X",
             "kind": "assignment",
             "expression": "A",
-            "declared_type": "",
+            "declared_type": "long",
             "type_source": "authored typeof(long)",
             "input_scope": "same exact stage.Inputs[0].ScopeID",
             "physical_row_source_hint": ""
@@ -538,7 +538,7 @@
             "field": "A",
             "kind": "assignment",
             "expression": "A",
-            "declared_type": "",
+            "declared_type": "long",
             "type_source": "authored typeof(long)",
             "input_scope": "same exact stage.Inputs[0].ScopeID",
             "physical_row_source_hint": ""
@@ -580,7 +580,7 @@
             "field": "B",
             "kind": "assignment",
             "expression": "B",
-            "declared_type": "",
+            "declared_type": "long",
             "type_source": "authored typeof(long)",
             "input_scope": "same exact stage.Inputs[0].ScopeID",
             "physical_row_source_hint": ""
@@ -609,7 +609,7 @@
             "field": "A",
             "kind": "assignment",
             "expression": "A",
-            "declared_type": "",
+            "declared_type": "long",
             "type_source": "authored typeof(long)",
             "input_scope": "same exact stage.Inputs[0].ScopeID",
             "physical_row_source_hint": ""
@@ -618,7 +618,7 @@
             "field": "B",
             "kind": "assignment",
             "expression": "B",
-            "declared_type": "",
+            "declared_type": "long",
             "type_source": "authored typeof(long)",
             "input_scope": "same exact stage.Inputs[0].ScopeID",
             "physical_row_source_hint": ""
@@ -924,7 +924,7 @@
             "field": "timestamp",
             "kind": "assignment",
             "expression": "timestamp",
-            "declared_type": "",
+            "declared_type": "datetime",
             "type_source": "authored typeof(datetime)",
             "input_scope": "same exact mvexpand.Inputs[0].ScopeID",
             "physical_row_source_hint": ""
@@ -933,7 +933,7 @@
             "field": "Requests",
             "kind": "assignment",
             "expression": "Requests",
-            "declared_type": "",
+            "declared_type": "long",
             "type_source": "authored typeof(long)",
             "input_scope": "same exact mvexpand.Inputs[0].ScopeID",
             "physical_row_source_hint": ""
@@ -964,7 +964,7 @@
             "field": "timestamp",
             "kind": "assignment",
             "expression": "timestamp",
-            "declared_type": "",
+            "declared_type": "datetime",
             "type_source": "authored typeof(datetime)",
             "input_scope": "same exact mvexpand.Inputs[0].ScopeID",
             "physical_row_source_hint": ""
@@ -973,7 +973,7 @@
             "field": "Requests",
             "kind": "assignment",
             "expression": "Requests",
-            "declared_type": "",
+            "declared_type": "long",
             "type_source": "authored typeof(long)",
             "input_scope": "same exact mvexpand.Inputs[0].ScopeID",
             "physical_row_source_hint": ""
@@ -1004,7 +1004,7 @@
             "field": "timestamp",
             "kind": "assignment",
             "expression": "timestamp",
-            "declared_type": "",
+            "declared_type": "datetime",
             "type_source": "authored typeof(datetime)",
             "input_scope": "same exact stage.Inputs[0].ScopeID",
             "physical_row_source_hint": ""
@@ -1013,7 +1013,7 @@
             "field": "Requests",
             "kind": "assignment",
             "expression": "Requests",
-            "declared_type": "",
+            "declared_type": "long",
             "type_source": "authored typeof(long)",
             "input_scope": "same exact stage.Inputs[0].ScopeID",
             "physical_row_source_hint": ""
@@ -1093,7 +1093,7 @@
             "field": "X",
             "kind": "assignment",
             "expression": "A",
-            "declared_type": "",
+            "declared_type": "long",
             "type_source": "authored typeof(long)",
             "input_scope": "same exact body-stage.Inputs[0].ScopeID; never root/current-formal substitute",
             "physical_row_source_hint": ""

@@ -86,7 +86,7 @@
     "mv_expand_lineage.go": "ffc3b80b60e36c13f8cb8ba636a541891834c8d1729b21ff5eae1e0e3fb10508",
     "mv_expand_lineage_test.go": "1bfb9f359a4452aabde47484fc7559098b6667ba93161d045ae970674eb9312b",
     "mv_expand_quoted_test.go": "b38b70e230a2364b3486c74005f4ba7060f94c37409099bd96998bb6ba326a67",
-    "testdata/mv_expand_lineage_source_expectations.json": "f683a4a2b06cda9e019b34fdb19b5660e9bd0e7523f6bf12006a7c5b4e11c0f2",
+    "testdata/mv_expand_lineage_source_expectations.json": "303ec7873e034ee7ea6d0e8dc531226fe5766ee6bb77d46a2ae6cbc0e191754f",
     "legacy_function_body_source_test.go": "06a29410e5edddccb7fed64f6f612547f3f86aa50cb5aa54acca5b55458bc3e4",
     "local_constructor_function_body_test.go": "6a85251864f70aa4e319159627fe6125b95b5a696a636c29a7e92f58d660c8a4",
     "KQLParser.g4": "299a1450827c357b64e57055d0001b1fbcc9422f67e6e811992b925aa75f7e66",

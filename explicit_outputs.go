@@ -6,6 +6,7 @@ import "github.com/antlr4-go/antlr/v4"
 // until every sibling has been classified.
 type explicitOutput struct {
 	field, kind, expression string
+	declaredType            string
 	expr                    IExpressionContext
 	scalar                  bool
 }
@@ -160,6 +161,10 @@ func (b *kqlDataflowBuilder) publishExplicitOutputs(stage *DataflowStage, input 
 			id = stage.BindingIDs[len(stage.BindingIDs)-1]
 		} else {
 			id = b.addBinding(stage, out.field, out.kind, out.expression, input)
+		}
+		if out.declaredType != "" {
+			b.budget.reserveMetadataStrings(0, out.declaredType)
+			b.flow.Bindings[len(b.flow.Bindings)-1].DeclaredType = out.declaredType
 		}
 		noRowSource := out.scalar || stage.Command == makeSeriesCommand
 		if out.kind == "passthrough" {
