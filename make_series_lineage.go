@@ -172,18 +172,22 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 			if strings.HasSuffix(step.GetText(), "M") || strings.HasSuffix(step.GetText(), "y") {
 				return plan, false
 			}
-		case KQLLexerTIMESPAN_LITERAL, KQLLexerINT_NUMBER, KQLLexerLONG_NUMBER, KQLLexerREAL_NUMBER:
+		case KQLLexerTIMESPAN_LITERAL, KQLLexerINT_NUMBER, KQLLexerLONG_NUMBER, KQLLexerREAL_NUMBER, KQLLexerHEX_NUMBER:
 		default:
 			return plan, false
 		}
 		positive := false
-		for _, c := range step.GetText() {
+		text := step.GetText()
+		if step.GetTokenType() == KQLLexerHEX_NUMBER {
+			text = text[2:]
+		}
+		for _, c := range text {
 			budget.step()
 			// REAL exponent digits do not establish a nonzero significand.
 			if step.GetTokenType() == KQLLexerREAL_NUMBER && (c == 'e' || c == 'E') {
 				break
 			}
-			if c >= '1' && c <= '9' {
+			if c >= '1' && c <= '9' || step.GetTokenType() == KQLLexerHEX_NUMBER && (c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F') {
 				positive = true
 			}
 		}

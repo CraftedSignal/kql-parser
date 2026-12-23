@@ -114,6 +114,94 @@ func TestMakeSeriesLineagePositiveDurationLiterals(t *testing.T) {
 	}
 }
 
+func TestMakeSeriesHexStepLineage(t *testing.T) {
+	for _, tc := range []struct {
+		name, query, source string
+	}{
+		{"lowercase_prefix", "T | make-series Series=sum(V) on Axis step 0xA", "make-series Series=sum(V) on Axis step 0xA"},
+		{"decimal_digit", "T | make-series Series=sum(V) on Axis step 0x1", "make-series Series=sum(V) on Axis step 0x1"},
+		{"uppercase_prefix", "T | make-series Series=sum(V) on Axis step 0Xf", "make-series Series=sum(V) on Axis step 0Xf"},
+		{"alternate_range", "T | make-series Series=sum(V) on Axis in range(0, 100, 0xA)", "make-series Series=sum(V) on Axis in range(0, 100, 0xA)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for api, v := range makeSeriesPublicViews(tc.query) {
+				t.Run(api, func(t *testing.T) {
+					checkMakeSeriesPublic(t, v, tc.source, []makeSeriesExpectedOutput{{"Series", "sum(V)"}, {"Axis", "Axis"}})
+				})
+			}
+		})
+	}
+
+	for _, query := range []string{
+		"T | make-series Series=sum(V) on Axis step 0x0",
+		"T | make-series Series=sum(V) on Axis step 0X00",
+		"T | make-series Series=sum(V) on Axis step decimal(10.0)",
+		"T | make-series Series=sum(V) on Axis step 0xA+1",
+	} {
+		t.Run(query, func(t *testing.T) {
+			for api, v := range makeSeriesPublicViews(query) {
+				t.Run(api, func(t *testing.T) {
+					if len(v.errors) != 0 {
+						t.Fatalf("unsupported lineage changed syntax acceptance: %v", v.errors)
+					}
+					if v.flow == nil || v.flow.Complete {
+						t.Fatalf("zero hexadecimal step certified: %+v", v.flow)
+					}
+					found := false
+					for _, stage := range v.flow.Stages {
+						if stage.Command == "make-series" {
+							found = true
+							if stage.Effect != "opaque" || len(stage.BindingIDs) != 0 {
+								t.Fatalf("zero hexadecimal step published outputs: %+v", stage)
+							}
+						}
+					}
+					if !found {
+						t.Fatal("zero hexadecimal step lost its opaque source stage")
+					}
+				})
+			}
+		})
+	}
+
+	query := "T | make-series Series=sum(V) on Axis step 0xA | where Series == 1"
+	for api, v := range makeSeriesPublicViews(query) {
+		t.Run("downstream/"+api, func(t *testing.T) {
+			stage := checkMakeSeriesPublic(t, v, "make-series Series=sum(V) on Axis step 0xA", []makeSeriesExpectedOutput{{"Series", "sum(V)"}, {"Axis", "Axis"}})
+			if len(v.conditions) != 1 {
+				t.Fatalf("expected one owned predicate: %+v", v.conditions)
+			}
+			c := v.conditions[0]
+			if c.Field != "Series" || !c.IsComputed || c.SourceField != "" || c.InputScopeID != stage.OutputScopeID || c.FieldBinding == nil || c.FieldBinding.Kind != "binding" || c.FieldBinding.BindingID != stage.BindingIDs[0] || c.FieldBinding.BindingQueryPath != "" {
+				t.Fatalf("derived binding incorrectly attributed to row source: %+v", c)
+			}
+		})
+	}
+}
+
+// These complete retained queries were originally opaque only because their
+// hexadecimal step token was excluded. Keep the historical fixture rows intact
+// and route exact query equality to an independent positive owner expectation.
+func hexStepHistoricalCases() []numericDefaultSeriesCase {
+	return []numericDefaultSeriesCase{
+		{"integer-step-exclusion/main", "let StartValue=0; let EndValue=10; datatable(Axis:long,V:real,Flag:bool,G:string)[] | make-series Series=sum(V) on Axis step 0xA | project Series | where Series == 1", "make-series Series=sum(V) on Axis step 0xA", []makeSeriesExpectedOutput{{"Series", "sum(V)"}, {"Axis", "Axis"}}, []string{"V", "Axis"}, []string{}, true, false},
+		{"integer-step-exclusion/range", "let StartValue=0; let EndValue=10; datatable(Axis:long,V:real,Flag:bool,G:string)[] | make-series Series=sum(V) on Axis in range(StartValue,EndValue,0xA) | project Series | where Series == 1", "make-series Series=sum(V) on Axis in range(StartValue,EndValue,0xA)", []makeSeriesExpectedOutput{{"Series", "sum(V)"}, {"Axis", "Axis"}}, []string{"V", "Axis"}, []string{}, true, false},
+		{"real-step-exclusion/main", "let StartValue=0.0; let EndValue=10.0; datatable(Axis:real,V:real,Flag:bool,G:string)[] | make-series Series=sum(V) on Axis step 0xA | project Series | where Series == 1", "make-series Series=sum(V) on Axis step 0xA", []makeSeriesExpectedOutput{{"Series", "sum(V)"}, {"Axis", "Axis"}}, []string{"V", "Axis"}, []string{}, true, false},
+		{"real-step-exclusion/range", "let StartValue=0.0; let EndValue=10.0; datatable(Axis:real,V:real,Flag:bool,G:string)[] | make-series Series=sum(V) on Axis in range(StartValue,EndValue,0xA) | project Series | where Series == 1", "make-series Series=sum(V) on Axis in range(StartValue,EndValue,0xA)", []makeSeriesExpectedOutput{{"Series", "sum(V)"}, {"Axis", "Axis"}}, []string{"V", "Axis"}, []string{}, true, false},
+	}
+}
+
+func hexStepSeriesCheckPromotion(t *testing.T, query string) bool {
+	t.Helper()
+	for _, tc := range hexStepHistoricalCases() {
+		if tc.query == query {
+			numericDefaultSeriesCheck(t, tc)
+			return true
+		}
+	}
+	return false
+}
+
 func TestMakeSeriesLineageUnsupported(t *testing.T) {
 	for _, tc := range []struct{ name, query string }{
 		{"alternate_range", "T | make-series Series=sum(V) on TS in range(0, 10, 1)"},
