@@ -235,7 +235,7 @@ func makeSeriesOutputs(source string, budget *parseBudget) (makeSeriesPlan, bool
 				}
 			}
 			inputs, groupCall, valid := makeSeriesGroupInputs(tokens, first, cursor, name, budget)
-			if !valid || (groupCall == makeSeriesStrcatCallee || groupCall == makeSeriesToLowerCallee || groupCall == makeSeriesToUpperCallee) && plan.callee != "count" {
+			if !valid || groupCall == makeSeriesStrcatCallee && plan.callee != "count" {
 				return plan, false
 			}
 			plan.binGroup = plan.binGroup || groupCall == makeSeriesBinCallee

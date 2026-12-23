@@ -285,14 +285,16 @@ func TestMakeSeriesLineageValidatorRejectsCorruption(t *testing.T) {
 }
 
 func TestMakeSeriesStringTransformGroupLineage(t *testing.T) {
-	for _, tc := range []struct{ name, transform string }{
-		{"tolower", "tolower(G)"},
-		{"toupper", "toupper(G)"},
+	for _, tc := range []struct{ name, transform, metric string }{
+		{"tolower_count", "tolower(G)", "count()"},
+		{"toupper_count", "toupper(G)", "count()"},
+		{"tolower_sum", "tolower(G)", "sum(V)"},
+		{"toupper_sum", "toupper(G)", "sum(V)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			query := "T | make-series Series=count() on TS step 1h by Bucket=" + tc.transform + " | where Series == 1 and Bucket == \"x\""
-			source := "make-series Series=count() on TS step 1h by Bucket=" + tc.transform
-			outputs := []makeSeriesExpectedOutput{{"Bucket", tc.transform}, {"Series", "count()"}, {"TS", "TS"}}
+			query := "T | make-series Series=" + tc.metric + " on TS step 1h by Bucket=" + tc.transform + " | where Series == 1 and Bucket == \"x\""
+			source := "make-series Series=" + tc.metric + " on TS step 1h by Bucket=" + tc.transform
+			outputs := []makeSeriesExpectedOutput{{"Bucket", tc.transform}, {"Series", tc.metric}, {"TS", "TS"}}
 			parsed := ExtractConditions(query)
 			if parsed.Expression == nil || parsed.Expression.Operator != BooleanAnd || len(parsed.Expression.Children) != 2 || parsed.Expression.Children[0].Operator != BooleanCondition || parsed.Expression.Children[1].Operator != BooleanCondition {
 				t.Fatalf("expected grouped AND of equality leaves: %+v", parsed.Expression)
@@ -328,7 +330,7 @@ func TestMakeSeriesStringTransformGroupExcluded(t *testing.T) {
 		{"nested_call", "T | make-series Series=count() on TS step 1h by Bucket=tolower(strcat(G,\"x\"))"},
 		{"shadowed", "let tolower=(x:string){x}; T | make-series Series=count() on TS step 1h by Bucket=tolower(G)"},
 		{"scalar_input", "let G=\"x\"; T | make-series Series=count() on TS step 1h by Bucket=tolower(G)"},
-		{"non_count", "T | make-series Series=sum(V) on TS step 1h by Bucket=tolower(G)"},
+		{"strcat_non_count", "T | make-series Series=sum(V) on TS step 1h by Bucket=strcat(G, \"x\")"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for api, v := range makeSeriesPublicViews(tc.query) {
