@@ -15,6 +15,7 @@ const (
 type RelativeTimePredicate struct {
 	Form          RelativeTimeForm `json:"form"`
 	Field         string           `json:"field"`
+	FieldBinding  *FieldBindingRef `json:"field_binding,omitempty"`
 	Operator      string           `json:"operator"`
 	Duration      Operand          `json:"duration"`
 	DurationTicks string           `json:"duration_ticks,omitempty"`
@@ -138,7 +139,7 @@ func equalRelativeTimePredicate(a, b *RelativeTimePredicate, budget *parseBudget
 	if a == nil || b == nil {
 		return a == b
 	}
-	return a.Form == b.Form && a.Field == b.Field && a.Operator == b.Operator && a.DurationTicks == b.DurationTicks && equalDirectTimespanOperand(&a.Duration, &b.Duration, budget)
+	return a.Form == b.Form && a.Field == b.Field && fieldBindingIdentity(a.FieldBinding) == fieldBindingIdentity(b.FieldBinding) && a.Operator == b.Operator && a.DurationTicks == b.DurationTicks && equalDirectTimespanOperand(&a.Duration, &b.Duration, budget)
 }
 
 func equalDirectTimespanOperand(a, b *Operand, budget *parseBudget) bool {
@@ -166,6 +167,7 @@ func cloneRelativeTimePredicate(fact *RelativeTimePredicate, budget *parseBudget
 	budget.reserveOutput(1)
 	budget.reserveMetadataStrings(0, string(fact.Form), fact.Field, fact.Operator, fact.DurationTicks)
 	copy := *fact
+	copy.FieldBinding = cloneFieldBindingRef(fact.FieldBinding, budget)
 	if duration := cloneOperand(&fact.Duration, budget); duration != nil {
 		copy.Duration = *duration
 	}

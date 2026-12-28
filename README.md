@@ -227,6 +227,12 @@ resulting short token. No source form is admitted by this projection. This
 remains a leaf fact under its original
 AND/OR and pipeline ownership. It does not establish a query-wide time window,
 field schema type, precision rounding, runtime range, or backend behavior.
+When a native scalar leaf has a represented stage input, `field_binding`
+records the existing graph's lookup classification for its authored field at
+that read scope. It distinguishes represented bindings, open inputs, closed
+absence, and unknown scopes; it does not authenticate schema, field spelling,
+or global time-window meaning. Partition-owned clones retain the syntax fact
+while clearing detached graph references.
 
 `reduce [kind=source] by Expr` accepts a scalar expression and optional
 `with threshold=...`, `characters=...` options. Its authored stage and upstream
