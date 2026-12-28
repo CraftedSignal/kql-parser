@@ -220,8 +220,28 @@
         },
         {
           "path": "native_relative_field_binding_contract_test.go",
-          "symbol": "TestNativeRelativeFieldBindingPublicOracle; TestNativeRelativeFieldBindingCloneAndEquality; TestNativeRelativeFieldBindingStructuralValidation; TestNativeRelativeFieldBindingPartitionMembershipControls; TestNativeRelativeFieldBindingPartitionCloneRedactsRootReference",
-          "what_it_asserts": "Independent source-role examples check native relative-time field references against public graph scopes and owners, retain legacy fact/duration/diagnostic/completeness behavior, exercise typed JSON, clone ownership, four-field equality, structural validation, and partition redaction/membership. References are represented graph metadata only; no schema, field-spelling, global-window, or backend guarantee is asserted."
+          "symbol": "TestNativeRelativeFieldBindingPublicOracle",
+          "what_it_asserts": "Independent source-role examples check native relative-time field references against public graph scopes and owners, retain legacy fact/duration/diagnostic/completeness behavior, and exercise typed JSON. References are represented graph metadata only; no schema, field-spelling, global-window, or backend guarantee is asserted."
+        },
+        {
+          "path": "native_relative_field_binding_contract_test.go",
+          "symbol": "TestNativeRelativeFieldBindingCloneAndEquality",
+          "what_it_asserts": "Checks independent cloned field-reference ownership and equality over all four reference fields without changing the existing relative-time duration facts."
+        },
+        {
+          "path": "native_relative_field_binding_contract_test.go",
+          "symbol": "TestNativeRelativeFieldBindingStructuralValidation",
+          "what_it_asserts": "Checks existing public structural graph validation rejects malformed relative field references while accepting the unmodified public result; no source-semantic authentication is asserted."
+        },
+        {
+          "path": "native_relative_field_binding_contract_test.go",
+          "symbol": "TestNativeRelativeFieldBindingPartitionMembershipControls",
+          "what_it_asserts": "Preserves public partition relative-time fact membership, blank detached graph ownership and JSON behavior."
+        },
+        {
+          "path": "native_relative_field_binding_contract_test.go",
+          "symbol": "TestNativeRelativeFieldBindingPartitionCloneRedactsRootReference",
+          "what_it_asserts": "Checks the existing partition clone owner clears graph references from a cloned public root relative-time fact while retaining syntax and duration facts."
         },
         {
           "path": "testdata/native_relative_field_binding_expectations.json",
