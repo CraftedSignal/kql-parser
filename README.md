@@ -210,9 +210,20 @@ and `TimeGenerated between (ago(2h) .. now())`. The fact retains the decoded
 field, operator, form, and owned typed timespan operand. It is emitted only
 after the native AST and nearest lexical binding checks accept the unquoted
 builtin calls; a direct timespan literal is the only supported duration in
-this slice. This remains a leaf fact under its original AND/OR and pipeline
-ownership. It does not establish a query-wide time window, field schema type,
-or backend runtime behavior.
+this slice. When that existing literal is an exact fixed-unit value within the
+nonnegative signed-64-bit 100ns tick domain, `duration_ticks` additionally
+retains its canonical decimal tick count. Supported token units are `d`, `h`,
+`m`, `s`, `ms`, and `tick`; nonintegral tick values, including fractional
+milliseconds, unknown units, and values outside the domain leave the optional
+field empty while preserving the fact and authored duration operand. The
+decoder also understands the grammar's `microsecond` unit if a relative-time
+fact reaches it, but current public `ago(1microsecond)` input is normalized to
+an identifier and emits no relative-time fact, so microseconds are excluded
+from this public guarantee. Long unit spellings already rewritten by the
+native normalization pass follow the resulting short token. No source form is
+admitted by this projection. This remains a leaf fact under its original
+AND/OR and pipeline ownership. It does not establish a query-wide time window,
+field schema type, precision rounding, runtime range, or backend behavior.
 
 `reduce [kind=source] by Expr` accepts a scalar expression and optional
 `with threshold=...`, `characters=...` options. Its authored stage and upstream
