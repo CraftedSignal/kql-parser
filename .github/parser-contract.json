@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "60b83d89262af75de00aae8437b600dfd4fd89e9b22f3bc166994ea09584c5ec",
+    "README.md": "193243121b6fb893d44fe4c0f74653fcc07cc351f9a95eac5f454b1e95462a59",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -134,6 +134,9 @@
     "testdata/root_source_identity_expectations.json": "323abb9d6cac733e11727f226f834904359a6285fbc8c4400a081878e9c78c21",
     "root_source_clone_budget_test.go": "7a657863306204d55e1977d8b0b5a0e57a1beb038835d24a13627029606d8fc9",
     "testdata/root_source_clone_budget_expectation.json": "b8bbf53942cf00ff179de91e5e4cda9818a699e7a9cb5078114f51af14ebb8ee",
+    "root_source_validation_api.go": "fcef0c14d4805bc4de28c94f5a76fc39f369f4051e7cc4d2265e9d089c8f6be7",
+    "root_source_validation_api_test.go": "5e3e224c14017029199d75ca2d4cd8d8908624bc4dc1737a9c6d290137af3d34",
+    "testdata/root_source_validation_expectations.json": "7733ce5c1f77dcdeff713068f8c33ffde89dd41297ba99fc45706282eb5df3a9",
     "root_source.go": "c45139e8f69ca577f0d7dcf126a25b43c2b4662cfe57a292a2948b181f916275",
     "dataflow_source.go": "b725b02d59ed08c3b5f44a35477c381c801202a4128cf4c9c0e36575b2faf288",
     "dataflow_validation_api.go": "582e0201846dc8e662ceb85ce32a650005e9dba5aa1d42756e1a9ce78ff63da1",
@@ -195,7 +198,7 @@
     },
     {
       "id": "kql.binding-sources",
-      "contract": "Reachable tabular bindings retain lexical declaration identity, physical-source inventory and distinct invocation-owned body/actual graphs for supported evaluations. Authored datatable source ownership preserves distinct outer/local identities and invocation-owned generated-column source graphs independently of literal row-value proof. Six frozen datatable schema line-comment cases preserve exact ordered generated A:long/B:string, direct/top/local declaration and body ownership, complete source tails and typed positive caller equality; comment parentheses do not close or open the schema. RootSource optionally authenticates one decoded unqualified physical root TableName with its selected root pipeline, native source input scope and exact authored byte span; aliases, constructors, union roots and uncertain/incomplete dataflow omit it, and aggregate DataSources are never used to infer it.",
+      "contract": "Reachable tabular bindings retain lexical declaration identity, physical-source inventory and distinct invocation-owned body/actual graphs for supported evaluations. Authored datatable source ownership preserves distinct outer/local identities and invocation-owned generated-column source graphs independently of literal row-value proof. Six frozen datatable schema line-comment cases preserve exact ordered generated A:long/B:string, direct/top/local declaration and body ownership, complete source tails and typed positive caller equality; comment parentheses do not close or open the schema. RootSource optionally authenticates one decoded unqualified physical root TableName with its selected root pipeline, native source input scope and exact authored byte span; aliases, constructors, union roots and uncertain/incomplete dataflow omit it, and aggregate DataSources are never used to infer it. ValidateRootSource binds the supplied root fact and designated input source to an authoritative authored query while validating the original supplied graph; it does not claim whole-query or backend execution semantics.",
       "declared_status": "partial",
       "doc_ref": "README.md; docs/superpowers/specs/2026-12-12-invocation-dataflow.md",
       "evidence": [
@@ -418,6 +421,11 @@
           "path": "root_source_identity_test.go",
           "symbol": "TestRootSourceIdentityPublicAPIs",
           "what_it_asserts": "Eleven independently frozen root-source cases require exact decoded identity, selected pipeline, unique native input scope and authored byte span or nil across extraction/context/declaration/semantic APIs and typed JSON; includes quote/comment, literal, alias, constructor, union and child-owner controls."
+        },
+        {
+          "path": "root_source_validation_api_test.go",
+          "symbol": "TestValidateRootSourceIndependentLiteralExpectations",
+          "what_it_asserts": "Five independent literal root identities and five unavailable-root controls validate both public APIs against the supplied result; successful positive cases verify that result JSON remains unchanged. The companion finite mutation check distinguishes source-fact and input-source mismatches from malformed graph structure."
         }
       ],
       "evidence_strength": [
