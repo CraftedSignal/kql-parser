@@ -46,6 +46,7 @@ type Condition struct {
 
 // ParseResult contains all conditions extracted from the query
 type ParseResult struct {
+	RootSource   *RootSource          `json:"root_source,omitempty"`
 	BindingGraph *QueryBindingGraph   `json:"binding_graph,omitempty"`
 	Dataflow     *QueryDataflow       `json:"dataflow,omitempty"`
 	Warnings     []string             `json:"warnings,omitempty"`
@@ -7580,6 +7581,9 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	parameterStructuresWithheld := flagUnresolvedQueryParameterReferences(result, query, tree, normalization.typed, parseTreeComplete, rawStream.GetAllTokens(), budget)
 	if budget != nil && budget.includeLetDeclarations && !source.OmitLetDeclarations && !parameterStructuresWithheld {
 		result.LetDeclarations = extractLetDeclarations(letStatements, source.LexicalLets, budget)
+	}
+	if len(allErrors) == 0 && len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && !parameterStructuresWithheld && !result.ExpressionIncomplete {
+		result.RootSource = authenticateRootPhysicalSource(tree, owners, extractor, result.Dataflow, letStatements, budget)
 	}
 	return result
 }

@@ -540,6 +540,17 @@ but `extra` is unavailable inside F's declared input view. A body `project v`
 removes it from the carried output. A `(*)` formal carries arbitrary columns
 without granting access to named columns inside the function.
 
+`ParseResult.RootSource` and `SemanticQuery.RootSource` optionally expose one
+authenticated physical table at the root of the selected query. The fact keeps
+the exact decoded table name, root pipeline, its native source input scope ID,
+and the table's authored UTF-8 byte span. It is emitted only when the root AST,
+authored source owner and complete dataflow agree on one unqualified physical
+table. It is omitted for aliases, constructors, union roots, ambiguous or
+incomplete sources, and never derives identity from aggregate `DataSources`.
+This is source provenance only; it does not establish table existence, schema,
+logsource mapping or backend execution. Semantic output owns an independent
+copy of the fact.
+
 Body predicates retain their frame environment, including authored scalar leaves
 that reference formals or captures. They are not copied into root conditions.
 Inspect body/argument results and their completeness alongside the outer graph;

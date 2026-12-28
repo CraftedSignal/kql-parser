@@ -1,0 +1,111 @@
+{
+  "status": "frozen-before-implementation",
+  "base": "f4563f6c499e483a53ab9156cd3263379c76f083",
+  "contract": "RootSource is emitted only for an exact, authored, unqualified physical root TableName with one complete root-pipeline input scope; it never comes from aggregate DataSources or a child owner.",
+  "cases": [
+    {
+      "id": "plain-dummy-table-with-filter",
+      "query": "DummyTable | where A == 1",
+      "root_source": {
+        "name": "DummyTable",
+        "pipeline": 0,
+        "scope_id": "s0",
+        "source_span": {
+          "start_byte": 0,
+          "end_byte": 10
+        }
+      }
+    },
+    {
+      "id": "single-quoted-bracket-dummy-table-with-filter",
+      "query": "['DummyTable'] | where A == 1",
+      "root_source": {
+        "name": "DummyTable",
+        "pipeline": 0,
+        "scope_id": "s0",
+        "source_span": {
+          "start_byte": 0,
+          "end_byte": 14
+        }
+      }
+    },
+    {
+      "id": "single-quoted-bracket-dummy-table-after-comment",
+      "query": "// source comment\n['DummyTable'] | where A == 1",
+      "root_source": {
+        "name": "DummyTable",
+        "pipeline": 0,
+        "scope_id": "s0",
+        "source_span": {
+          "start_byte": 18,
+          "end_byte": 32
+        }
+      }
+    },
+    {
+      "id": "double-quoted-bracket-dummy-table-with-filter",
+      "query": "[\"DummyTable\"] | where A == 1",
+      "root_source": {
+        "name": "DummyTable",
+        "pipeline": 0,
+        "scope_id": "s0",
+        "source_span": {
+          "start_byte": 0,
+          "end_byte": 14
+        }
+      }
+    },
+    {
+      "id": "security-event-with-filter",
+      "query": "SecurityEvent | where EventID == 1",
+      "root_source": {
+        "name": "SecurityEvent",
+        "pipeline": 0,
+        "scope_id": "s0",
+        "source_span": {
+          "start_byte": 0,
+          "end_byte": 13
+        }
+      }
+    },
+    {
+      "id": "predicate-literal-does-not-change-root",
+      "query": "T | where X == \"DummyTable\"",
+      "root_source": {
+        "name": "T",
+        "pipeline": 0,
+        "scope_id": "s0",
+        "source_span": {
+          "start_byte": 0,
+          "end_byte": 1
+        }
+      }
+    },
+    {
+      "id": "let-alias-is-not-physical-root",
+      "query": "let Alias = DummyTable; Alias | where A == 1",
+      "root_source": null
+    },
+    {
+      "id": "datatable-constructor-is-not-physical-root",
+      "query": "datatable(A:string)[\"x\"] | where A == \"x\"",
+      "root_source": null
+    },
+    {
+      "id": "print-constructor-is-not-physical-root",
+      "query": "print A = 1 | where A == 1",
+      "root_source": null
+    },
+    {
+      "id": "union-root-has-no-single-physical-source",
+      "query": "union T, U | where A == 1",
+      "root_source": null
+    },
+    {
+      "id": "join-child-does-not-overwrite-root-owner",
+      "query": "T | join (U | where B == 2) on A",
+      "root_source": null
+    }
+  ],
+  "semantic_clone": "AnalyzeQuery and AnalyzeQueryContext preserve an equal but independently owned RootSource; mutating the extraction result's RootSource cannot mutate the semantic result."
+}

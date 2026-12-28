@@ -9,6 +9,7 @@ import (
 // It resolves ANTLR/listener output into stable condition-bearing nodes so
 // callers do not need to understand parse-tree details or condition indexes.
 type SemanticQuery struct {
+	RootSource         *RootSource                `json:"root_source,omitempty"`
 	BindingGraph       *SemanticQueryBindingGraph `json:"binding_graph,omitempty"`
 	Dataflow           *QueryDataflow             `json:"dataflow,omitempty"`
 	Warnings           []string                   `json:"warnings,omitempty"`
@@ -135,6 +136,7 @@ func semanticFromExtraction(result *ParseResult, budget *parseBudget) *SemanticQ
 
 	budget.reserveOutput(1 + len(result.LetStatements))
 	semantic := &SemanticQuery{
+		RootSource:           cloneRootSource(result.RootSource, budget),
 		Dataflow:             cloneQueryDataflow(result.Dataflow, budget),
 		BindingGraph:         semanticQueryBindingGraph(result.BindingGraph, budget),
 		Warnings:             cloneDataflowStrings(result.Warnings, budget),

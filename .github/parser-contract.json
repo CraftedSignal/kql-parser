@@ -6,12 +6,12 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "c9e90f6939488184544bb9ced3d9dd73045970fd4b0a5a73eda733ba3b63beaa",
+    "README.md": "60b83d89262af75de00aae8437b600dfd4fd89e9b22f3bc166994ea09584c5ec",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
     "limits_test.go": "409a11d36e625893c90996f46569e8fd41bac1b3c6363217f9c3c44cd3743dfa",
-    "PARSING_LIMITS.md": "11f36641aa2b3f31f4288af426df1a376438f44d6b59e725368b3da3b6180215",
+    "PARSING_LIMITS.md": "963386cce871ffcc6a1c14fb543ec3de548d00161eb653c683fca67727f49486",
     "tools/kusto-reference-oracle/README.md": "0c0e86ad29327b76e67a7916b5ad663ebde717b07a7b9283a93fd54115ce7971",
     "docs/FUZZING.md": "9735990514bb426391f4d6dbae0f2a953cbd4b5ac324a6c328918056ae7b4e83",
     ".github/workflows/fuzz.yml": "ba3d0610ceccfd9c695f7bb18ed8fca040656196479a75df7f289a0d81a6a99a",
@@ -95,7 +95,7 @@
     "constructor_source.go": "31b85aac8883402085d7e11661a82eac6561133514f72c444c6ce5b75ae6e7e4",
     "local_constructor_split_token_test.go": "fde5929cbf3e2c25c9ef16f0fed17c274da46d18c68d1fbfc5ed258982da34c5",
     "limits.go": "1b790ee80b82737707d3b6bc78e8e9ebc6f1202139607b7ce9e126795ae37b1a",
-    "extractor.go": "c14f6cb42c775ff26ce60e2efb6f75c0fc846f5136c66a17a876366b23df0aee",
+    "extractor.go": "6951125f7d4fd722d6ebd5ca918b634338feed01de4f94fc22aa0e0e43df5927",
     "constructor_tokens.go": "4ef88afe0f37f66f137f1b0a69d45658a2497aafc7000aa61d12fb717d9857be",
     "membership_source.go": "431fffed7833c357c47d8bed3481aaa24bc16246f2c9713c1fc3b298093167b4",
     "datasource_patterns.go": "183f223396ccab479fa150aa79cd9628e90d136432590d749e1eeaf1b0a9bd3d",
@@ -129,7 +129,11 @@
     "docs/superpowers/specs/2026-12-24-kql-mixed-print-lineage.md": "8f91828698288136f9af2a6cb99fdbec39172cc764ffe721d667faa020363d9c",
     "docs/superpowers/plans/2026-12-24-kql-mixed-print-lineage.md": "dcb3a501d7cd7093f92d6188d2733a56918f1d94a7acb5f7e7f8f5b544501439",
     "native_relative_time_contract_test.go": "6d50742b83be644b7eeb0d7f53cb6221d86ea882c6dc6cee85a66c6dc4d373ad",
-    "testdata/native_relative_time_expectations.json": "1a958902f413a8c3eeca1db0bb5a95b8dfb8a62623e7fe2c38d63e429dc77b04"
+    "testdata/native_relative_time_expectations.json": "1a958902f413a8c3eeca1db0bb5a95b8dfb8a62623e7fe2c38d63e429dc77b04",
+    "root_source_identity_test.go": "538494a8dd1eb7ff143ca0eb66b84b0fe46612aed4f0a8b0d4707abb65e04f10",
+    "testdata/root_source_identity_expectations.json": "f9094630d55ef4a780289bc4888b738fc0882d25b3f45f609e0f24f170a9fec0",
+    "root_source_clone_budget_test.go": "7a657863306204d55e1977d8b0b5a0e57a1beb038835d24a13627029606d8fc9",
+    "testdata/root_source_clone_budget_expectation.json": "b8bbf53942cf00ff179de91e5e4cda9818a699e7a9cb5078114f51af14ebb8ee"
   },
   "capabilities": [
     {
@@ -187,7 +191,7 @@
     },
     {
       "id": "kql.binding-sources",
-      "contract": "Reachable tabular bindings retain lexical declaration identity, physical-source inventory and distinct invocation-owned body/actual graphs for supported evaluations. Authored datatable source ownership preserves distinct outer/local identities and invocation-owned generated-column source graphs independently of literal row-value proof. Six frozen datatable schema line-comment cases preserve exact ordered generated A:long/B:string, direct/top/local declaration and body ownership, complete source tails and typed positive caller equality; comment parentheses do not close or open the schema.",
+      "contract": "Reachable tabular bindings retain lexical declaration identity, physical-source inventory and distinct invocation-owned body/actual graphs for supported evaluations. Authored datatable source ownership preserves distinct outer/local identities and invocation-owned generated-column source graphs independently of literal row-value proof. Six frozen datatable schema line-comment cases preserve exact ordered generated A:long/B:string, direct/top/local declaration and body ownership, complete source tails and typed positive caller equality; comment parentheses do not close or open the schema. RootSource optionally authenticates one decoded unqualified physical root TableName with its selected root pipeline, native source input scope and exact authored byte span; aliases, constructors, union roots and uncertain/incomplete dataflow omit it, and aggregate DataSources are never used to infer it.",
       "declared_status": "partial",
       "doc_ref": "README.md; docs/superpowers/specs/2026-12-12-invocation-dataflow.md",
       "evidence": [
@@ -405,6 +409,11 @@
           "path": "documentation_constructor_inventory_test.go",
           "symbol": "TestDocumentationConstructorInventoryPublicAndJSON",
           "what_it_asserts": "Thirty-four independently frozen documentation-selected datatable/externaldata source cases across eight APIs and typed JSON preserve occurrence-owned physical inventory and separately authored surrogate-named tables, including standalone/inline markers, Unicode/CRLF, leading lets, unused functions and join children. Six cases additionally retain exact zero-input generated X:long constructor, actual project inputs/ordered assignments and existing positive equality binding/RHS/legacy X hint. Two unsupported-schema controls withhold generated bindings; structural inventory establishes no row/type/URI/backend validity."
+        },
+        {
+          "path": "root_source_identity_test.go",
+          "symbol": "TestRootSourceIdentityPublicAPIs",
+          "what_it_asserts": "Eleven independently frozen root-source cases require exact decoded identity, selected pipeline, unique native input scope and authored byte span or nil across extraction/context/declaration/semantic APIs and typed JSON; includes quote/comment, literal, alias, constructor, union and child-owner controls."
         }
       ],
       "evidence_strength": [
@@ -1141,7 +1150,7 @@
     },
     {
       "id": "kql.resource",
-      "contract": "Shared per-call budgets and cancellation reject resource failures without partial authoritative output.",
+      "contract": "Shared per-call budgets and cancellation reject resource failures without partial authoritative output. Independent semantic RootSource copies reserve a separate output item.",
       "declared_status": "supported",
       "doc_ref": "PARSING_LIMITS.md",
       "evidence": [
@@ -1179,6 +1188,11 @@
           "path": "property_postfix_source_test.go",
           "symbol": "TestPropertyPostfixChainBounds",
           "what_it_asserts": "Canceled and tiny-work chained selector extraction returns failure without partial authoritative output."
+        },
+        {
+          "path": "root_source_clone_budget_test.go",
+          "symbol": "TestSemanticRootSourceCloneReservesOutputBudget",
+          "what_it_asserts": "The independent expectation freezes a one-item semantic budget: SemanticQuery consumes the first item, a nonnil RootSource clone must fail on its own output reservation, and failed reservation leaves output used at one."
         }
       ],
       "evidence_strength": [

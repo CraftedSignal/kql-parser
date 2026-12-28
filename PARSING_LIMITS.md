@@ -16,9 +16,10 @@ operand node, identity key and provenance marker is one item. Their text, such
 as operand sources and values, shares a separate allowance with the provenance
 metadata: 4,096 entries and 1 MiB of text per call. A let-bound list's source
 is charged once per use. Intermediate semantic clones also consume both
-allowances. Unevaluated scalar leaves and their clones
-consume it too; typed operand recognition, scalar expression scans, let shadowing
-checks, and generated subquery-marker provenance use the same work budget.
+allowances. An authenticated root-source fact and its independently owned
+semantic copy each consume an output item. Unevaluated scalar leaves and their
+clones consume it too; typed operand recognition, scalar expression scans, let
+shadowing checks, and generated subquery-marker provenance use the same work budget.
 Syntax diagnostics are capped at 32 per listener, with each message truncated to 1,024 bytes.
 
 Nested arrays and objects inside a `dynamic(...)` literal remain part of one
