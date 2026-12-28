@@ -1,6 +1,6 @@
 {
-  "status": "frozen-before-implementation",
-  "base": "f4563f6c499e483a53ab9156cd3263379c76f083",
+  "status": "source-review-ready",
+  "base": "f97e1db78e8d5685a72b6cd283f9876d0bf90631",
   "contract": "RootSource is emitted only for an exact, authored, unqualified physical root TableName with one complete root-pipeline input scope; it never comes from aggregate DataSources or a child owner.",
   "cases": [
     {
@@ -105,6 +105,45 @@
       "id": "join-child-does-not-overwrite-root-owner",
       "query": "T | join (U | where B == 2) on A",
       "root_source": null
+    },
+    {
+      "id": "root-source-quoted-table-same-line-control",
+      "query": "['DummyTable'] | where X == 1",
+      "root_source": {
+        "name": "DummyTable",
+        "pipeline": 0,
+        "scope_id": "s0",
+        "source_span": {
+          "start_byte": 0,
+          "end_byte": 14
+        }
+      }
+    },
+    {
+      "id": "root-source-quoted-table-lf-before-pipe",
+      "query": "['DummyTable']\n| where X == 1",
+      "root_source": {
+        "name": "DummyTable",
+        "pipeline": 0,
+        "scope_id": "s0",
+        "source_span": {
+          "start_byte": 0,
+          "end_byte": 14
+        }
+      }
+    },
+    {
+      "id": "root-source-quoted-table-crlf-before-pipe",
+      "query": "['DummyTable']\r\n| where X == 1",
+      "root_source": {
+        "name": "DummyTable",
+        "pipeline": 0,
+        "scope_id": "s0",
+        "source_span": {
+          "start_byte": 0,
+          "end_byte": 14
+        }
+      }
     }
   ],
   "semantic_clone": "AnalyzeQuery and AnalyzeQueryContext preserve an equal but independently owned RootSource; mutating the extraction result's RootSource cannot mutate the semantic result."

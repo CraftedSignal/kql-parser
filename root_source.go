@@ -1,5 +1,7 @@
 package kql
 
+import "github.com/antlr4-go/antlr/v4"
+
 // RootSource is an authenticated physical table at the root of one parsed
 // query. ScopeID identifies its input field scope; it does not assert that the
 // table exists or that the parser knows its schema.
@@ -33,7 +35,7 @@ func authenticateRootPhysicalSource(query IQueryContext, owners *kqlSourceOwners
 			return nil
 		}
 	}
-	if extractor.constructorSource(source).command != "" {
+	if constructor := extractor.constructorSource(source).command; constructor != "" {
 		return nil
 	}
 
@@ -50,27 +52,41 @@ func authenticateRootPhysicalSource(query IQueryContext, owners *kqlSourceOwners
 		return nil
 	}
 
-	authored, ok := owners.authoredContext(tableName, budget)
-	if !ok {
-		return nil
-	}
-	normalizedSpan, ok := owners.contextSpan(tableName)
-	if !ok {
-		return nil
-	}
-	authoredSpan, ok := owners.authoredOrigin(normalizedSpan, budget)
-	if !ok || authoredSpan.Start < owner.Span.Start || authoredSpan.End > owner.Span.End || authoredSpan.Start < 0 || authoredSpan.End > len(owners.source.Original) || owners.source.Original[authoredSpan.Start:authoredSpan.End] != authored {
-		return nil
-	}
-	var name string
-	if tableName.QUOTED_IDENTIFIER() != nil {
+	var normalizedSpan kqlByteSpan
+	if quoted := tableName.QUOTED_IDENTIFIER(); quoted != nil {
+		token := quoted.GetSymbol()
+		if token == nil || token.GetStart() < 0 || token.GetStop() < token.GetStart() || token.GetStop()+1 >= len(owners.runeBytes) {
+			return nil
+		}
+		normalizedSpan = kqlByteSpan{Start: owners.runeBytes[token.GetStart()], End: owners.runeBytes[token.GetStop()+1]}
+	} else if identifier := tableName.Identifier(); identifier != nil {
 		var ok bool
-		name, ok = decodedColumnName(authored, budget)
+		normalizedSpan, ok = owners.contextSpan(identifier)
 		if !ok {
 			return nil
 		}
-	} else if identifier := tableName.Identifier(); identifier != nil && authored == identifier.GetText() {
-		name = identifier.GetText()
+	} else {
+		return nil
+	}
+	authoredSpan, ok := owners.authoredOrigin(normalizedSpan, budget)
+	var name string
+	astName, astNameOK := nativeRootPhysicalTableIdentity(tableName, budget)
+	if !astNameOK {
+		return nil
+	}
+	if ok && authoredSpan.Start >= owner.Span.Start && authoredSpan.End <= owner.Span.End && authoredSpan.Start >= 0 && authoredSpan.End <= len(owners.source.Original) {
+		authored := owners.source.Original[authoredSpan.Start:authoredSpan.End]
+		if tableName.QUOTED_IDENTIFIER() != nil {
+			name, ok = decodedColumnName(authored, budget)
+		} else if identifier := tableName.Identifier(); identifier != nil && authored == identifier.GetText() {
+			name = identifier.GetText()
+		}
+	}
+	if name == "" || name != astName {
+		name, authoredSpan, ok = authenticatedRootSourceToken(tableName, owner.Span, owners, extractor.authoredStream, budget)
+		if !ok {
+			return nil
+		}
 	}
 	if name == "" {
 		return nil
@@ -86,6 +102,118 @@ func authenticateRootPhysicalSource(query IQueryContext, owners *kqlSourceOwners
 	budget.reserveOutput(1)
 	budget.reserveMetadataStrings(1, name, scopeID)
 	return &RootSource{Name: name, Pipeline: pipeline, ScopeID: scopeID, SourceSpan: AuthoredSourceSpan{StartByte: authoredSpan.Start, EndByte: authoredSpan.End}}
+}
+
+// authenticatedRootSourceToken bridges a normalized native table identifier
+// to an exact authored token only when the existing raw stream is proven to
+// cover the same original source and selected query occurrence.
+func authenticatedRootSourceToken(tableName ITableNameContext, ownerSpan kqlByteSpan, owners *kqlSourceOwners, stream *antlr.CommonTokenStream, budget *parseBudget) (string, kqlByteSpan, bool) {
+	budget.step()
+	if tableName == nil || owners == nil || owners.source == nil || stream == nil {
+		return "", kqlByteSpan{}, false
+	}
+	astName, ok := nativeRootPhysicalTableIdentity(tableName, budget)
+	if !ok {
+		return "", kqlByteSpan{}, false
+	}
+	if astName == "" {
+		return "", kqlByteSpan{}, false
+	}
+
+	tokens := stream.GetAllTokens()
+	if len(tokens) == 0 {
+		return "", kqlByteSpan{}, false
+	}
+	input := tokens[0].GetInputStream()
+	if input == nil || input.Size() <= 0 || input.Size() > budget.limits.maxInputBytes {
+		return "", kqlByteSpan{}, false
+	}
+	budget.reserveWork(input.Size())
+	authoredSource := input.GetText(0, input.Size()-1)
+	if authoredSource != owners.source.Original {
+		return "", kqlByteSpan{}, false
+	}
+	byteOffsets := newKQLRuneByteIndex(authoredSource, budget)
+	var significant []antlr.Token
+	for _, token := range tokens {
+		budget.step()
+		if token == nil || token.GetInputStream() != input || token.GetChannel() != antlr.TokenDefaultChannel || token.GetTokenType() == antlr.TokenEOF {
+			continue
+		}
+		start, stop := token.GetStart(), token.GetStop()
+		if start < 0 || stop < start || stop+1 >= len(byteOffsets) {
+			return "", kqlByteSpan{}, false
+		}
+		span := kqlByteSpan{Start: byteOffsets[start], End: byteOffsets[stop+1]}
+		if span.End <= ownerSpan.Start || span.Start >= ownerSpan.End {
+			continue
+		}
+		if span.Start < ownerSpan.Start || span.End > ownerSpan.End {
+			return "", kqlByteSpan{}, false
+		}
+		significant = appendTemporary(significant, budget, token)
+	}
+	if len(significant) == 0 {
+		return "", kqlByteSpan{}, false
+	}
+	first := significant[0]
+	if first.GetTokenType() != KQLLexerIDENTIFIER && first.GetTokenType() != KQLLexerQUOTED_IDENTIFIER {
+		return "", kqlByteSpan{}, false
+	}
+	start, stop := first.GetStart(), first.GetStop()
+	if start < 0 || stop < start || stop+1 >= len(byteOffsets) {
+		return "", kqlByteSpan{}, false
+	}
+	span := kqlByteSpan{Start: byteOffsets[start], End: byteOffsets[stop+1]}
+	if first.GetTokenType() == KQLLexerQUOTED_IDENTIFIER {
+		var ok bool
+		astNameRaw, ok := decodedColumnName(first.GetText(), budget)
+		if !ok || astNameRaw != astName {
+			return "", kqlByteSpan{}, false
+		}
+	} else if first.GetText() != astName {
+		return "", kqlByteSpan{}, false
+	}
+
+	if len(significant) > 1 {
+		switch significant[1].GetTokenType() {
+		case KQLLexerPIPE:
+			// The native AST and dataflow checks above authenticate this as the
+			// root pipeline; this raw token proves the authored source boundary.
+		case KQLLexerSEMICOLON:
+			if len(significant) != 2 {
+				return "", kqlByteSpan{}, false
+			}
+		default:
+			return "", kqlByteSpan{}, false
+		}
+	}
+	if len(significant) == 1 {
+		// A source-only root is terminated by EOF inside this occurrence.
+		return astName, span, true
+	}
+	if len(significant) > 1 && significant[1].GetTokenType() != KQLLexerPIPE && significant[1].GetTokenType() != KQLLexerSEMICOLON {
+		return "", kqlByteSpan{}, false
+	}
+	return astName, span, true
+}
+
+func nativeRootPhysicalTableIdentity(tableName ITableNameContext, budget *parseBudget) (string, bool) {
+	budget.step()
+	if tableName == nil || tableName.QualifiedTableName() != nil || tableName.DatabaseTableName() != nil {
+		return "", false
+	}
+	if quoted := tableName.QUOTED_IDENTIFIER(); quoted != nil {
+		var ok bool
+		name, ok := decodedColumnName(quoted.GetText(), budget)
+		if !ok {
+			return "", false
+		}
+		return name, true
+	} else if identifier := tableName.Identifier(); identifier != nil {
+		return identifier.GetText(), true
+	}
+	return "", false
 }
 
 func authenticatedRootInputScope(flow *QueryDataflow, pipeline int, budget *parseBudget) (string, bool) {
