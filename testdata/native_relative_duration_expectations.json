@@ -6,7 +6,7 @@
     {"id":"minute", "query":"T | where TimeGenerated > ago(1m)", "fact":true, "source":"1m", "kind":"typed", "type":"timespan", "ticks":"600000000"},
     {"id":"second", "query":"T | where TimeGenerated > ago(1s)", "fact":true, "source":"1s", "kind":"typed", "type":"timespan", "ticks":"10000000"},
     {"id":"millisecond", "query":"T | where TimeGenerated > ago(1ms)", "fact":true, "source":"1ms", "kind":"typed", "type":"timespan", "ticks":"10000"},
-    {"id":"microsecond", "query":"T | where TimeGenerated > ago(1microsecond)", "fact":false},
+    {"id":"microsecond", "query":"T | where TimeGenerated > ago(1microsecond)", "fact":true, "source":"1microsecond", "kind":"typed", "type":"timespan", "ticks":"10"},
     {"id":"tick", "query":"T | where TimeGenerated > ago(1tick)", "fact":true, "source":"1tick", "kind":"typed", "type":"timespan", "ticks":"1"},
     {"id":"zero", "query":"T | where TimeGenerated > ago(0s)", "fact":true, "source":"0s", "kind":"typed", "type":"timespan", "ticks":"0"},
     {"id":"leading-zero", "query":"T | where TimeGenerated > ago(0002s)", "fact":true, "source":"0002s", "kind":"typed", "type":"timespan", "ticks":"20000000"},

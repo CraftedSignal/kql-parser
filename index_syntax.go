@@ -20,6 +20,11 @@ func reservedWildcardSegment(name string) bool {
 	}
 }
 
+const (
+	numericMicrosecondUnit  = "microsecond"
+	numericMicrosecondsUnit = "microseconds"
+)
+
 // A numeric or duration literal before a trailing * is an incomplete
 // multiplication, not a wildcard name. Kusto's textual duration units are
 // case-sensitive and do not accept exponent notation.
@@ -30,7 +35,7 @@ func numericOrDurationToken(text string) bool {
 	if _, err := strconv.ParseInt(text, 0, 64); err == nil {
 		return true
 	}
-	for _, unit := range []string{"milliseconds", "millisecond", "microseconds", "microsecond", "nanoseconds", "nanosecond", "minutes", "minute", "seconds", "second", "hours", "hour", "days", "day", "ticks", "tick", "min", "sec", "hr", "ms", "d", "h", "m", "s"} {
+	for _, unit := range []string{"milliseconds", "millisecond", numericMicrosecondsUnit, numericMicrosecondUnit, "nanoseconds", "nanosecond", "minutes", "minute", "seconds", "second", "hours", "hour", "days", "day", "ticks", "tick", "min", "sec", "hr", "ms", "d", "h", "m", "s"} {
 		if !strings.HasSuffix(text, unit) {
 			continue
 		}

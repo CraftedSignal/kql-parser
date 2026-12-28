@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "6fd5cd273765c04de6b081136beebafe37ff6a5b8898063c31858ebde3d7c5a4",
+    "README.md": "d3ec69470aac89db2133a1f3f9612a145931d70a5ff5483291355a34762684b7",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -95,7 +95,7 @@
     "constructor_source.go": "31b85aac8883402085d7e11661a82eac6561133514f72c444c6ce5b75ae6e7e4",
     "local_constructor_split_token_test.go": "fde5929cbf3e2c25c9ef16f0fed17c274da46d18c68d1fbfc5ed258982da34c5",
     "limits.go": "1b790ee80b82737707d3b6bc78e8e9ebc6f1202139607b7ce9e126795ae37b1a",
-    "extractor.go": "6951125f7d4fd722d6ebd5ca918b634338feed01de4f94fc22aa0e0e43df5927",
+    "extractor.go": "9236ee1305985a65d7b545e0d78f4dc58d78606e8c21e34340cad94857984dfa",
     "constructor_tokens.go": "4ef88afe0f37f66f137f1b0a69d45658a2497aafc7000aa61d12fb717d9857be",
     "membership_source.go": "431fffed7833c357c47d8bed3481aaa24bc16246f2c9713c1fc3b298093167b4",
     "datasource_patterns.go": "183f223396ccab479fa150aa79cd9628e90d136432590d749e1eeaf1b0a9bd3d",
@@ -131,7 +131,7 @@
     "native_relative_time_contract_test.go": "6d50742b83be644b7eeb0d7f53cb6221d86ea882c6dc6cee85a66c6dc4d373ad",
     "testdata/native_relative_time_expectations.json": "1a958902f413a8c3eeca1db0bb5a95b8dfb8a62623e7fe2c38d63e429dc77b04",
     "native_relative_duration_contract_test.go": "b0e4bcaa6389d6c3896444e54651f1edc83946ca6c5546f5170d0a029b79ef9e",
-    "testdata/native_relative_duration_expectations.json": "49eae36bfb6eb86b541b2457c0b0af26b30f610c6fc7348bd66769e845ae3feb",
+    "testdata/native_relative_duration_expectations.json": "da56e7d4c6708dfde33cf19fc53148fd19052ae320290a7435ad21b71d589aa1",
     "root_source_identity_test.go": "538494a8dd1eb7ff143ca0eb66b84b0fe46612aed4f0a8b0d4707abb65e04f10",
     "testdata/root_source_identity_expectations.json": "323abb9d6cac733e11727f226f834904359a6285fbc8c4400a081878e9c78c21",
     "root_source_clone_budget_test.go": "7a657863306204d55e1977d8b0b5a0e57a1beb038835d24a13627029606d8fc9",
@@ -142,14 +142,17 @@
     "root_source.go": "c45139e8f69ca577f0d7dcf126a25b43c2b4662cfe57a292a2948b181f916275",
     "dataflow_source.go": "b725b02d59ed08c3b5f44a35477c381c801202a4128cf4c9c0e36575b2faf288",
     "dataflow_validation_api.go": "582e0201846dc8e662ceb85ce32a650005e9dba5aa1d42756e1a9ce78ff63da1",
-    "dataflow_validation_api_test.go": "aa0118e8f5ccd76b94fd070218e853818be24dd54fc7cd40862ce98892f6269d"
+    "dataflow_validation_api_test.go": "aa0118e8f5ccd76b94fd070218e853818be24dd54fc7cd40862ce98892f6269d",
+    "index_syntax.go": "3fe4cb925018f0af7a7bd6b0a45af13e1e3d3c1adda541a6090693b10f244815",
+    "native_microsecond_literal_contract_test.go": "6e314f274282abc93f6e13a04a7791c9ea25c0ec2f66a1c08dc67b08cd377875",
+    "testdata/native_microsecond_literal_expectations.json": "d66fc19224fb43cb1ad689bcdebbbbb3fd1287733b4f528318987e466d2cac76"
   },
   "capabilities": [
     {
       "id": "kql.predicates-literals",
       "contract": "Complete filter expressions preserve authored scalar leaves, typed literals and Boolean composition within the represented scope.",
       "declared_status": "partial",
-      "doc_ref": "README.md:62-93; README.md:196-213",
+      "doc_ref": "README.md:62-93; README.md:196-223",
       "evidence": [
         {
           "path": "scalar_scope_conformance_test.go",
@@ -199,14 +202,24 @@
         {
           "path": "testdata/native_relative_duration_expectations.json",
           "symbol": "cases",
-          "what_it_asserts": "Frozen independent decimal-unit arithmetic values and public eligibility for exact, inexact, overflow, unsupported, parenthesized, shadowed, and Boolean-owner examples."
+          "what_it_asserts": "Frozen independent decimal-unit arithmetic values and public eligibility for exact, inexact, overflow, unsupported, parenthesized, shadowed, and Boolean-owner examples; the original singular microsecond unsupported-gap row is superseded by exact public fact and tick expectations."
+        },
+        {
+          "path": "native_microsecond_literal_contract_test.go",
+          "symbol": "TestNativeMicrosecondLiteralPublicContract",
+          "what_it_asserts": "Independent public-path integer microsecond and microseconds cases preserve authored scalar text, exact typed duration/source, Boolean and pipeline ownership, singular tick counts, plural optional-tick absence, and complete negative-role controls for quoted bracketed fields, string data, suffix-extended identifiers, and case variants. Those controls check exact authored field/value/typed RHS source, normalized scalar text, completeness, and absence of relative-time facts; a deliberately mutated returned fact is rejected."
+        },
+        {
+          "path": "testdata/native_microsecond_literal_expectations.json",
+          "symbol": "cases",
+          "what_it_asserts": "Frozen integer microsecond(s) examples and source-role controls with independently bounded singular tick counts, the existing plural no-tick policy, and exact complete negative expectations for bracketed field names, literal string data, suffix-extended names, and case-sensitive neighbors."
         }
       ],
       "evidence_strength": [
         "semantic",
         "shape"
       ],
-      "remaining_gap": "This sampled scope oracle is not a general Kusto event evaluator and does not establish missing/null/coercion semantics. Native relative-time facts cover only direct typed timespan literals on bounded opaque scalar-leaf shapes; optional duration_ticks represents exact integer 100ns ticks only for the documented fixed units within its declared nonnegative signed-64-bit arithmetic domain. It does not derive guaranteed query-wide windows, precision-rounding or universal runtime-range behavior, or prove backend execution."
+      "remaining_gap": "This sampled scope oracle is not a general Kusto event evaluator and does not establish missing/null/coercion semantics. Native relative-time facts cover only direct typed timespan literals on bounded opaque scalar-leaf shapes, including exact integer microsecond(s); optional duration_ticks represents exact integer 100ns ticks only for the documented fixed units within its declared nonnegative signed-64-bit arithmetic domain, with plural microseconds retaining the fact but no normalized tick value under the existing decoder policy. Fractional microseconds, other newly spelled units, query-wide windows, precision-rounding, universal runtime-range behavior, and backend execution remain outside the guarantee."
     },
     {
       "id": "kql.binding-sources",

@@ -1772,6 +1772,12 @@ func fixNumericIdentifiers(query string, recorders ...*kqlSourceRecorder) string
 						suffix == "hour" || suffix == "hours" ||
 						suffix == "day" || suffix == "days" ||
 						suffix == "second" || suffix == "seconds"
+					// These two long spellings are native duration literals too, but
+					// are admitted only after the existing bounded token classifier
+					// confirms the complete digit-leading atom.
+					if suffix == numericMicrosecondUnit || suffix == numericMicrosecondsUnit {
+						isTimeLiteral = numericOrDurationToken(query[i:endOfIdent])
+					}
 
 					if !isTimeLiteral {
 						// This is an identifier starting with digits, prepend underscore
