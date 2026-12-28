@@ -215,13 +215,16 @@ nonnegative signed-64-bit 100ns tick domain, `duration_ticks` additionally
 retains its canonical decimal tick count. Supported token units are `d`, `h`,
 `m`, `s`, `ms`, and `tick`; nonintegral tick values, including fractional
 milliseconds, unknown units, and values outside the domain leave the optional
-field empty while preserving the fact and authored duration operand. The
-decoder also understands the grammar's `microsecond` unit if a relative-time
-fact reaches it, but current public `ago(1microsecond)` input is normalized to
-an identifier and emits no relative-time fact, so microseconds are excluded
-from this public guarantee. Long unit spellings already rewritten by the
-native normalization pass follow the resulting short token. No source form is
-admitted by this projection. This remains a leaf fact under its original
+field empty while preserving the fact and authored duration operand. Exact
+integer `microsecond` and `microseconds` literals are also admitted by
+the public relative-time fact. Singular microseconds carry their exact
+100ns-tick count when it fits the existing nonnegative signed-64-bit domain;
+plural microseconds retain the fact and authored duration while
+`duration_ticks` remains absent under the existing decoder policy. Fractional
+microseconds and other newly spelled units are outside this addition. Long
+unit spellings already rewritten by the native normalization pass follow the
+resulting short token. No source form is admitted by this projection. This
+remains a leaf fact under its original
 AND/OR and pipeline ownership. It does not establish a query-wide time window,
 field schema type, precision rounding, runtime range, or backend behavior.
 
