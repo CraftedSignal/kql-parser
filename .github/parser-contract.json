@@ -133,7 +133,8 @@
     "root_source_identity_test.go": "538494a8dd1eb7ff143ca0eb66b84b0fe46612aed4f0a8b0d4707abb65e04f10",
     "testdata/root_source_identity_expectations.json": "323abb9d6cac733e11727f226f834904359a6285fbc8c4400a081878e9c78c21",
     "root_source_clone_budget_test.go": "7a657863306204d55e1977d8b0b5a0e57a1beb038835d24a13627029606d8fc9",
-    "testdata/root_source_clone_budget_expectation.json": "b8bbf53942cf00ff179de91e5e4cda9818a699e7a9cb5078114f51af14ebb8ee"
+    "testdata/root_source_clone_budget_expectation.json": "b8bbf53942cf00ff179de91e5e4cda9818a699e7a9cb5078114f51af14ebb8ee",
+    "root_source.go": "c45139e8f69ca577f0d7dcf126a25b43c2b4662cfe57a292a2948b181f916275"
   },
   "capabilities": [
     {

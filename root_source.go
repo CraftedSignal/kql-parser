@@ -77,7 +77,9 @@ func authenticateRootPhysicalSource(query IQueryContext, owners *kqlSourceOwners
 	if ok && authoredSpan.Start >= owner.Span.Start && authoredSpan.End <= owner.Span.End && authoredSpan.Start >= 0 && authoredSpan.End <= len(owners.source.Original) {
 		authored := owners.source.Original[authoredSpan.Start:authoredSpan.End]
 		if tableName.QUOTED_IDENTIFIER() != nil {
-			name, ok = decodedColumnName(authored, budget)
+			if decodedName, decodedOK := decodedColumnName(authored, budget); decodedOK {
+				name = decodedName
+			}
 		} else if identifier := tableName.Identifier(); identifier != nil && authored == identifier.GetText() {
 			name = identifier.GetText()
 		}
