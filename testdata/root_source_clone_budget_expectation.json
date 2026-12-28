@@ -1,0 +1,17 @@
+{
+  "status": "frozen-before-product-repair",
+  "case": "semantic-query-root-source-clone-reserves-one-output-item",
+  "max_output_items": 1,
+  "expected_error_contains": "output items",
+  "expected_output_used_after_failure": 1,
+  "root_source": {
+    "name": "DummyTable",
+    "pipeline": 0,
+    "scope_id": "s0",
+    "source_span": {
+      "start_byte": 0,
+      "end_byte": 10
+    }
+  },
+  "rationale": "semanticFromExtraction first reserves one output item for the SemanticQuery. Copying a non-nil RootSource into independent semantic ownership must reserve one additional output item and fail atomically at the one-item limit."
+}

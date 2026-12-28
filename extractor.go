@@ -46,6 +46,7 @@ type Condition struct {
 
 // ParseResult contains all conditions extracted from the query
 type ParseResult struct {
+	RootSource   *RootSource          `json:"root_source,omitempty"`
 	BindingGraph *QueryBindingGraph   `json:"binding_graph,omitempty"`
 	Dataflow     *QueryDataflow       `json:"dataflow,omitempty"`
 	Warnings     []string             `json:"warnings,omitempty"`
@@ -191,18 +192,19 @@ var kqlKeywords = map[string]bool{
 
 // conditionExtractor walks the parse tree to extract conditions
 type conditionExtractor struct {
-	bindingContext      *kqlBindingContext
-	declarationNames    map[string]bool
-	budget              *parseBudget
-	dataflowOperators   map[*TabularOperatorContext]dataflowOperatorInfo
-	dataflowPipelines   map[*TabularExpressionContext]int
-	dataflowUnionTables map[*UnionTableContext]int
-	implicitInputStages map[*TabularExpressionContext]int
-	mvApplyStageIDs     map[int]string
-	partitionStageIDs   map[int]string
-	dataflowFrames      []dataflowOwnerFrame
-	aggregateLists      map[antlr.Tree]*aggregateListProgress
-	aggregationContexts []*AggregationItemContext // Positional owners parallel to aggregations
+	bindingContext             *kqlBindingContext
+	relativeTimeRootScopeKnown bool
+	declarationNames           map[string]bool
+	budget                     *parseBudget
+	dataflowOperators          map[*TabularOperatorContext]dataflowOperatorInfo
+	dataflowPipelines          map[*TabularExpressionContext]int
+	dataflowUnionTables        map[*UnionTableContext]int
+	implicitInputStages        map[*TabularExpressionContext]int
+	mvApplyStageIDs            map[int]string
+	partitionStageIDs          map[int]string
+	dataflowFrames             []dataflowOwnerFrame
+	aggregateLists             map[antlr.Tree]*aggregateListProgress
+	aggregationContexts        []*AggregationItemContext // Positional owners parallel to aggregations
 
 	sourceOwners         *kqlSourceOwners
 	authoredStream       *antlr.CommonTokenStream
@@ -6937,7 +6939,7 @@ func extractConditionsContextOptions(ctx context.Context, query string, limits p
 }
 
 func extractConditionsInternal(query string, budget *parseBudget) (result *ParseResult) {
-	return extractConditionsSource(kqlExtractionSource{Authored: query}, budget)
+	return extractConditionsSource(kqlExtractionSource{Authored: query, RelativeTimeRootScopeKnown: true}, budget)
 }
 
 func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (result *ParseResult) {
@@ -7109,6 +7111,10 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 		source.Binding = newKQLBindingSession(query, analyzeKQLAuthoredDeclarations(query, rawStream, rawTokens, budget), budget)
 	}
 	extractor.bindingContext = source.Binding
+	// A plain query with no declaration scope has a known-empty root lexical
+	// environment. Keep unknown child/declaration contexts nil so they cannot
+	// claim builtin call identity from spelling alone.
+	extractor.relativeTimeRootScopeKnown = source.Binding != nil || source.RelativeTimeRootScopeKnown && len(tree.AllStatement()) == 0
 	if source.Binding != nil {
 		for name := range source.Binding.names() {
 			extractor.letNames[name] = true
@@ -7575,6 +7581,9 @@ func extractConditionsSource(source kqlExtractionSource, budget *parseBudget) (r
 	parameterStructuresWithheld := flagUnresolvedQueryParameterReferences(result, query, tree, normalization.typed, parseTreeComplete, rawStream.GetAllTokens(), budget)
 	if budget != nil && budget.includeLetDeclarations && !source.OmitLetDeclarations && !parameterStructuresWithheld {
 		result.LetDeclarations = extractLetDeclarations(letStatements, source.LexicalLets, budget)
+	}
+	if len(allErrors) == 0 && len(lexerErrors.errors) == 0 && len(parserErrors.errors) == 0 && !parameterStructuresWithheld && !result.ExpressionIncomplete {
+		result.RootSource = authenticateRootPhysicalSource(tree, owners, extractor, result.Dataflow, letStatements, budget)
 	}
 	return result
 }
@@ -9516,7 +9525,9 @@ func (e *conditionExtractor) EnterComparisonExpression(ctx *ComparisonExpression
 	scalar := func() {
 		e.budget.step()
 		e.budget.reserveOutput(1)
-		e.expressionLeaves[ctx] = &ConditionExpression{Operator: BooleanScalar, Scalar: &ScalarPredicate{EnvironmentID: e.bindingEnvironment(), Text: kqlSourceText(ctx, e.budget), PipeStage: e.currentStage, Pipeline: e.currentPipeline()}}
+		predicate := &ScalarPredicate{EnvironmentID: e.bindingEnvironment(), Text: kqlSourceText(ctx, e.budget), PipeStage: e.currentStage, Pipeline: e.currentPipeline()}
+		predicate.RelativeTime = recognizeRelativeTimePredicate(ctx, e.bindingContext, e.relativeTimeRootScopeKnown, e.budget)
+		e.expressionLeaves[ctx] = &ConditionExpression{Operator: BooleanScalar, Scalar: predicate}
 		if e.bindingContext != nil && ctx.HAS_ANY() != nil && ctx.ExpressionList() != nil {
 			var operand IExpressionContext
 			multiple := false

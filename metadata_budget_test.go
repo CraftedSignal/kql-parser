@@ -185,11 +185,11 @@ func TestMetadataIdentityKeepsLegacyKeyBytes(t *testing.T) {
 	}
 	// Output items count structure only: one per condition, alternative,
 	// operand node, identity key and marker. Text is metadata. This exact
-	// extraction costs 181 units; reference tags must not raise or lower it.
+	// extraction costs 182 units including one authenticated RootSource; reference tags must not raise or lower it.
 	b, cancel := newParseBudget(context.Background(), defaultParseLimits())
 	defer cancel()
 	got := extractConditionsInternal(boundedMetadataID44, b)
-	if len(got.Errors) != 0 || b.output != 181 {
+	if len(got.Errors) != 0 || b.output != 182 {
 		t.Fatalf("legacy key/operand accounting shifted: output=%d errors=%v", b.output, got.Errors)
 	}
 }

@@ -204,6 +204,16 @@ and grain. `Dataflow.Complete` describes represented pipeline stage and field
 lineage under this graph model; it is not a general query-equivalence signal
 or a guarantee that rows, multiplicity, order, or grain are preserved.
 
+An opaque `BooleanScalar` leaf may carry an additive `RelativeTime` syntax
+fact for the native shapes `TimeGenerated > ago(1d)`, `Timestamp >= ago(30m)`,
+and `TimeGenerated between (ago(2h) .. now())`. The fact retains the decoded
+field, operator, form, and owned typed timespan operand. It is emitted only
+after the native AST and nearest lexical binding checks accept the unquoted
+builtin calls; a direct timespan literal is the only supported duration in
+this slice. This remains a leaf fact under its original AND/OR and pipeline
+ownership. It does not establish a query-wide time window, field schema type,
+or backend runtime behavior.
+
 `reduce [kind=source] by Expr` accepts a scalar expression and optional
 `with threshold=...`, `characters=...` options. Its authored stage and upstream
 input are retained, but its output schema and field lineage remain opaque and
@@ -529,6 +539,17 @@ declared readable fields separate from the carried actual rowset. For example,
 but `extra` is unavailable inside F's declared input view. A body `project v`
 removes it from the carried output. A `(*)` formal carries arbitrary columns
 without granting access to named columns inside the function.
+
+`ParseResult.RootSource` and `SemanticQuery.RootSource` optionally expose one
+authenticated physical table at the root of the selected query. The fact keeps
+the exact decoded table name, root pipeline, its native source input scope ID,
+and the table's authored UTF-8 byte span. It is emitted only when the root AST,
+authored source owner and complete dataflow agree on one unqualified physical
+table. It is omitted for aliases, constructors, union roots, ambiguous or
+incomplete sources, and never derives identity from aggregate `DataSources`.
+This is source provenance only; it does not establish table existence, schema,
+logsource mapping or backend execution. Semantic output owns an independent
+copy of the fact.
 
 Body predicates retain their frame environment, including authored scalar leaves
 that reference formals or captures. They are not copied into root conditions.
