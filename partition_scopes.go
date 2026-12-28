@@ -574,6 +574,9 @@ func clonePartitionExpression(expression *ConditionExpression, budget *parseBudg
 		copy.Scalar = cloneScalarPredicate(expression.Scalar, budget)
 		copy.Scalar.StageID = ""
 		copy.Scalar.InputScopeID = ""
+		if copy.Scalar.RelativeTime != nil {
+			copy.Scalar.RelativeTime.FieldBinding = nil
+		}
 	}
 	if expression.Search != nil {
 		copy.Search = cloneSearchPredicate(expression.Search, budget)

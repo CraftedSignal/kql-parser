@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "d3ec69470aac89db2133a1f3f9612a145931d70a5ff5483291355a34762684b7",
+    "README.md": "cb0cf07b478d563ff4eba9430623c3e355578516a1131f7c5c989ace3713ce6b",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -73,7 +73,7 @@
     "extend_scalar_source_test.go": "a60d2e5d321876ceef28bc9327b5703d8d6afee8453e79977ee2590c3d36dd61",
     "make_series_lineage.go": "daa6a04e57b0a5c1570b3fb4367c0beadb688cecf01fa501b2638b76e78830be",
     "make_series_lineage_test.go": "7a3b62a66572e8537357e047026a58d6ffb010a6cfc3cb23eb936ad45eba2e0f",
-    "dataflow.go": "bc58111951fe47ddc350eda6d6dcc2c0bfe465137fce486a1ded27f045d038cf",
+    "dataflow.go": "ee3e9d996f13d3bca110b184c2f8810d8e9132cb6aa44b7293dbfa7d90c9737a",
     "make_series_ownership_test.go": "0f67e40efc8f3d677038a4f0bf8ea3293ae598cc626cacb72127de6a89cc8fe6",
     "make_series_count_lineage_test.go": "fdd0b7eae546163b359fa757ab70273ba0f80848ca32d75b0190999e9e331577",
     "make_series_extrema_lineage_test.go": "750d5cf8a34f74bd11e0827ca7c4cb82644ab90ecfaf21bbca20f0a2e50ef710",
@@ -145,7 +145,11 @@
     "dataflow_validation_api_test.go": "aa0118e8f5ccd76b94fd070218e853818be24dd54fc7cd40862ce98892f6269d",
     "index_syntax.go": "3fe4cb925018f0af7a7bd6b0a45af13e1e3d3c1adda541a6090693b10f244815",
     "native_microsecond_literal_contract_test.go": "6e314f274282abc93f6e13a04a7791c9ea25c0ec2f66a1c08dc67b08cd377875",
-    "testdata/native_microsecond_literal_expectations.json": "d66fc19224fb43cb1ad689bcdebbbbb3fd1287733b4f528318987e466d2cac76"
+    "testdata/native_microsecond_literal_expectations.json": "d66fc19224fb43cb1ad689bcdebbbbb3fd1287733b4f528318987e466d2cac76",
+    "relative_time_predicate.go": "adda1fc94f103597c2f435516cf7c96bb082dbe15cef5d28fa57ae10902fd7ad",
+    "partition_scopes.go": "cb9fa2ee45e6a7b3902b63ff08038a28c1b4f836bf3eba9f62a37e27da5b99f2",
+    "native_relative_field_binding_contract_test.go": "3526a83fe7af28ea0b10b865f49da416d8448d05cb030b23663be0895c0f7f31",
+    "testdata/native_relative_field_binding_expectations.json": "00084942a6352a554b46460739fc4dffdf57c607e9900e3bdb6c4234bbddd0a8"
   },
   "capabilities": [
     {
@@ -213,6 +217,36 @@
           "path": "testdata/native_microsecond_literal_expectations.json",
           "symbol": "cases",
           "what_it_asserts": "Frozen integer microsecond(s) examples and source-role controls with independently bounded singular tick counts, the existing plural no-tick policy, and exact complete negative expectations for bracketed field names, literal string data, suffix-extended names, and case-sensitive neighbors."
+        },
+        {
+          "path": "native_relative_field_binding_contract_test.go",
+          "symbol": "TestNativeRelativeFieldBindingPublicOracle",
+          "what_it_asserts": "Independent source-role examples check native relative-time field references against public graph scopes and owners, retain legacy fact/duration/diagnostic/completeness behavior, and exercise typed JSON. References are represented graph metadata only; no schema, field-spelling, global-window, or backend guarantee is asserted."
+        },
+        {
+          "path": "native_relative_field_binding_contract_test.go",
+          "symbol": "TestNativeRelativeFieldBindingCloneAndEquality",
+          "what_it_asserts": "Checks independent cloned field-reference ownership and equality over all four reference fields without changing the existing relative-time duration facts."
+        },
+        {
+          "path": "native_relative_field_binding_contract_test.go",
+          "symbol": "TestNativeRelativeFieldBindingStructuralValidation",
+          "what_it_asserts": "Checks existing public structural graph validation rejects malformed relative field references while accepting the unmodified public result; no source-semantic authentication is asserted."
+        },
+        {
+          "path": "native_relative_field_binding_contract_test.go",
+          "symbol": "TestNativeRelativeFieldBindingPartitionMembershipControls",
+          "what_it_asserts": "Preserves public partition relative-time fact membership, blank detached graph ownership and JSON behavior."
+        },
+        {
+          "path": "native_relative_field_binding_contract_test.go",
+          "symbol": "TestNativeRelativeFieldBindingPartitionCloneRedactsRootReference",
+          "what_it_asserts": "Checks the existing partition clone owner clears graph references from a cloned public root relative-time fact while retaining syntax and duration facts."
+        },
+        {
+          "path": "testdata/native_relative_field_binding_expectations.json",
+          "symbol": "cases",
+          "what_it_asserts": "Frozen public source-role expectations for relative-time read-scope input, assignment, passthrough, closed absence, unknown and Boolean/stage ownership classifications."
         }
       ],
       "evidence_strength": [

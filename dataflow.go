@@ -1389,6 +1389,9 @@ func (b *kqlDataflowBuilder) annotateLeaves() {
 		}
 		b.budget.reserveMetadataStrings(0, stage.ID, stage.Inputs[0].ScopeID)
 		leaf.Scalar.StageID, leaf.Scalar.InputScopeID = stage.ID, stage.Inputs[0].ScopeID
+		if leaf.Scalar.RelativeTime != nil {
+			leaf.Scalar.RelativeTime.FieldBinding = b.lookup(stage.Inputs[0].ScopeID, leaf.Scalar.RelativeTime.Field)
+		}
 	}
 	for ctx, leaf := range b.extractor.searchLeaves {
 		b.budget.step()
@@ -1705,6 +1708,13 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 			}
 			if expression.Scalar != nil {
 				checkPayloadOwner(expression.Scalar.StageID, expression.Scalar.InputScopeID)
+				if expression.Scalar.RelativeTime != nil && expression.Scalar.RelativeTime.FieldBinding != nil {
+					ref := expression.Scalar.RelativeTime.FieldBinding
+					if ref.ScopeID != expression.Scalar.InputScopeID {
+						sourceAbort("relative-time field reference scope is not scalar read scope")
+					}
+					checkReference(ref)
+				}
 			}
 			if expression.Search != nil {
 				checkPayloadOwner(expression.Search.StageID, expression.Search.InputScopeID)
