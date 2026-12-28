@@ -551,6 +551,16 @@ This is source provenance only; it does not establish table existence, schema,
 logsource mapping or backend execution. Semantic output owns an independent
 copy of the fact.
 
+Call `ValidateRootSource(query, result)` when a consumer needs to verify that a
+supplied `ParseResult` still carries the physical root identity and linked input
+source from the authoritative authored query. The context form applies the
+normal parser limits. `ErrRootSourceUnavailable` means either side has no
+authenticated physical root; `ErrInvalidRootSource` means the supplied identity
+or input-source witness disagrees with the query; malformed supplied graph
+structure remains `ErrInvalidDataflow`. This check binds only the root source
+fact and does not establish syntax, catalog or execution semantics for the
+whole query.
+
 Body predicates retain their frame environment, including authored scalar leaves
 that reference formals or captures. They are not copied into root conditions.
 Inspect body/argument results and their completeness alongside the outer graph;

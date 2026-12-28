@@ -1,0 +1,36 @@
+{
+  "status": "frozen-before-native-api-implementation",
+  "source_expectation_sha256": "d5b660d2ca3b7521bd865f17ca3e52eb84964a3f9cfcc7892820566837070ac5",
+  "positives": [
+    {"id":"plain-root-filter","query":"DummyTable | where EventID == 4625","root_source":{"name":"DummyTable","pipeline":0,"scope_id":"s0","source_span":{"start_byte":0,"end_byte":10}}},
+    {"id":"single-quoted-root-lf-before-filter","query":"['DummyTable']\n| where EventID == 4625","root_source":{"name":"DummyTable","pipeline":0,"scope_id":"s0","source_span":{"start_byte":0,"end_byte":14}}},
+    {"id":"double-quoted-root-crlf-before-filter","query":"[\"DummyTable\"]\r\n| where EventID == 4625","root_source":{"name":"DummyTable","pipeline":0,"scope_id":"s0","source_span":{"start_byte":0,"end_byte":14}}},
+    {"id":"leading-whitespace-root","query":"  DummyTable | where EventID == 4625","root_source":{"name":"DummyTable","pipeline":0,"scope_id":"s0","source_span":{"start_byte":2,"end_byte":12}}},
+    {"id":"utf8-root-name","query":"['éTable'] | where EventID == 4625","root_source":{"name":"éTable","pipeline":0,"scope_id":"s0","source_span":{"start_byte":0,"end_byte":11}}}
+  ],
+  "unavailable": [
+    {"id":"let-alias-root","query":"let x = DummyTable; x | where EventID == 4625"},
+    {"id":"union-root","query":"union DummyTable, OtherTable"},
+    {"id":"print-constructor-root","query":"print X=1"},
+    {"id":"join-root","query":"DummyTable | join (OtherTable) on EventID"},
+    {"id":"datatable-constructor-root","query":"datatable(A:string)[\"x\"] | where A == \"x\""}
+  ],
+  "mutations": [
+    {"id":"name","field":"name","value":"OtherTable","want":"invalid-root-source"},
+    {"id":"span-start","field":"span-start","start":1,"want":"invalid-root-source"},
+    {"id":"span-end","field":"span-end","end":9,"want":"invalid-root-source"},
+    {"id":"span-in-range-keyword","field":"span-both","start":13,"end":18,"want":"invalid-root-source"},
+    {"id":"span-negative","field":"span-start","start":-1,"want":"invalid-root-source"},
+    {"id":"span-reversed","field":"span-both","start":10,"end":0,"want":"invalid-root-source"},
+    {"id":"span-out-of-range","field":"span-end","end":37,"want":"invalid-root-source"},
+    {"id":"span-splits-utf8","field":"span-both","start":3,"end":4,"query":"['éTable'] | where EventID == 4625","want":"invalid-root-source"},
+    {"id":"pipeline","field":"pipeline","want":"invalid-root-source"},
+    {"id":"scope-id","field":"scope-id","want":"invalid-root-source"},
+    {"id":"authored-query-root-changed","field":"query","want":"invalid-root-source"},
+    {"id":"root-input-source-text","field":"graph-source","want":"invalid-root-source"},
+    {"id":"root-input-source-kind","field":"graph-kind","want":"invalid-dataflow"},
+    {"id":"second-root-input","field":"graph-duplicate-root","want":"invalid-dataflow"},
+    {"id":"first-stage-root-edge","field":"graph-first-edge","want":"invalid-dataflow"},
+    {"id":"unrelated-malformed-reference","field":"graph-reference","want":"invalid-dataflow"}
+  ]
+}
