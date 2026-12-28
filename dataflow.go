@@ -1542,11 +1542,15 @@ func finalizeDataflow(result *ParseResult, budget *parseBudget) {
 			return
 		}
 		flow := current.Dataflow
+		budget.reserveWork(len(flow.Scopes))
+		budget.reserveWork(len(flow.Stages))
+		budget.reserveWork(len(flow.Stages))
+		budget.reserveWork(len(flow.Stages))
+		budget.reserveWork(len(flow.Bindings))
 		scopes := make(map[string]FieldScope, len(flow.Scopes))
 		stages := make(map[string]DataflowStage, len(flow.Stages))
 		aggregateStages := make(map[dataflowOperatorInfo]string)
 		bindings := make(map[string]FieldBinding, len(flow.Bindings))
-		budget.reserveWork(len(flow.Stages) + len(flow.Bindings))
 		outputOwnerCounts := make(map[string]int, len(flow.Stages))
 		ownedBindingCounts := make(map[string]int, len(flow.Stages))
 		for _, scope := range flow.Scopes {

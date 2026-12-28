@@ -1,7 +1,6 @@
 package kql
 
 import (
-	"fmt"
 	"sort"
 	"strings"
 	"unicode"
@@ -466,7 +465,7 @@ func restoreChildMembershipMarkers(src *kqlMappedSource, budget *parseBudget) {
 }
 
 func sourceAbort(reason string) {
-	panic(budgetAbort{fmt.Errorf("dataflow source unavailable: %s", reason)})
+	panic(budgetAbort{invalidDataflowCause{reason: reason}})
 }
 
 func checkedKQLSpan(span kqlByteSpan, text string) {

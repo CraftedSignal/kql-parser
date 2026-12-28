@@ -73,7 +73,7 @@
     "extend_scalar_source_test.go": "a60d2e5d321876ceef28bc9327b5703d8d6afee8453e79977ee2590c3d36dd61",
     "make_series_lineage.go": "daa6a04e57b0a5c1570b3fb4367c0beadb688cecf01fa501b2638b76e78830be",
     "make_series_lineage_test.go": "7a3b62a66572e8537357e047026a58d6ffb010a6cfc3cb23eb936ad45eba2e0f",
-    "dataflow.go": "d8a4780326bf6dd2fb006329a19064d91d1752f840da4ed7516aa2b3d28172ec",
+    "dataflow.go": "bc58111951fe47ddc350eda6d6dcc2c0bfe465137fce486a1ded27f045d038cf",
     "make_series_ownership_test.go": "0f67e40efc8f3d677038a4f0bf8ea3293ae598cc626cacb72127de6a89cc8fe6",
     "make_series_count_lineage_test.go": "fdd0b7eae546163b359fa757ab70273ba0f80848ca32d75b0190999e9e331577",
     "make_series_extrema_lineage_test.go": "750d5cf8a34f74bd11e0827ca7c4cb82644ab90ecfaf21bbca20f0a2e50ef710",
@@ -134,7 +134,10 @@
     "testdata/root_source_identity_expectations.json": "323abb9d6cac733e11727f226f834904359a6285fbc8c4400a081878e9c78c21",
     "root_source_clone_budget_test.go": "7a657863306204d55e1977d8b0b5a0e57a1beb038835d24a13627029606d8fc9",
     "testdata/root_source_clone_budget_expectation.json": "b8bbf53942cf00ff179de91e5e4cda9818a699e7a9cb5078114f51af14ebb8ee",
-    "root_source.go": "c45139e8f69ca577f0d7dcf126a25b43c2b4662cfe57a292a2948b181f916275"
+    "root_source.go": "c45139e8f69ca577f0d7dcf126a25b43c2b4662cfe57a292a2948b181f916275",
+    "dataflow_source.go": "b725b02d59ed08c3b5f44a35477c381c801202a4128cf4c9c0e36575b2faf288",
+    "dataflow_validation_api.go": "582e0201846dc8e662ceb85ce32a650005e9dba5aa1d42756e1a9ce78ff63da1",
+    "dataflow_validation_api_test.go": "aa0118e8f5ccd76b94fd070218e853818be24dd54fc7cd40862ce98892f6269d"
   },
   "capabilities": [
     {
@@ -1302,6 +1305,39 @@
         "shape"
       ],
       "remaining_gap": "Open or opaque schemas, unsupported wildcard forms, and general backend row execution are not represented."
+    },
+    {
+      "id": "kql.dataflow-integrity",
+      "contract": "ValidateDataflow checks supplied root dataflow and invocation ownership through the native finalizer without parsing or mutation. Structural corruption is distinguishable from context or work-budget failure. Integrity acceptance does not establish completeness, syntax, runtime inputs or backend execution.",
+      "declared_status": "supported",
+      "doc_ref": "docs/superpowers/specs/2026-12-12-invocation-dataflow.md",
+      "evidence": [
+        {
+          "path": "dataflow_validation_api_test.go",
+          "symbol": "TestValidateDataflowPublicFixtures",
+          "what_it_asserts": "Exact direct table, tabular-let, function and join fixtures validate through the public API; the tabular-let source preserves its reference-to-body owner shape through ordinary and declarations-enabled context variants."
+        },
+        {
+          "path": "dataflow_validation_api_test.go",
+          "symbol": "TestValidateDataflowRejectsIndependentMalformedInvocationMutations",
+          "what_it_asserts": "Independent missing-target, unexpected-target, bad-path, missing/non-output scope, unknown invocation, parent/body owner, reused/cyclic pointer and duplicate identity mutations return ErrInvalidDataflow without changing the supplied graph."
+        },
+        {
+          "path": "dataflow_validation_api_test.go",
+          "symbol": "TestValidateDataflowContextAndBudgetFailuresAreNotInvalid",
+          "what_it_asserts": "Canceled context and deterministic low-work exhaustion remain distinct from ErrInvalidDataflow."
+        },
+        {
+          "path": "dataflow_validation_api_test.go",
+          "symbol": "TestValidateDataflowIncompleteGraphIsIntegrityOnly",
+          "what_it_asserts": "An internally consistent incomplete graph passes integrity validation, which makes no completeness claim."
+        }
+      ],
+      "evidence_strength": [
+        "shape",
+        "robustness"
+      ],
+      "remaining_gap": "Validation certifies only the finite structural invariants enforced by the native finalizer. It does not validate query syntax, Kusto runtime inputs, completeness, semantic reference resolution, backend behavior or row execution."
     }
   ],
   "fuzz_targets": [
