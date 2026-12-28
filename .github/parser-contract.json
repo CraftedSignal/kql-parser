@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "f6a9972b159207da81aade31ab2eecd4f731563fe514765d3d7a11e1931d4c2a",
+    "README.md": "c9e90f6939488184544bb9ced3d9dd73045970fd4b0a5a73eda733ba3b63beaa",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -127,7 +127,9 @@
     "docs/superpowers/specs/2026-12-24-kql-make-series-hex-step.md": "3bda5e029ada2f6798a87b115c2ff67d159bef83c166f7f466107e98fb8e2762",
     "docs/superpowers/plans/2026-12-24-kql-make-series-hex-step.md": "2822faeb7f4adb62af547b35c6595f87fb4d4736487eced41e8f1bc788725e34",
     "docs/superpowers/specs/2026-12-24-kql-mixed-print-lineage.md": "8f91828698288136f9af2a6cb99fdbec39172cc764ffe721d667faa020363d9c",
-    "docs/superpowers/plans/2026-12-24-kql-mixed-print-lineage.md": "dcb3a501d7cd7093f92d6188d2733a56918f1d94a7acb5f7e7f8f5b544501439"
+    "docs/superpowers/plans/2026-12-24-kql-mixed-print-lineage.md": "dcb3a501d7cd7093f92d6188d2733a56918f1d94a7acb5f7e7f8f5b544501439",
+    "native_relative_time_contract_test.go": "6d50742b83be644b7eeb0d7f53cb6221d86ea882c6dc6cee85a66c6dc4d373ad",
+    "testdata/native_relative_time_expectations.json": "1a958902f413a8c3eeca1db0bb5a95b8dfb8a62623e7fe2c38d63e429dc77b04"
   },
   "capabilities": [
     {
@@ -165,13 +167,23 @@
           "path": "nested_dot_index_test.go",
           "symbol": "TestNestedDotIndexPublicSource",
           "what_it_asserts": "Eleven independently authored nested/standalone accessor controls preserve complete scalar source and T source/stage/input ownership across all eight public APIs and typed JSON; a separate scalar-let/extend control retains authored output expression and downstream equality roles. Finite adjacent-token, legal continuation, disjoint/contained selector controls preserve syntax boundaries and authored scalar ownership; malformed inner contents remain diagnostic. Dynamic lookup evaluation and whole-query binding completeness are not established."
+        },
+        {
+          "path": "native_relative_time_contract_test.go",
+          "symbol": "TestNativeRelativeTimeIndependentExamples",
+          "what_it_asserts": "Independent native KQL examples preserve direct ago/timespan and ago-to-now between facts on opaque scalar leaves, reject literal-content and shadowed/unsupported call shapes, and keep facts under original AND/OR owners."
+        },
+        {
+          "path": "testdata/native_relative_time_expectations.json",
+          "symbol": "cases",
+          "what_it_asserts": "Frozen independent expected facts for direct >, >= and between forms, with false-positive, shadowing, duration, arity, arithmetic, case and Boolean-owner controls."
         }
       ],
       "evidence_strength": [
         "semantic",
         "shape"
       ],
-      "remaining_gap": "This sampled scope oracle is not a general Kusto event evaluator and does not establish missing/null/coercion semantics."
+      "remaining_gap": "This sampled scope oracle is not a general Kusto event evaluator and does not establish missing/null/coercion semantics. Native relative-time facts cover only direct typed timespan literals on bounded opaque scalar-leaf shapes; they do not derive guaranteed query-wide windows or prove backend execution."
     },
     {
       "id": "kql.binding-sources",

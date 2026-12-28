@@ -204,6 +204,16 @@ and grain. `Dataflow.Complete` describes represented pipeline stage and field
 lineage under this graph model; it is not a general query-equivalence signal
 or a guarantee that rows, multiplicity, order, or grain are preserved.
 
+An opaque `BooleanScalar` leaf may carry an additive `RelativeTime` syntax
+fact for the native shapes `TimeGenerated > ago(1d)`, `Timestamp >= ago(30m)`,
+and `TimeGenerated between (ago(2h) .. now())`. The fact retains the decoded
+field, operator, form, and owned typed timespan operand. It is emitted only
+after the native AST and nearest lexical binding checks accept the unquoted
+builtin calls; a direct timespan literal is the only supported duration in
+this slice. This remains a leaf fact under its original AND/OR and pipeline
+ownership. It does not establish a query-wide time window, field schema type,
+or backend runtime behavior.
+
 `reduce [kind=source] by Expr` accepts a scalar expression and optional
 `with threshold=...`, `characters=...` options. Its authored stage and upstream
 input are retained, but its output schema and field lineage remain opaque and

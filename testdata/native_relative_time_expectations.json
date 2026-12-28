@@ -1,0 +1,23 @@
+{
+  "scope": "native relative-time scalar leaf shape, direct TIMESPAN_SHORT only; no query-wide or runtime authority",
+  "cases": [
+    {"id":"after", "query":"T | where TimeGenerated > ago(1d)", "fact":{"form":"after_ago","field":"TimeGenerated","operator":">","durationSource":"1d","durationKind":"typed","durationType":"timespan"}},
+    {"id":"inclusive", "query":"T | where Timestamp >= ago(30m)", "fact":{"form":"after_ago","field":"Timestamp","operator":">=","durationSource":"30m","durationKind":"typed","durationType":"timespan"}},
+    {"id":"between", "query":"T | where TimeGenerated between (ago(2h) .. now())", "fact":{"form":"between_ago_now","field":"TimeGenerated","operator":"between","durationSource":"2h","durationKind":"typed","durationType":"timespan"}},
+    {"id":"string-content", "query":"T | where Message == \"TimeGenerated > ago(1d)\"", "fact":null},
+    {"id":"extend-content", "query":"T | extend Note=\"TimeGenerated > ago(1d)\"", "fact":null},
+    {"id":"shadowed-ago", "query":"let ago=(x:timespan){ datetime(2020-01-01) }; T | where TimeGenerated > ago(1d)", "fact":null},
+    {"id":"shadowed-now", "query":"let now=(){ datetime(2020-01-01) }; T | where TimeGenerated between (ago(1d) .. now())", "fact":null},
+    {"id":"declared-ago-parameter", "query":"declare query_parameters(ago:dynamic); T | where TimeGenerated > ago(1d)", "fact":null},
+    {"id":"mv-apply-inherited-ago-shadow", "query":"let ago=(x:timespan){ datetime(2020-01-01) }; T | mv-apply x=Arr on (where TimeGenerated > ago(1d))", "fact":null, "ownership":"mv-apply child must not treat inherited lexical scope as empty"},
+    {"id":"mv-apply-inherited-now-shadow", "query":"let now=(){ datetime(2020-01-01) }; T | mv-apply x=Arr on (where TimeGenerated between (ago(1d) .. now()))", "fact":null, "ownership":"mv-apply child must not treat inherited lexical scope as empty"},
+    {"id":"unknown-duration-binding", "query":"let window=1d; T | where TimeGenerated > ago(window)", "fact":null},
+    {"id":"non-timespan", "query":"T | where TimeGenerated > ago(\"1d\")", "fact":null},
+    {"id":"extra-argument", "query":"T | where TimeGenerated > ago(1d, 2d)", "fact":null},
+    {"id":"arithmetic", "query":"T | where TimeGenerated > ago(1d) + 1h", "fact":null},
+    {"id":"different-case", "query":"T | where TimeGenerated > AGO(1d)", "fact":null},
+    {"id":"or-owner", "query":"T | where TimeGenerated > ago(1d) or Level == \"error\"", "fact":{"form":"after_ago","field":"TimeGenerated","operator":">","durationSource":"1d","durationKind":"typed","durationType":"timespan"}, "ownership":"one scalar fact remains beneath native OR; no root-window fact"},
+    {"id":"and-owner", "query":"T | where TimeGenerated > ago(1d) and Level == \"error\"", "fact":{"form":"after_ago","field":"TimeGenerated","operator":">","durationSource":"1d","durationKind":"typed","durationType":"timespan"}, "ownership":"one scalar fact remains beneath native AND with original stage/input/environment/pipeline"}
+  ],
+  "ownershipFailures": ["mutating a semantic clone fact must not mutate ParseResult fact or its duration", "equality must compare new fact fields", "missing or uncertain call-site lexical context must not emit a fact", "local/formal callee shadowing must not emit a builtin fact", "resource exhaustion must preserve existing bounded failure behavior"]
+}

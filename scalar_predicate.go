@@ -23,14 +23,15 @@ type ScalarTabularInput struct {
 }
 
 type ScalarPredicate struct {
-	TabularInputs []ScalarTabularInput `json:"tabular_inputs,omitempty"`
-	EnvironmentID string               `json:"environment_id,omitempty"`
-	StageID       string               `json:"stage_id,omitempty"`
-	InputScopeID  string               `json:"input_scope_id,omitempty"`
-	Text          string               `json:"text"`
-	Negated       bool                 `json:"negated,omitempty"`
-	PipeStage     int                  `json:"pipe_stage"`
-	Pipeline      int                  `json:"pipeline"`
+	TabularInputs []ScalarTabularInput   `json:"tabular_inputs,omitempty"`
+	RelativeTime  *RelativeTimePredicate `json:"relative_time,omitempty"`
+	EnvironmentID string                 `json:"environment_id,omitempty"`
+	StageID       string                 `json:"stage_id,omitempty"`
+	InputScopeID  string                 `json:"input_scope_id,omitempty"`
+	Text          string                 `json:"text"`
+	Negated       bool                   `json:"negated,omitempty"`
+	PipeStage     int                    `json:"pipe_stage"`
+	Pipeline      int                    `json:"pipeline"`
 }
 
 type kqlOperand struct {
@@ -227,6 +228,9 @@ func equalScalarPredicate(a, b *ScalarPredicate, budget *parseBudget) bool {
 	if a.EnvironmentID != b.EnvironmentID || a.StageID != b.StageID || a.InputScopeID != b.InputScopeID || a.Text != b.Text || a.Negated != b.Negated || a.PipeStage != b.PipeStage || a.Pipeline != b.Pipeline || len(a.TabularInputs) != len(b.TabularInputs) {
 		return false
 	}
+	if !equalRelativeTimePredicate(a.RelativeTime, b.RelativeTime, budget) {
+		return false
+	}
 	return equalPredicateTabularInputs(a.TabularInputs, b.TabularInputs, budget)
 }
 
@@ -241,6 +245,7 @@ func cloneScalarPredicate(scalar *ScalarPredicate, budgets ...*parseBudget) *Sca
 	budget.reserveMetadataStrings(0, scalar.StageID, scalar.InputScopeID, scalar.EnvironmentID)
 	copy := *scalar
 	copy.TabularInputs = clonePredicateTabularInputs(scalar.TabularInputs, budget)
+	copy.RelativeTime = cloneRelativeTimePredicate(scalar.RelativeTime, budget)
 	return &copy
 }
 

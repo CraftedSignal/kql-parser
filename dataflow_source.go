@@ -63,18 +63,19 @@ type kqlSourceOwners struct {
 }
 
 type kqlExtractionSource struct {
-	Binding             *kqlBindingContext
-	DeclarationSource   *letSourceOccurrence // Exact authored leading source exemption; never inherited by children.
-	DeclarationNames    map[string]bool      // Optional local-analysis guard; immutable, request-owned.
-	OmitLetDeclarations bool
-	Authored            string
-	Mapped              *kqlMappedSource
-	MvApplyScopeDepth   int
-	OwnerID             int
-	Inherited           map[string]letOrigin
-	SourceAliases       []sourceAliasBinding // Ordered lexical as bindings, relative to Authored.
-	LexicalLets         map[string]bool
-	AmbiguousLets       map[string]bool
+	Binding                    *kqlBindingContext
+	RelativeTimeRootScopeKnown bool                 // Caller proves this is a top-level query with no inherited lexical scope.
+	DeclarationSource          *letSourceOccurrence // Exact authored leading source exemption; never inherited by children.
+	DeclarationNames           map[string]bool      // Optional local-analysis guard; immutable, request-owned.
+	OmitLetDeclarations        bool
+	Authored                   string
+	Mapped                     *kqlMappedSource
+	MvApplyScopeDepth          int
+	OwnerID                    int
+	Inherited                  map[string]letOrigin
+	SourceAliases              []sourceAliasBinding // Ordered lexical as bindings, relative to Authored.
+	LexicalLets                map[string]bool
+	AmbiguousLets              map[string]bool
 }
 
 func associateKQLSource(tree antlr.Tree, src *kqlMappedSource, budget *parseBudget) *kqlSourceOwners {
