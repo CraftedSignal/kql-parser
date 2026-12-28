@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "193243121b6fb893d44fe4c0f74653fcc07cc351f9a95eac5f454b1e95462a59",
+    "README.md": "6fd5cd273765c04de6b081136beebafe37ff6a5b8898063c31858ebde3d7c5a4",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -130,6 +130,8 @@
     "docs/superpowers/plans/2026-12-24-kql-mixed-print-lineage.md": "dcb3a501d7cd7093f92d6188d2733a56918f1d94a7acb5f7e7f8f5b544501439",
     "native_relative_time_contract_test.go": "6d50742b83be644b7eeb0d7f53cb6221d86ea882c6dc6cee85a66c6dc4d373ad",
     "testdata/native_relative_time_expectations.json": "1a958902f413a8c3eeca1db0bb5a95b8dfb8a62623e7fe2c38d63e429dc77b04",
+    "native_relative_duration_contract_test.go": "b0e4bcaa6389d6c3896444e54651f1edc83946ca6c5546f5170d0a029b79ef9e",
+    "testdata/native_relative_duration_expectations.json": "49eae36bfb6eb86b541b2457c0b0af26b30f610c6fc7348bd66769e845ae3feb",
     "root_source_identity_test.go": "538494a8dd1eb7ff143ca0eb66b84b0fe46612aed4f0a8b0d4707abb65e04f10",
     "testdata/root_source_identity_expectations.json": "323abb9d6cac733e11727f226f834904359a6285fbc8c4400a081878e9c78c21",
     "root_source_clone_budget_test.go": "7a657863306204d55e1977d8b0b5a0e57a1beb038835d24a13627029606d8fc9",
@@ -188,13 +190,23 @@
           "path": "testdata/native_relative_time_expectations.json",
           "symbol": "cases",
           "what_it_asserts": "Frozen independent expected facts for direct >, >= and between forms, with false-positive, shadowing, duration, arity, arithmetic, case and Boolean-owner controls."
+        },
+        {
+          "path": "native_relative_duration_contract_test.go",
+          "symbol": "TestNativeRelativeDurationPublicOracle",
+          "what_it_asserts": "Independent public-path expectations check exact optional duration_ticks, unchanged authored duration facts and source, excluded/inexact forms, Boolean owners, cloning, equality, and rejection of a deliberately mutated normalized value."
+        },
+        {
+          "path": "testdata/native_relative_duration_expectations.json",
+          "symbol": "cases",
+          "what_it_asserts": "Frozen independent decimal-unit arithmetic values and public eligibility for exact, inexact, overflow, unsupported, parenthesized, shadowed, and Boolean-owner examples."
         }
       ],
       "evidence_strength": [
         "semantic",
         "shape"
       ],
-      "remaining_gap": "This sampled scope oracle is not a general Kusto event evaluator and does not establish missing/null/coercion semantics. Native relative-time facts cover only direct typed timespan literals on bounded opaque scalar-leaf shapes; they do not derive guaranteed query-wide windows or prove backend execution."
+      "remaining_gap": "This sampled scope oracle is not a general Kusto event evaluator and does not establish missing/null/coercion semantics. Native relative-time facts cover only direct typed timespan literals on bounded opaque scalar-leaf shapes; optional duration_ticks represents exact integer 100ns ticks only for the documented fixed units within its declared nonnegative signed-64-bit arithmetic domain. It does not derive guaranteed query-wide windows, precision-rounding or universal runtime-range behavior, or prove backend execution."
     },
     {
       "id": "kql.binding-sources",

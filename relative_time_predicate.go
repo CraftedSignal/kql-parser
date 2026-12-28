@@ -13,10 +13,11 @@ const (
 // RelativeTimePredicate is syntax evidence attached to an opaque scalar leaf.
 // It does not prove a query-wide window, schema type, or backend evaluation.
 type RelativeTimePredicate struct {
-	Form     RelativeTimeForm `json:"form"`
-	Field    string           `json:"field"`
-	Operator string           `json:"operator"`
-	Duration Operand          `json:"duration"`
+	Form          RelativeTimeForm `json:"form"`
+	Field         string           `json:"field"`
+	Operator      string           `json:"operator"`
+	Duration      Operand          `json:"duration"`
+	DurationTicks string           `json:"duration_ticks,omitempty"`
 }
 
 func recognizeRelativeTimePredicate(ctx IComparisonExpressionContext, binding *kqlBindingContext, rootScopeKnown bool, budget *parseBudget) *RelativeTimePredicate {
@@ -39,27 +40,27 @@ func recognizeRelativeTimePredicate(ctx IComparisonExpressionContext, binding *k
 		if ago == nil {
 			return nil
 		}
-		duration := relativeDuration(ago.ArgumentList().Argument(0).Expression(), budget)
+		duration, durationTicks := relativeDuration(ago.ArgumentList().Argument(0).Expression(), budget)
 		if duration == nil {
 			return nil
 		}
-		fact = &RelativeTimePredicate{Form: RelativeTimeAfterAgo, Field: left.rhs.Value, Operator: op, Duration: *duration}
+		fact = &RelativeTimePredicate{Form: RelativeTimeAfterAgo, Field: left.rhs.Value, Operator: op, Duration: *duration, DurationTicks: durationTicks}
 	} else if ctx.BETWEEN() != nil && len(additive) == 3 {
 		ago := directRelativeCall(additive[1], "ago", 1, binding, budget)
 		now := directRelativeCall(additive[2], "now", 0, binding, budget)
 		if ago == nil || now == nil {
 			return nil
 		}
-		duration := relativeDuration(ago.ArgumentList().Argument(0).Expression(), budget)
+		duration, durationTicks := relativeDuration(ago.ArgumentList().Argument(0).Expression(), budget)
 		if duration == nil {
 			return nil
 		}
-		fact = &RelativeTimePredicate{Form: RelativeTimeBetweenAgoNow, Field: left.rhs.Value, Operator: "between", Duration: *duration}
+		fact = &RelativeTimePredicate{Form: RelativeTimeBetweenAgoNow, Field: left.rhs.Value, Operator: "between", Duration: *duration, DurationTicks: durationTicks}
 	} else {
 		return nil
 	}
 	budget.reserveOutput(1)
-	budget.reserveMetadataStrings(0, string(fact.Form), fact.Field, fact.Operator, fact.Duration.Source, fact.Duration.Value, fact.Duration.Type)
+	budget.reserveMetadataStrings(0, string(fact.Form), fact.Field, fact.Operator, fact.Duration.Source, fact.Duration.Value, fact.Duration.Type, fact.DurationTicks)
 	return fact
 }
 
@@ -101,25 +102,35 @@ func directRelativeCall(tree antlr.Tree, name string, arity int, binding *kqlBin
 	return nil
 }
 
-func relativeDuration(expression IExpressionContext, budget *parseBudget) *Operand {
+func relativeDuration(expression IExpressionContext, budget *parseBudget) (*Operand, string) {
 	budget.step()
 	if expression == nil {
-		return nil
+		return nil, ""
 	}
 	operand := recognizeKQLOperand(expression, budget)
-	if operand.rhs == nil || !operand.literal || operand.rhs.Kind != OperandTyped || operand.rhs.Type != "timespan" || !isDirectTimespanShort(expression, budget) {
-		return nil
+	if operand.rhs == nil || !operand.literal || operand.rhs.Kind != OperandTyped || operand.rhs.Type != "timespan" {
+		return nil, ""
 	}
-	return operand.rhs
+	literal := directTimespanShort(expression, budget)
+	if literal == nil {
+		return nil, ""
+	}
+	return operand.rhs, exactDurationTicks(literal.GetText(), budget)
 }
 
-func isDirectTimespanShort(tree antlr.Tree, budget *parseBudget) bool {
+func directTimespanShort(tree antlr.Tree, budget *parseBudget) antlr.Token {
 	budget.step()
 	if literal, ok := tree.(ILiteralContext); ok {
-		return literal.GetStart() != nil && literal.GetStart().GetTokenType() == KQLLexerTIMESPAN_SHORT
+		if start := literal.GetStart(); start != nil && start.GetTokenType() == KQLLexerTIMESPAN_SHORT {
+			return start
+		}
+		return nil
 	}
 	child := kqlTransparentScalarChild(tree, budget)
-	return child != nil && isDirectTimespanShort(child, budget)
+	if child == nil {
+		return nil
+	}
+	return directTimespanShort(child, budget)
 }
 
 func equalRelativeTimePredicate(a, b *RelativeTimePredicate, budget *parseBudget) bool {
@@ -127,7 +138,7 @@ func equalRelativeTimePredicate(a, b *RelativeTimePredicate, budget *parseBudget
 	if a == nil || b == nil {
 		return a == b
 	}
-	return a.Form == b.Form && a.Field == b.Field && a.Operator == b.Operator && equalDirectTimespanOperand(&a.Duration, &b.Duration, budget)
+	return a.Form == b.Form && a.Field == b.Field && a.Operator == b.Operator && a.DurationTicks == b.DurationTicks && equalDirectTimespanOperand(&a.Duration, &b.Duration, budget)
 }
 
 func equalDirectTimespanOperand(a, b *Operand, budget *parseBudget) bool {
@@ -153,7 +164,7 @@ func cloneRelativeTimePredicate(fact *RelativeTimePredicate, budget *parseBudget
 		return nil
 	}
 	budget.reserveOutput(1)
-	budget.reserveMetadataStrings(0, string(fact.Form), fact.Field, fact.Operator)
+	budget.reserveMetadataStrings(0, string(fact.Form), fact.Field, fact.Operator, fact.DurationTicks)
 	copy := *fact
 	if duration := cloneOperand(&fact.Duration, budget); duration != nil {
 		copy.Duration = *duration
