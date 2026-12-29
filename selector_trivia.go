@@ -7,46 +7,77 @@ import (
 	"github.com/antlr4-go/antlr/v4"
 )
 
+// selectorTokenRoles tracks only significant token roles shared by the legacy
+// inventory and native syntax tokenization. It performs no selector parsing.
+type selectorTokenRoles struct {
+	previous              antlr.Token
+	beforePrevious        antlr.Token
+	parenConstructors     []bool
+	lastClosedConstructor bool
+}
+
+func (roles *selectorTokenRoles) preparePublished(token antlr.Token, budget *parseBudget) {
+	if token.GetChannel() != antlr.TokenDefaultChannel {
+		return
+	}
+	kind := token.GetTokenType()
+	previous := roles.previous
+	switch kind {
+	case KQLLexerLPAREN:
+		constructor := previous != nil && (previous.GetTokenType() == KQLLexerDATATABLE || previous.GetTokenType() == KQLLexerEXTERNALDATA)
+		roles.parenConstructors = appendTemporary(roles.parenConstructors, budget, constructor)
+	case KQLLexerRPAREN:
+		roles.lastClosedConstructor = false
+		if len(roles.parenConstructors) > 0 {
+			roles.lastClosedConstructor = roles.parenConstructors[len(roles.parenConstructors)-1]
+			roles.parenConstructors = roles.parenConstructors[:len(roles.parenConstructors)-1]
+		}
+	}
+}
+
+func (roles *selectorTokenRoles) finishPublished(token antlr.Token) {
+	if token.GetChannel() == antlr.TokenDefaultChannel {
+		roles.beforePrevious, roles.previous = roles.previous, token
+	}
+}
+
+func (roles *selectorTokenRoles) observePublished(token antlr.Token, budget *parseBudget) {
+	roles.preparePublished(token, budget)
+	roles.finishPublished(token)
+}
+
+func (roles *selectorTokenRoles) isPostfixCandidate(token antlr.Token) bool {
+	return token.GetTokenType() == KQLLexerQUOTED_IDENTIFIER && selectorBaseToken(roles.previous, roles.lastClosedConstructor) &&
+		!selectorHintSourceName(roles.previous, roles.beforePrevious)
+}
+
 // The required raw preflight already distinguishes syntax from hidden trivia.
 // Keep a conservative candidate inventory while tokens are emitted, avoiding a
 // second source scan when no separated selector can reach normalization.
 type kqlSelectorPreflight struct {
-	previous              antlr.Token
-	beforePrevious        antlr.Token
-	possible              bool
-	dottedSourcePossible  bool
-	emptyIndex            bool
-	malformedIndex        bool
-	indexBlockComment     bool
-	parenConstructors     []bool
-	lastClosedConstructor bool
-	indexStart            antlr.Token
-	indexDepth            int
-	indexStructural       bool
+	selectorTokenRoles
+	possible             bool
+	dottedSourcePossible bool
+	emptyIndex           bool
+	malformedIndex       bool
+	indexBlockComment    bool
+	indexStart           antlr.Token
+	indexDepth           int
+	indexStructural      bool
 }
 
 func (inventory *kqlSelectorPreflight) observe(token antlr.Token, budget *parseBudget) {
 	if token.GetChannel() != antlr.TokenDefaultChannel {
 		return
 	}
+	inventory.selectorTokenRoles.preparePublished(token, budget)
 	kind := token.GetTokenType()
 	previous := inventory.previous
-	switch kind {
-	case KQLLexerLPAREN:
-		constructor := previous != nil && (previous.GetTokenType() == KQLLexerDATATABLE || previous.GetTokenType() == KQLLexerEXTERNALDATA)
-		inventory.parenConstructors = appendTemporary(inventory.parenConstructors, budget, constructor)
-	case KQLLexerRPAREN:
-		inventory.lastClosedConstructor = false
-		if len(inventory.parenConstructors) > 0 {
-			inventory.lastClosedConstructor = inventory.parenConstructors[len(inventory.parenConstructors)-1]
-			inventory.parenConstructors = inventory.parenConstructors[:len(inventory.parenConstructors)-1]
-		}
-	}
 	selectorBase := selectorBaseToken(previous, inventory.lastClosedConstructor)
 	// The token after `as hint.materialized=true` can be a bracket-quoted
 	// source name. It is not a postfix selector even though TRUE is normally a
 	// valid scalar base.
-	if previous != nil && (previous.GetTokenType() == KQLLexerTRUE || previous.GetTokenType() == KQLLexerFALSE) && inventory.beforePrevious != nil && inventory.beforePrevious.GetTokenType() == KQLLexerASSIGN {
+	if selectorHintSourceName(previous, inventory.beforePrevious) {
 		selectorBase = false
 	}
 	if inventory.indexStart == nil && (indexBaseToken(previous, inventory.lastClosedConstructor) || selectorBase) {
@@ -89,7 +120,7 @@ func (inventory *kqlSelectorPreflight) observe(token antlr.Token, budget *parseB
 		inventory.emptyIndex = true
 	}
 	if !inventory.malformedIndex || !inventory.indexBlockComment {
-		hintSourceName := previous != nil && (previous.GetTokenType() == KQLLexerTRUE || previous.GetTokenType() == KQLLexerFALSE) && inventory.beforePrevious != nil && inventory.beforePrevious.GetTokenType() == KQLLexerASSIGN
+		hintSourceName := selectorHintSourceName(previous, inventory.beforePrevious)
 		malformed, block := false, false
 		if !hintSourceName {
 			malformed, block = malformedIndexToken(token, previous, inventory.lastClosedConstructor, budget)
@@ -114,7 +145,12 @@ func (inventory *kqlSelectorPreflight) observe(token antlr.Token, budget *parseB
 			}
 		}
 	}
-	inventory.beforePrevious, inventory.previous = inventory.previous, token
+	inventory.selectorTokenRoles.finishPublished(token)
+}
+
+func selectorHintSourceName(previous, before antlr.Token) bool {
+	return previous != nil && (previous.GetTokenType() == KQLLexerTRUE || previous.GetTokenType() == KQLLexerFALSE) &&
+		before != nil && before.GetTokenType() == KQLLexerASSIGN
 }
 
 // normalizeFilterSelectorTrivia joins a separated quoted selector to a scalar

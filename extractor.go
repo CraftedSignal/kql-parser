@@ -12739,9 +12739,18 @@ func letFunctionFormalShape(tokens []antlr.Token, budget *parseBudget) bool {
 }
 
 func parseKQLQuery(expression string, budget *parseBudget) IQueryContext {
+	return parseKQLQueryMode(expression, budget, false)
+}
+
+func parseKQLQueryMode(expression string, budget *parseBudget, syntaxIndex bool) IQueryContext {
 	budget.reserveWork(len(expression))
 	lexerErrors := &errorListener{budget: budget}
-	stream := preflight(expression, budget, true, lexerErrors)
+	var stream *antlr.CommonTokenStream
+	if syntaxIndex {
+		stream = preflightConfigured(expression, budget, true, lexerErrors, false, true)
+	} else {
+		stream = preflight(expression, budget, true, lexerErrors)
+	}
 	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: stream, budget: budget})
 	parser.RemoveErrorListeners()
 	parserErrors := &errorListener{budget: budget}
