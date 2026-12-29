@@ -25,6 +25,9 @@ type externalDataSyntaxSnapshot struct {
 	closeLine, closeColumn       int
 	followingStart               int
 	followingLine, followingCol  int
+	listCommas                   int
+	outerPipelineOperators       int
+	outerListIsPostfix           bool
 	uris                         []externalDataURISnapshot
 }
 
@@ -32,6 +35,19 @@ type externalDataURISnapshot struct {
 	text                      string
 	start, stop, line, column int
 	hasLiteral                bool
+	tree                      string
+	standardStrings           []string
+	verbatimStrings           []string
+	multilineStrings          []string
+	compoundParts             [][]string
+	identifiers               []string
+	functionNames             []string
+	positionalArguments       int
+	expressionSource          string
+	pipelineOperators         []string
+	postfixExpressions        []string
+	quotedReferenceTokens     []string
+	parenthesized             bool
 }
 
 func (r *externalDataSyntaxRecorder) EnterEveryRule(antlr.ParserRuleContext) { r.all++ }
@@ -41,16 +57,49 @@ func (r *externalDataSyntaxRecorder) EnterExternalData(ctx *ExternalDataContext)
 		hasOpen:   ctx.LBRACKET() != nil,
 		hasClose:  ctx.RBRACKET() != nil,
 	}
+	if _, ok := ctx.GetParent().(*PostfixOperatorContext); ok {
+		snapshot.outerListIsPostfix = true
+	}
+	if open, close := ctx.LBRACKET(), ctx.RBRACKET(); open != nil && close != nil {
+		for _, comma := range ctx.AllCOMMA() {
+			index := comma.GetSymbol().GetTokenIndex()
+			if index > open.GetSymbol().GetTokenIndex() && index < close.GetSymbol().GetTokenIndex() {
+				snapshot.listCommas++
+			}
+		}
+	}
 	for _, uri := range ctx.AllExternalDataUri() {
 		token := uri.GetStart()
-		snapshot.uris = append(snapshot.uris, externalDataURISnapshot{
-			text:       strings.Clone(token.GetText()),
-			start:      token.GetStart(),
-			stop:       token.GetStop(),
-			line:       token.GetLine(),
-			column:     token.GetColumn(),
-			hasLiteral: uri.STRING_LITERAL() != nil || uri.VERBATIM_STRING() != nil,
-		})
+		uriSnapshot := externalDataURISnapshot{
+			text:          strings.Clone(uri.GetText()),
+			start:         uri.GetStart().GetStart(),
+			stop:          uri.GetStop().GetStop(),
+			line:          token.GetLine(),
+			column:        token.GetColumn(),
+			hasLiteral:    uri.STRING_LITERAL() != nil || uri.VERBATIM_STRING() != nil,
+			tree:          uri.ToStringTree(uri.GetParser().GetRuleNames(), uri.GetParser()),
+			parenthesized: uri.GetStart().GetTokenType() == KQLParserLPAREN,
+		}
+		if uri.STRING_LITERAL() != nil {
+			uriSnapshot.standardStrings = append(uriSnapshot.standardStrings, uri.STRING_LITERAL().GetText())
+		}
+		if uri.VERBATIM_STRING() != nil {
+			uriSnapshot.verbatimStrings = append(uriSnapshot.verbatimStrings, uri.VERBATIM_STRING().GetText())
+		}
+		if uri.MULTILINE_STRING() != nil {
+			uriSnapshot.multilineStrings = append(uriSnapshot.multilineStrings, uri.MULTILINE_STRING().GetText())
+		}
+		if expression := uri.Expression(); expression != nil {
+			uriSnapshot.expressionSource = expression.GetText()
+		}
+		for _, operator := range uri.AllTabularOperator() {
+			uriSnapshot.pipelineOperators = append(uriSnapshot.pipelineOperators, operator.GetStart().GetText())
+		}
+		collectExternalDataURIDetails(uri, &uriSnapshot)
+		snapshot.uris = append(snapshot.uris, uriSnapshot)
+	}
+	if root := syntaxQueryRoot(ctx); root != nil {
+		snapshot.outerPipelineOperators = countNativeTabularOperators(root) - countURIPipelineOperators(snapshot.uris)
 	}
 	if closeNode := ctx.RBRACKET(); closeNode != nil {
 		close := closeNode.GetSymbol()
@@ -66,6 +115,77 @@ func (r *externalDataSyntaxRecorder) EnterExternalData(ctx *ExternalDataContext)
 		}
 	}
 	r.external = append(r.external, snapshot)
+}
+
+func syntaxQueryRoot(ctx antlr.Tree) antlr.Tree {
+	for node := ctx; node != nil; node = node.GetParent() {
+		if _, ok := node.(*QueryContext); ok {
+			return node
+		}
+	}
+	return nil
+}
+
+func countNativeTabularOperators(node antlr.Tree) int {
+	count := 0
+	var walk func(antlr.Tree)
+	walk = func(current antlr.Tree) {
+		if _, ok := current.(*TabularOperatorContext); ok {
+			count++
+		}
+		for _, child := range current.GetChildren() {
+			walk(child)
+		}
+	}
+	walk(node)
+	return count
+}
+
+func countURIPipelineOperators(uris []externalDataURISnapshot) int {
+	count := 0
+	for _, uri := range uris {
+		count += len(uri.pipelineOperators)
+	}
+	return count
+}
+
+func collectExternalDataURIDetails(uri IExternalDataUriContext, snapshot *externalDataURISnapshot) {
+	var walk func(antlr.Tree)
+	walk = func(node antlr.Tree) {
+		switch current := node.(type) {
+		case *NativeCompoundStringLiteralContext:
+			parts := make([]string, 0, current.GetChildCount())
+			for _, child := range current.GetChildren() {
+				if terminal, ok := child.(antlr.TerminalNode); ok {
+					parts = append(parts, terminal.GetText())
+				}
+			}
+			snapshot.compoundParts = append(snapshot.compoundParts, parts)
+		case *IdentifierContext:
+			snapshot.identifiers = append(snapshot.identifiers, current.GetText())
+		case *PrimaryExpressionContext:
+			if current.QUOTED_IDENTIFIER() != nil {
+				snapshot.quotedReferenceTokens = append(snapshot.quotedReferenceTokens, current.QUOTED_IDENTIFIER().GetText())
+			}
+		case *FunctionCallContext:
+			if current.Identifier() != nil {
+				snapshot.functionNames = append(snapshot.functionNames, current.Identifier().GetText())
+			}
+		case *ArgumentContext:
+			if current.ASSIGN() == nil {
+				snapshot.positionalArguments++
+			}
+		case *PostfixOperatorContext:
+			if current.LBRACKET() != nil && current.Expression() != nil {
+				source := current.Expression().GetText()
+				snapshot.postfixExpressions = append(snapshot.postfixExpressions, source)
+			}
+		}
+		for _, child := range node.GetChildren() {
+			walk(child)
+		}
+	}
+	walk(uri)
 }
 func (r *externalDataSyntaxRecorder) EnterPostfixOperator(*PostfixOperatorContext) {
 	r.postfixes++

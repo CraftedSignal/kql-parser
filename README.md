@@ -1949,13 +1949,28 @@ evaluation, or backend claim.
 
 After an `externaldata` schema, the same native cursor disambiguates a
 coalesced URI-list bracket. The generated grammar receives real list delimiters
-and ordered `ExternalDataUriContext` children containing the authored ordinary
-or verbatim string tokens, including their supported `h`/`H` prefixes. URI
-contents remain string data. The cursor shares the existing parsing budget and
-preserves authored rune coordinates; it does not fetch or validate storage.
+and ordered `ExternalDataUriContext` children. Empty lists and a single trailing
+comma are supported. A single ordinary, verbatim, or multiline string retains
+its direct token accessor; parameter references, calls, indexed expressions,
+and URI-owned pipelines retain typed expression children. Ordinary and verbatim
+strings retain their supported `h`/`H` prefixes. The cursor shares the existing
+parsing budget and preserves authored rune coordinates; it does not fetch or
+validate storage.
 
-This literal-list support does not add empty lists, trailing commas, URI
-parameters, adjacent string literals, multiline strings, or call expressions.
-Microsoft Kusto accepts these broader syntax forms; rejection by this bounded
-native grammar is not proof that a query is invalid in Kusto. Raw generated
-lexer/parser callers do not receive the syntax-walk cursor's disambiguation.
+Native walking also represents adjacent string tokens, including inside calls,
+with a distinct `NativeCompoundStringLiteralContext`. This node owns the ordered
+authored tokens and their source interval; it is not a decoded `LiteralContext`
+or a constant value. Whitespace and line comments may separate the parts. Native
+validation rejects block comments between compound parts or within a URI list,
+using the same budgeted token stream.
+
+The generated URI grammar admits these additional forms in ordinary parser mode
+too; compound primary expressions and the extra trivia validation are enabled
+only for native syntax walking. Semantic extraction keeps its existing source
+and constant authority rules: native acceptance does not prove a connection
+string, physical root, binding, return type, or backend behavior. Rejection by
+the bounded native grammar is not proof that a query is invalid in Kusto. Raw
+generated lexer/parser callers do not receive the syntax-walk cursor's bracket
+disambiguation. Existing rule indexes are preserved; direct implementations of
+the generated listener or visitor interfaces must add the new compound-rule
+methods, while embeddings of their generated base types inherit them.

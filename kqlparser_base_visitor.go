@@ -822,3 +822,7 @@ func (v *BaseKQLParserVisitor) VisitImplicitInputOperators(ctx *ImplicitInputOpe
 func (v *BaseKQLParserVisitor) VisitReduceOperator(ctx *ReduceOperatorContext) interface{} {
 	return v.VisitChildren(ctx)
 }
+
+func (v *BaseKQLParserVisitor) VisitNativeCompoundStringLiteral(ctx *NativeCompoundStringLiteralContext) interface{} {
+	return v.VisitChildren(ctx)
+}
