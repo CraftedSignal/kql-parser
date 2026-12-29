@@ -1924,3 +1924,13 @@ underlying context cause. Callbacks receive borrowed read-only nodes valid only
 during the callback. A failed walk may have delivered a callback prefix, so callers
 must discard any derived result on error. Syntax traversal does not resolve
 bindings or types, establish completeness, or guarantee backend behavior.
+
+For native syntax walking, a bracket token coalesced by the generated lexer is
+split into typed `LBRACKET`, `Expression`, and `RBRACKET` nodes when it follows
+a scalar expression. This represents documented forms such as `parts[0]`,
+`parts[index]`, parenthesized arithmetic subscripts, and quoted string keys;
+the fragment lexer shares the same work, token, nesting, and cancellation
+budget and retains authored rune coordinates. Standalone quoted names,
+qualified names, entity-group selectors, and constructor payloads keep their
+existing roles. This is syntax representation only and makes no binding,
+evaluation, or backend claim.

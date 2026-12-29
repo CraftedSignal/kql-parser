@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "6925c9bfe8078e21c1eb923dd0055d7e554c5068a4fba5d440bc3b1bb1ff2157",
+    "README.md": "0ee4c42d98b5c70879e6aa50089c4006ca9f6c0fd96238da31228c2478eb4921",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -94,8 +94,8 @@
     "datatable_rows.go": "c06be8ab452d5a1bf44034ef876ad34b8adfd5dbb896b334faf34b49a5cdc827",
     "constructor_source.go": "31b85aac8883402085d7e11661a82eac6561133514f72c444c6ce5b75ae6e7e4",
     "local_constructor_split_token_test.go": "fde5929cbf3e2c25c9ef16f0fed17c274da46d18c68d1fbfc5ed258982da34c5",
-    "limits.go": "1b790ee80b82737707d3b6bc78e8e9ebc6f1202139607b7ce9e126795ae37b1a",
-    "extractor.go": "9236ee1305985a65d7b545e0d78f4dc58d78606e8c21e34340cad94857984dfa",
+    "limits.go": "2a86a33423d3dc8a7b685ff0cbff55fa1461c238c6f5fd01492f7dec94d44ddd",
+    "extractor.go": "b692a1fd25442214dd340c03927aabdca8a6752ff66425f1d6c621fca60c539d",
     "constructor_tokens.go": "4ef88afe0f37f66f137f1b0a69d45658a2497aafc7000aa61d12fb717d9857be",
     "membership_source.go": "431fffed7833c357c47d8bed3481aaa24bc16246f2c9713c1fc3b298093167b4",
     "datasource_patterns.go": "183f223396ccab479fa150aa79cd9628e90d136432590d749e1eeaf1b0a9bd3d",
@@ -151,8 +151,11 @@
     "native_relative_field_binding_contract_test.go": "3526a83fe7af28ea0b10b865f49da416d8448d05cb030b23663be0895c0f7f31",
     "testdata/native_relative_field_binding_expectations.json": "00084942a6352a554b46460739fc4dffdf57c607e9900e3bdb6c4234bbddd0a8",
     "dataflow_row_count_test.go": "a5609297a89e6f2af9c65c08ad4b79da3c5cb804f3425ac76c330261af6c2c87",
-    "syntax_walk.go": "d4690e6f041c2b468b5af954e060cd8207d3c596198126be7bae4f522321d68c",
-    "syntax_walk_test.go": "8c5a9bbe6b4be294d9f8da17244ff839e0b0c8496642c58cec720cd6f55e9c13"
+    "syntax_walk.go": "5538785b6c1a38a3c6b8d59a13517cb5e82fcd9919b75f16ac7f5dfffda652f4",
+    "syntax_walk_test.go": "8c5a9bbe6b4be294d9f8da17244ff839e0b0c8496642c58cec720cd6f55e9c13",
+    "selector_trivia.go": "de604657dfaa5cf23ec4b0f15d5f75b64ea49a7bc0a0a2c9b03df9d28603d6d4",
+    "syntax_index_tokens.go": "004194669fcc5531a5357a6b8a090b9e554980af42293437ba49e9e3f6a7bf49",
+    "syntax_index_tokens_test.go": "69f98a32eb6f194e1804ec128e23005a4a49085ddd2dd02079d38ce03c34e961"
   },
   "capabilities": [
     {
@@ -1234,7 +1237,7 @@
     },
     {
       "id": "kql.resource",
-      "contract": "Shared per-call budgets and cancellation reject resource failures without partial authoritative output. Independent semantic RootSource copies reserve a separate output item. WalkSyntaxContext synchronously exposes typed native nodes using the same per-call input, nesting, token, work and timeout budget; ErrSyntaxResource classifies native budget/cancellation failures and wraps context causes so errors.Is remains true, while malformed syntax and invalid UTF-8 match ErrInvalidSyntax only. Listener callbacks may observe a prefix before failure, and callback work is trusted and cooperative.",
+      "contract": "Shared per-call budgets and cancellation reject resource failures without partial authoritative output. Independent semantic RootSource copies reserve a separate output item. WalkSyntaxContext synchronously exposes typed native nodes using the same per-call input, nesting, token, work and timeout budget; its opt-in native lexical disambiguation represents coalesced scalar postfix brackets as typed index Expressions while preserving authored spans and quoted-name/constructor roles. ErrSyntaxResource classifies native budget/cancellation failures and wraps context causes so errors.Is remains true, while malformed syntax and invalid UTF-8 match ErrInvalidSyntax only. Listener callbacks may observe a prefix before failure, and callback work is trusted and cooperative.",
       "declared_status": "supported",
       "doc_ref": "PARSING_LIMITS.md; README.md:1914",
       "evidence": [
@@ -1302,6 +1305,26 @@
           "path": "syntax_walk_test.go",
           "symbol": "TestWalkSyntaxContextBudgetAbortIdentity",
           "what_it_asserts": "After a successful parse, constraining remaining work on that exact parse budget makes the native listener walk fail with ErrSyntaxResource on the shared work allowance."
+        },
+        {
+          "path": "syntax_index_tokens_test.go",
+          "symbol": "TestWalkSyntaxContextIndexesNativeDynamicPostfixExpressions",
+          "what_it_asserts": "Documented scalar index forms produce complete typed postfix Expressions with exact authored rune spans across Unicode and CRLF; malformed index controls fail syntax and resource limits remain shared."
+        },
+        {
+          "path": "syntax_index_tokens_test.go",
+          "symbol": "TestWalkSyntaxContextKeepsQuotedNamesAndConstructorRoles",
+          "what_it_asserts": "Standalone and qualified quoted names, datatable literal payloads and entity-group selectors preserve their existing native parse roles alongside scalar postfix syntax."
+        },
+        {
+          "path": "syntax_index_tokens_test.go",
+          "symbol": "TestWalkSyntaxContextRejectsMalformedNativeDynamicPostfix",
+          "what_it_asserts": "Empty, dangling, malformed and incomplete native scalar indices, plus a malformed tail after a valid index, return ErrInvalidSyntax before callbacks."
+        },
+        {
+          "path": "syntax_index_tokens_test.go",
+          "symbol": "TestWalkSyntaxContextIndexResourceControls",
+          "what_it_asserts": "Canceled parsing retains ErrSyntaxResource and the context cause; small token, nesting and work budgets reject the whole syntax tree."
         }
       ],
       "evidence_strength": [

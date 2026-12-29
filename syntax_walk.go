@@ -56,7 +56,7 @@ func runSyntaxParse(query string, budget *parseBudget, root *IQueryContext) (err
 		}
 	}()
 	rejectInvalidUTF8(query, budget)
-	*root = parseKQLQuery(query, budget)
+	*root = parseKQLQueryMode(query, budget, true)
 	return nil
 }
 

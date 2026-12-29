@@ -190,25 +190,39 @@ type budgetLexer struct {
 	constructorTokens *constructorTokenState
 	tokens            int
 	delimiters        []int
+	syntaxIndex       bool
+	syntaxCursor      *syntaxTokenCursor
+}
+
+func (l *budgetLexer) GetInputStream() antlr.CharStream {
+	if l.syntaxIndex && l.syntaxCursor != nil {
+		return l.syntaxCursor.source.fullInput
+	}
+	if l.Lexer == nil {
+		return nil
+	}
+	return l.Lexer.GetInputStream()
 }
 
 func (l *budgetLexer) NextToken() antlr.Token {
 	l.budget.step()
-	token := l.Lexer.NextToken()
-	if l.constructorTokens != nil {
-		token = l.constructorTokens.next(l, token)
+	token := l.nextSyntaxIndexToken()
+	if l.syntaxIndex {
+		if l.syntaxCursor.sourcePair == nil {
+			l.syntaxCursor.sourcePair = token.GetSource()
+		}
 	}
 	kind := token.GetTokenType()
-	if l.selectorInventory != nil {
+	if l.syntaxIndex {
+		l.syntaxCursor.roles.observePublished(token, l.budget)
+	} else if l.selectorInventory != nil {
 		l.selectorInventory.observe(token, l.budget)
 	}
 	if kind == antlr.TokenEOF {
 		l.complete = true
 		return token
 	}
-	if l.tokens >= l.budget.limits.maxTokens {
-		l.budget.reject("token count")
-	}
+	l.checkTokenCapacity()
 	if kind == KQLLexerQUOTED_IDENTIFIER {
 		l.hasQuotedIdentifier = true
 	}
@@ -227,6 +241,12 @@ func (l *budgetLexer) NextToken() antlr.Token {
 	}
 
 	return token
+}
+
+func (l *budgetLexer) checkTokenCapacity() {
+	if l.tokens >= l.budget.limits.maxTokens || l.charge && l.budget.tokens >= l.budget.limits.maxTokens {
+		l.budget.reject("token count")
+	}
 }
 
 // The lexer and newly extended source tokens share one resource delimiter owner.
@@ -319,25 +339,41 @@ func preflightAuthoredSource(query string, b *parseBudget, charge bool, listener
 	return preflightMode(query, b, charge, listener, true, inventories...)
 }
 func preflightMode(query string, b *parseBudget, charge bool, listener *errorListener, authored bool, inventories ...*kqlSelectorPreflight) *antlr.CommonTokenStream {
+	return preflightConfigured(query, b, charge, listener, authored, false, inventories...)
+}
+func preflightConfigured(query string, b *parseBudget, charge bool, listener *errorListener, authored, syntaxIndex bool, inventories ...*kqlSelectorPreflight) *antlr.CommonTokenStream {
 	b.input(query)
-	input := &budgetCharStream{CharStream: antlr.NewInputStream(query), budget: b, original: query, sourceOwned: true}
-	input.asciiView = authored && len(query) == input.Size()
-	lexer := NewKQLLexer(input)
+	var input antlr.CharStream
+	var lexer *KQLLexer
+	var syntaxSource *nativeSyntaxSource
+	if syntaxIndex {
+		syntaxSource = newNativeSyntaxSource(query, b)
+		input = syntaxSource.fullInput
+		lexer = NewKQLLexer(input)
+	} else {
+		budgeted := &budgetCharStream{CharStream: antlr.NewInputStream(query), budget: b, original: query, sourceOwned: true}
+		budgeted.asciiView = authored && len(query) == budgeted.Size()
+		input = budgeted
+		lexer = NewKQLLexer(input)
+	}
 	lexer.RemoveErrorListeners()
 	if listener != nil {
 		lexer.AddErrorListener(listener)
 	}
-	limited := &budgetLexer{Lexer: lexer, budget: b, charge: charge, source: query}
+	limited := &budgetLexer{Lexer: lexer, budget: b, charge: charge, source: query, syntaxIndex: syntaxIndex}
+	if syntaxIndex {
+		limited.syntaxCursor = newSyntaxTokenCursor(syntaxSource, lexer, listener)
+	}
 	if authored {
 		limited.constructorTokens = &constructorTokenState{lexer: lexer}
 	}
-	if len(inventories) > 0 {
+	if !syntaxIndex && len(inventories) > 0 {
 		limited.selectorInventory = inventories[0]
 	}
 	stream := antlr.NewCommonTokenStream(limited, antlr.TokenDefaultChannel)
 	stream.Fill()
-	if authored {
-		input.authoredStream = stream
+	if authored && !syntaxIndex {
+		input.(*budgetCharStream).authoredStream = stream
 	}
 	stream.Seek(0)
 	b.check()
