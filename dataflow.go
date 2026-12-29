@@ -43,16 +43,17 @@ type ScopeReference struct {
 }
 
 type DataflowStage struct {
-	InvocationID  string           `json:"invocation_id,omitempty"`
-	ID            string           `json:"id"`
-	Pipeline      int              `json:"pipeline"`
-	PipeStage     int              `json:"pipe_stage"`
-	Command       string           `json:"command"`
-	Source        string           `json:"source"`
-	Effect        string           `json:"effect"`
-	Inputs        []ScopeReference `json:"inputs,omitempty"`
-	OutputScopeID string           `json:"output_scope_id"`
-	BindingIDs    []string         `json:"binding_ids,omitempty"`
+	InvocationID    string           `json:"invocation_id,omitempty"`
+	ID              string           `json:"id"`
+	Pipeline        int              `json:"pipeline"`
+	PipeStage       int              `json:"pipe_stage"`
+	Command         string           `json:"command"`
+	Source          string           `json:"source"`
+	RowCountLiteral string           `json:"row_count_literal,omitempty"`
+	Effect          string           `json:"effect"`
+	Inputs          []ScopeReference `json:"inputs,omitempty"`
+	OutputScopeID   string           `json:"output_scope_id"`
+	BindingIDs      []string         `json:"binding_ids,omitempty"`
 }
 
 type FieldBinding struct {
@@ -461,6 +462,9 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 	if b.invokeStage(ctx, stage, info, occurrenceID) {
 		return
 	}
+	if take := ctx.TakeOperator(); take != nil {
+		stage.RowCountLiteral = b.directRowCountLiteral(take.Expression())
+	}
 	if join := ctx.JoinOperator(); join != nil && join.TableName() != nil && b.bareBindingOperand(join.TableName()) {
 		if scope, owned := b.resolveBindingInput(join.TableName(), info.Pipeline); owned {
 			b.budget.reserveMetadataStrings(1, scope)
@@ -538,7 +542,7 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 	default:
 		stage.Effect = "opaque"
 	}
-	b.budget.reserveMetadataStrings(1, stage.ID, stage.Command, stage.Source, stage.Effect)
+	b.budget.reserveMetadataStrings(1, stage.ID, stage.Command, stage.Source, stage.RowCountLiteral, stage.Effect)
 	stageIndex := len(b.flow.Stages)
 	firstBinding := len(b.flow.Bindings)
 	// Keep the record address stable while collecting its bindings.
@@ -896,6 +900,44 @@ func (b *kqlDataflowBuilder) operator(ctx *TabularOperatorContext) {
 	b.stageByPosition[info] = stageIndex
 	b.stageByOwner[occurrenceID] = stageIndex
 	b.lastPipeStage[info.Pipeline] = info.PipeStage
+}
+
+// directRowCountLiteral retains only the spelling of a native direct unsigned
+// integer atom. Descend through the typed scalar wrappers only when they have
+// exactly one non-terminal child; operators, parentheses and recovery terminals
+// therefore make the source fact unavailable.
+func (b *kqlDataflowBuilder) directRowCountLiteral(expression IExpressionContext) string {
+	var tree antlr.Tree = expression
+	for tree != nil {
+		b.budget.step()
+		if literal, ok := tree.(ILiteralContext); ok {
+			token := literal.INT_NUMBER()
+			if token == nil {
+				return ""
+			}
+			text := token.GetText()
+			if text == "" {
+				return ""
+			}
+			for i := 0; i < len(text); i++ {
+				b.budget.step()
+				if text[i] < '0' || text[i] > '9' {
+					return ""
+				}
+			}
+			return text
+		}
+		// The shared scalar descent helper permits parentheses for other
+		// consumers. A row-count literal has a narrower direct-atom contract.
+		for i := 0; i < tree.GetChildCount(); i++ {
+			b.budget.step()
+			if _, ok := tree.GetChild(i).(antlr.TerminalNode); ok {
+				return ""
+			}
+		}
+		tree = kqlTransparentScalarChild(tree, b.budget)
+	}
+	return ""
 }
 
 // A standalone integer literal has a generated output name, not a passthrough
@@ -1470,7 +1512,7 @@ func cloneQueryDataflow(flow *QueryDataflow, budget *parseBudget) *QueryDataflow
 		for i, stage := range flow.Stages {
 			budget.step()
 			budget.input(stage.Source)
-			budget.reserveMetadataStrings(0, stage.ID, stage.Command, stage.Source, stage.Effect, stage.OutputScopeID, stage.InvocationID)
+			budget.reserveMetadataStrings(0, stage.ID, stage.Command, stage.Source, stage.RowCountLiteral, stage.Effect, stage.OutputScopeID, stage.InvocationID)
 			copy.Stages[i] = stage
 			copy.Stages[i].BindingIDs = cloneDataflowStrings(stage.BindingIDs, budget)
 			if len(stage.Inputs) > 0 {

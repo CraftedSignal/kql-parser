@@ -73,7 +73,7 @@
     "extend_scalar_source_test.go": "a60d2e5d321876ceef28bc9327b5703d8d6afee8453e79977ee2590c3d36dd61",
     "make_series_lineage.go": "daa6a04e57b0a5c1570b3fb4367c0beadb688cecf01fa501b2638b76e78830be",
     "make_series_lineage_test.go": "7a3b62a66572e8537357e047026a58d6ffb010a6cfc3cb23eb936ad45eba2e0f",
-    "dataflow.go": "ee3e9d996f13d3bca110b184c2f8810d8e9132cb6aa44b7293dbfa7d90c9737a",
+    "dataflow.go": "ea9c0f56cadfac06d5f6f70203f037b7755427b9b0bf43eef12b2a5a6c664f3d",
     "make_series_ownership_test.go": "0f67e40efc8f3d677038a4f0bf8ea3293ae598cc626cacb72127de6a89cc8fe6",
     "make_series_count_lineage_test.go": "fdd0b7eae546163b359fa757ab70273ba0f80848ca32d75b0190999e9e331577",
     "make_series_extrema_lineage_test.go": "750d5cf8a34f74bd11e0827ca7c4cb82644ab90ecfaf21bbca20f0a2e50ef710",
@@ -149,7 +149,8 @@
     "relative_time_predicate.go": "adda1fc94f103597c2f435516cf7c96bb082dbe15cef5d28fa57ae10902fd7ad",
     "partition_scopes.go": "cb9fa2ee45e6a7b3902b63ff08038a28c1b4f836bf3eba9f62a37e27da5b99f2",
     "native_relative_field_binding_contract_test.go": "3526a83fe7af28ea0b10b865f49da416d8448d05cb030b23663be0895c0f7f31",
-    "testdata/native_relative_field_binding_expectations.json": "00084942a6352a554b46460739fc4dffdf57c607e9900e3bdb6c4234bbddd0a8"
+    "testdata/native_relative_field_binding_expectations.json": "00084942a6352a554b46460739fc4dffdf57c607e9900e3bdb6c4234bbddd0a8",
+    "dataflow_row_count_test.go": "a5609297a89e6f2af9c65c08ad4b79da3c5cb804f3425ac76c330261af6c2c87"
   },
   "capabilities": [
     {
@@ -1153,6 +1154,16 @@
           "path": "testdata/kusto_constructor_contract.json",
           "symbol": "multiple unnamed print scalars get ordered reference generated names",
           "what_it_asserts": "The retained @kusto/language-service-next 12.4.1 oracle independently expects the documented print x, x, y, y example to produce ordered print_0 through print_3 columns, each real."
+        },
+        {
+          "path": "dataflow_row_count_test.go",
+          "symbol": "TestDataflowRowCountLiteralNativeSourceShapes",
+          "what_it_asserts": "Independently authored source-shape cases retain exact native direct unsigned-decimal take/limit token spelling, including zero, leading zeros and overflow spelling, on each owning stage; parentheses, arithmetic, signs, alternate token kinds, functions and fields withhold the fact. Multiple stages and a nested join child retain their own pipeline/stage ownership. This establishes source structure only, not count execution or consumer validation."
+        },
+        {
+          "path": "dataflow_row_count_test.go",
+          "symbol": "TestDataflowRowCountLiteralSurvivesPublicCopiesAndJSON",
+          "what_it_asserts": "A direct count source spelling survives semantic dataflow cloning and typed public JSON round-trip; unavailable facts are omitted. No row-count execution or consumer validation is established."
         }
       ],
       "evidence_strength": [
