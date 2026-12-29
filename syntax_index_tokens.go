@@ -157,7 +157,8 @@ func (c *syntaxTokenCursor) next(owner *budgetLexer) antlr.Token {
 	c.source.budget.check()
 	part := c.lexer.NextToken()
 	mapped := c.mapToken(owner, part)
-	if part.GetTokenType() != KQLLexerQUOTED_IDENTIFIER || !c.roles.isPostfixCandidate(part) || !c.canReplaceLexer() {
+	if part.GetTokenType() != KQLLexerQUOTED_IDENTIFIER ||
+		(!c.roles.isPostfixCandidate(part) && !c.roles.isExternalDataBracketCandidate(part)) || !c.canReplaceLexer() {
 		return mapped
 	}
 	text := mapped.GetText()
