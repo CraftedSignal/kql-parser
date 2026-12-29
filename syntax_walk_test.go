@@ -18,6 +18,7 @@ type syntaxWalkRecorder struct {
 	BaseKQLParserListener
 	events     []string
 	starts     []int
+	source     string
 	cancel     context.CancelFunc
 	panicValue any
 }
@@ -28,15 +29,103 @@ func (r *syntaxWalkRecorder) EnterEveryRule(ctx antlr.ParserRuleContext) {
 
 func (r *syntaxWalkRecorder) EnterLetStatement(ctx *LetStatementContext) {
 	r.events = append(r.events, "let:"+ctx.GetText())
+	if ctx.LPAREN() != nil && ctx.Expression() != nil {
+		r.events = append(r.events, "direct-scalar:"+ctx.Expression().GetText())
+		r.recordSource("direct-source:", ctx.Expression())
+	}
 }
 
 func (r *syntaxWalkRecorder) EnterFunctionBody(ctx *FunctionBodyContext) {
 	r.events = append(r.events, "body:"+ctx.GetText())
+	if expression := ctx.Expression(); expression != nil {
+		r.events = append(r.events, "scalar-body:"+expression.GetText())
+		r.recordSource("scalar-source:", expression)
+	}
 	if r.cancel != nil {
 		r.cancel()
 	}
 	if r.panicValue != nil {
 		panic(r.panicValue)
+	}
+}
+
+func (r *syntaxWalkRecorder) recordSource(prefix string, expression IExpressionContext) {
+	if expression == nil || r.source == "" {
+		return
+	}
+	start, stop := expression.GetStart().GetStart(), expression.GetStop().GetStop()
+	if start >= 0 && stop >= start {
+		r.events = append(r.events, prefix+string([]rune(r.source)[start:stop+1]))
+	}
+}
+
+func TestWalkSyntaxContextAdmitsDirectScalarFunctionBodies(t *testing.T) {
+	cases := []struct {
+		name, query, body, call string
+	}{
+		{"F compact", `let F=(x:long){x+1}; print result=F(2)`, "x+1", "F(2)"},
+		{"F spaced", `let F=(x:long){x + 1}; print result=F(2)`, "x + 1", "F(2)"},
+		{"abs compact", `let abs=(x:long){x+1}; print result=abs(2)`, "x+1", "abs(2)"},
+		{"abs spaced", `let abs=(x:long){x + 1}; print result=abs(2)`, "x + 1", "abs(2)"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			recorder := &syntaxWalkRecorder{source: tc.query}
+			if err := WalkSyntaxContext(context.Background(), tc.query, recorder); err != nil {
+				t.Fatalf("WalkSyntaxContext: %v", err)
+			}
+			for _, want := range []string{"parameter:x:long", "direct-scalar:" + strings.ReplaceAll(tc.body, " ", ""), "direct-source:" + tc.body, "call:" + tc.call, "exit-query"} {
+				if !containsEvent(recorder.events, want) {
+					t.Errorf("missing native event %q in %v", want, recorder.events)
+				}
+			}
+		})
+	}
+}
+
+func TestWalkSyntaxContextRejectsIncompleteScalarFunctionBodies(t *testing.T) {
+	for _, query := range []string{
+		`let F=(x:long){x+}; print result=F(2)`,
+		`let F=(x:long){x+1}; print result=F(`,
+	} {
+		recorder := &syntaxWalkRecorder{}
+		err := WalkSyntaxContext(context.Background(), query, recorder)
+		if !errors.Is(err, ErrInvalidSyntax) {
+			t.Errorf("WalkSyntaxContext(%q) error = %v, want ErrInvalidSyntax", query, err)
+		}
+		if len(recorder.events) != 0 {
+			t.Errorf("malformed query exposed callbacks before rejection: %v", recorder.events)
+		}
+	}
+}
+
+func TestNativeFunctionBodyDirectTabularAccessorControls(t *testing.T) {
+	for _, tc := range []struct{ query, body string }{
+		{`let f=(t:(a:string), v:long=1){t | take v}; T`, `t | take v`},
+		{`let N=(s:string){tolower(s)}; T`, `tolower(s)`},
+	} {
+		query := tc.query
+		parser := NewKQLParser(antlr.NewCommonTokenStream(NewKQLLexer(antlr.NewInputStream(query)), antlr.TokenDefaultChannel))
+		listener := &errorListener{}
+		parser.RemoveErrorListeners()
+		parser.AddErrorListener(listener)
+		tree := parser.Query()
+		if len(listener.errors) != 0 {
+			t.Fatalf("native syntax for %q: %v", query, listener.errors)
+		}
+		if len(tree.AllStatement()) != 1 {
+			t.Fatalf("query %q statements = %d, want 1", query, len(tree.AllStatement()))
+		}
+		let := tree.Statement(0).LetStatement()
+		if let.TabularExpression() == nil || let.FunctionBody() != nil {
+			t.Errorf("query %q lost direct tabular accessor (tabular=%v body=%v)", query, let.TabularExpression() != nil, let.FunctionBody() != nil)
+			continue
+		}
+		tabular := let.TabularExpression()
+		start, stop := tabular.GetStart().GetStart(), tabular.GetStop().GetStop()
+		if start < 0 || stop < start || string([]rune(query)[start:stop+1]) != tc.body {
+			t.Errorf("query %q direct tabular span differs from authored body %q", query, tc.body)
+		}
 	}
 }
 
@@ -112,17 +201,17 @@ func TestWalkSyntaxContextPreservesSimpleAndChainedFunctionStructure(t *testing.
 		{
 			name:  "simple function",
 			query: `let IsPositive = (n:long) { n > 0 }; T | where IsPositive(X)`,
-			want:  []string{"parameter:n:long", "body:{n>0}", "comparison:n>0", "call:IsPositive(X)"},
+			want:  []string{"parameter:n:long", "direct-scalar:n>0", "comparison:n>0", "call:IsPositive(X)"},
 		},
 		{
 			name:  "chained local lets",
 			query: `let F = (n:long) { let firstLocal = n; let secondLocal = firstLocal; secondLocal > 0 }; T | where F(X)`,
-			want:  []string{"local:firstLocal:letfirstLocal=n;", "local:secondLocal:letsecondLocal=firstLocal;", "comparison:secondLocal>0", "call:F(X)"},
+			want:  []string{"body:{letfirstLocal=n;letsecondLocal=firstLocal;secondLocal>0}", "local:firstLocal:letfirstLocal=n;", "local:secondLocal:letsecondLocal=firstLocal;", "scalar-source:secondLocal > 0", "comparison:secondLocal>0", "call:F(X)"},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			recorder := &syntaxWalkRecorder{}
+			recorder := &syntaxWalkRecorder{source: tc.query}
 			if err := WalkSyntaxContext(context.Background(), tc.query, recorder); err != nil {
 				t.Fatalf("WalkSyntaxContext: %v", err)
 			}
@@ -132,6 +221,22 @@ func TestWalkSyntaxContextPreservesSimpleAndChainedFunctionStructure(t *testing.
 				}
 			}
 		})
+	}
+}
+
+func TestNativeOrdinaryParenthesizedScalarLetIsNotFunctionHeader(t *testing.T) {
+	const query = `let A=(1+2); Root | where X==3`
+	parser := NewKQLParser(antlr.NewCommonTokenStream(NewKQLLexer(antlr.NewInputStream(query)), antlr.TokenDefaultChannel))
+	listener := &errorListener{}
+	parser.RemoveErrorListeners()
+	parser.AddErrorListener(listener)
+	tree := parser.Query()
+	if len(listener.errors) != 0 || len(tree.AllStatement()) != 1 {
+		t.Fatalf("ordinary scalar let parse errors=%v statements=%d", listener.errors, len(tree.AllStatement()))
+	}
+	let := tree.Statement(0).LetStatement()
+	if let.LPAREN() != nil || let.Expression() == nil {
+		t.Fatalf("ordinary scalar let has function-header shape: LPAREN=%v expression=%v", let.LPAREN() != nil, let.Expression() != nil)
 	}
 }
 

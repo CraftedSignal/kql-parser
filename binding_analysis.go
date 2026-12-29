@@ -235,18 +235,38 @@ func analyzeKQLDeclarationInventory(tree antlr.Tree, statements []IStatementCont
 			declaration, hasContext = analysis.contexts[declarationToken].(interface {
 				FunctionParameters() IFunctionParametersContext
 			})
-			entry.declarationIncomplete = !hasContext || close > open+1 && declaration.FunctionParameters() == nil || bodyClose != len(rhs)-1
+			var parameters IFunctionParametersContext
+			if hasContext {
+				parameters = declaration.FunctionParameters()
+			}
+			headerComplete := hasContext
+			if close == open+1 {
+				if parameters != nil {
+					headerComplete = false
+				}
+			} else if parameters == nil {
+				headerComplete = false
+			} else {
+				start, stop := parameters.GetStart(), parameters.GetStop()
+				if start == nil || stop == nil || start.GetTokenIndex() != rhs[open+1].GetTokenIndex() || stop.GetTokenIndex() != rhs[close-1].GetTokenIndex() || !constructorSyntaxComplete(parameters, budget) {
+					headerComplete = false
+				}
+			}
+			if parameters != nil {
+				for _, parameter := range parameters.AllFunctionParameter() {
+					budget.step()
+					if parameter.ASSIGN() != nil && (parameter.Expression() == nil || parameter.Expression().GetStart() == nil || parameter.Expression().GetStop() == nil || parameter.Expression().GetStart().GetTokenIndex() > parameter.Expression().GetStop().GetTokenIndex()) {
+						headerComplete = false
+					}
+				}
+			}
+			entry.declarationIncomplete = !headerComplete || bodyClose != len(rhs)-1
 			entry.function = true
 			entry.bareCall = parametersAllowBareCall(rhs[open+1:close], budget)
 			entry.tabular = provenTabularFunctionBody(rhs, close, bodyClose, budget)
-			if declaration, ok := analysis.contexts[declarationToken].(interface {
-				FunctionParameters() IFunctionParametersContext
-			}); ok && declaration.FunctionParameters() != nil {
-				for _, parameter := range declaration.FunctionParameters().AllFunctionParameter() {
+			if headerComplete && parameters != nil {
+				for _, parameter := range parameters.AllFunctionParameter() {
 					budget.step()
-					if parameter.ASSIGN() != nil && (parameter.Expression() == nil || parameter.Expression().GetStart() == nil || parameter.Expression().GetStop() == nil || parameter.Expression().GetStart().GetTokenIndex() > parameter.Expression().GetStop().GetTokenIndex()) {
-						entry.declarationIncomplete = true
-					}
 					name := functionParameterBindingName(parameter, budget)
 					if name == "" {
 						continue

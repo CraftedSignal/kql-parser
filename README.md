@@ -1925,6 +1925,17 @@ during the callback. A failed walk may have delivered a callback prefix, so call
 must discard any derived result on error. Syntax traversal does not resolve
 bindings or types, establish completeness, or guarantee backend behavior.
 
+A function's body can have several typed owners. A simple braced scalar body
+without local lets or a final semicolon, such as `let F=(n:long){n+1}`, is a
+direct `LetStatementContext.Expression()`. Bodies with local lets use
+`FunctionBody()`. Existing direct tabular bodies and call-shaped bodies such as
+`{tolower(s)}` retain their direct `TabularExpression()` owner. Inspect the
+function header and then its complete body carrier; the chosen syntax owner
+does not establish whether the function returns a scalar or a table. This
+expands the direct scalar carrier to simple bodies previously delivered under
+`FunctionBody`, including `{n>0}`. Zero-argument functions still have the direct
+header parentheses even though `FunctionParameters()` is nil.
+
 For native syntax walking, a bracket token coalesced by the generated lexer is
 split into typed `LBRACKET`, `Expression`, and `RBRACKET` nodes when it follows
 a scalar expression. This represents documented forms such as `parts[0]`,
