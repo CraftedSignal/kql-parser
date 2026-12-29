@@ -154,6 +154,27 @@ func TestInvocationAuthoredDeclarationRecoveryAfterDatatable(t *testing.T) {
 	if len(inv.Arguments) != 1 || inv.Arguments[0].Name != "P" || inv.Arguments[0].Expression != "2" || len(scalarLeaves(inv.Body.Expression)) != 1 || scalarLeaves(inv.Body.Expression)[0].Text != "X==P" {
 		t.Fatalf("authored named scalar mapping: %+v", inv)
 	}
+	for _, tc := range []struct {
+		name, query, origin, expression string
+	}{
+		{"valid default after datatable", `let T=datatable(X:long)[1]; let F=(P:long=1){T|where X==P}; F()`, "default", "1"},
+		{"explicit override after datatable", `let T=datatable(X:long)[1]; let F=(P:long=1){T|where X==P}; F(P=2)`, "explicit", "2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := ExtractConditions(tc.query)
+			if len(result.Errors) != 0 || result.BindingGraph == nil || !result.BindingGraph.Complete || len(result.BindingGraph.Invocations) != 2 {
+				t.Fatalf("valid recovered default lost authority: %+v", result)
+			}
+			invocation := result.BindingGraph.Invocations[0]
+			if !invocation.Complete || len(invocation.Arguments) != 1 || invocation.Arguments[0].Name != "P" || invocation.Arguments[0].Origin != tc.origin || invocation.Arguments[0].Expression != tc.expression {
+				t.Fatalf("formal default/override mapping: %+v", invocation)
+			}
+			leaves := scalarLeaves(invocation.Body.Expression)
+			if len(leaves) != 1 || leaves[0].Text != "X==P" {
+				t.Fatalf("function body ownership: %+v", invocation.Body)
+			}
+		})
+	}
 	for _, bad := range []string{`let T=datatable(X:long)[1]; let F=(P:long=){T|where X==P}; F(P=2)`, `let T=datatable(X:long)[1]; let F=(P:long){T|where X==P}junk; F(P=2)`} {
 		result := ExtractConditions(bad)
 		if result.BindingGraph != nil && result.BindingGraph.Complete {

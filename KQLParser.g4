@@ -234,12 +234,18 @@ letStatement
 @after {p.validateQuotedLetBinding($ctx)}
     : LET (identifier | QUOTED_IDENTIFIER) ASSIGN entityGroupDeclaration
     | LET (identifier | QUOTED_IDENTIFIER) ASSIGN unionOperator (PIPE tabularOperator)*
-    | LET (identifier | QUOTED_IDENTIFIER) ASSIGN LPAREN functionParameters? RPAREN LBRACE unionOperator (PIPE tabularOperator)* SEMICOLON? RBRACE
+    | LET (identifier | QUOTED_IDENTIFIER) ASSIGN LPAREN functionParameters? RPAREN
+        ( LBRACE
+            ( unionOperator (PIPE tabularOperator)* SEMICOLON?
+            | tabularExpression
+            | expression
+            )
+          RBRACE
+        | functionBody
+        )
     | LET (identifier | QUOTED_IDENTIFIER) ASSIGN expression
     | LET (identifier | QUOTED_IDENTIFIER) ASSIGN tabularExpression
     | LET (identifier | QUOTED_IDENTIFIER) ASSIGN LBRACE tabularExpression RBRACE
-    | LET (identifier | QUOTED_IDENTIFIER) ASSIGN LPAREN functionParameters? RPAREN LBRACE tabularExpression RBRACE
-    | LET (identifier | QUOTED_IDENTIFIER) ASSIGN LPAREN functionParameters? RPAREN functionBody
     | LET (identifier | QUOTED_IDENTIFIER) ASSIGN viewExpression
     ;
 

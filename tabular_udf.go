@@ -83,7 +83,7 @@ func usedTabularUDFsAnalysis(analysis *kqlDeclarationAnalysis, usages antlr.Tree
 	var visit func(antlr.Tree)
 	visit = func(node antlr.Tree) {
 		budget.step()
-		if let, ok := node.(*LetStatementContext); ok && (isTabularUDFLet(let) || let.ViewExpression() != nil || let.FunctionBody() != nil) {
+		if let, ok := node.(*LetStatementContext); ok && isKQLFunctionDefinition(let) {
 			return
 		}
 		var name string
@@ -1270,8 +1270,11 @@ func isTabularUDFDefinition(statement IStatementContext) bool {
 	if statement == nil || statement.LetStatement() == nil {
 		return false
 	}
-	let := statement.LetStatement()
-	return isTabularUDFLet(let) || let.ViewExpression() != nil || let.FunctionBody() != nil
+	return isKQLFunctionDefinition(statement.LetStatement())
+}
+
+func isKQLFunctionDefinition(let ILetStatementContext) bool {
+	return let != nil && (isTabularUDFLet(let) || let.ViewExpression() != nil || let.FunctionBody() != nil || (let.LPAREN() != nil && let.Expression() != nil))
 }
 
 func isTabularUDFLet(let ILetStatementContext) bool {

@@ -207,6 +207,46 @@ func TestUnusedTabularUDFBodyDoesNotLeakIntoQueryResults(t *testing.T) {
 	}
 }
 
+func TestUnusedDirectScalarFunctionBodyAndOrdinaryScalarLetOwnership(t *testing.T) {
+	cases := []struct {
+		name  string
+		query string
+	}{
+		{"unused zero-argument scalar function", `let Unused=(){toscalar(Hidden | count)>0}; Root | where X==1`},
+		{"ordinary parenthesized scalar let", `let A=(1+2); Root | where X==3`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			type resultShape struct {
+				Errors      []string
+				Dataflow    *QueryDataflow
+				DataSources []string
+				Conditions  []Condition
+				Pipelines   []Pipeline
+			}
+			extracted := ExtractConditions(tc.query)
+			semantic := AnalyzeQuery(tc.query)
+			for api, result := range map[string]resultShape{
+				"extract": {extracted.Errors, extracted.Dataflow, extracted.DataSources, extracted.Conditions, extracted.Pipelines},
+				"analyze": {semantic.Errors, semantic.Dataflow, semantic.DataSources, semantic.Conditions, semantic.Pipelines},
+			} {
+				if len(result.Errors) != 0 || result.Dataflow == nil || !result.Dataflow.Complete {
+					t.Errorf("%s incomplete selected-root result: errors=%q flow=%+v", api, result.Errors, result.Dataflow)
+				}
+				if !reflect.DeepEqual(result.DataSources, []string{"Root"}) {
+					t.Errorf("%s data sources = %q, want only Root", api, result.DataSources)
+				}
+				if len(result.Conditions) != 1 || result.Conditions[0].Field != "X" {
+					t.Errorf("%s conditions = %+v, want only root field X", api, result.Conditions)
+				}
+				if len(result.Pipelines) != 1 || result.Pipelines[0].Source != "Root" {
+					t.Errorf("%s pipelines = %+v, want only Root", api, result.Pipelines)
+				}
+			}
+		})
+	}
+}
+
 func TestScalarUDFCallsAreNotTabularSourceDiagnostics(t *testing.T) {
 	query := `let Add = (n:long) { n + 1 }; Events | where Count == Add(1)`
 	for api, errors := range map[string][]string{
