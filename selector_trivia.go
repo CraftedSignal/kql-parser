@@ -12,9 +12,11 @@ import (
 type selectorTokenRoles struct {
 	previous              antlr.Token
 	beforePrevious        antlr.Token
-	parenConstructors     []bool
-	lastClosedConstructor bool
+	parenConstructors     []int
+	lastClosedConstructor int
 }
+
+const noParenConstructor = -1
 
 func (roles *selectorTokenRoles) preparePublished(token antlr.Token, budget *parseBudget) {
 	if token.GetChannel() != antlr.TokenDefaultChannel {
@@ -24,10 +26,13 @@ func (roles *selectorTokenRoles) preparePublished(token antlr.Token, budget *par
 	previous := roles.previous
 	switch kind {
 	case KQLLexerLPAREN:
-		constructor := previous != nil && (previous.GetTokenType() == KQLLexerDATATABLE || previous.GetTokenType() == KQLLexerEXTERNALDATA)
+		constructor := noParenConstructor
+		if previous != nil && (previous.GetTokenType() == KQLLexerDATATABLE || previous.GetTokenType() == KQLLexerEXTERNALDATA) {
+			constructor = previous.GetTokenType()
+		}
 		roles.parenConstructors = appendTemporary(roles.parenConstructors, budget, constructor)
 	case KQLLexerRPAREN:
-		roles.lastClosedConstructor = false
+		roles.lastClosedConstructor = noParenConstructor
 		if len(roles.parenConstructors) > 0 {
 			roles.lastClosedConstructor = roles.parenConstructors[len(roles.parenConstructors)-1]
 			roles.parenConstructors = roles.parenConstructors[:len(roles.parenConstructors)-1]
@@ -47,8 +52,17 @@ func (roles *selectorTokenRoles) observePublished(token antlr.Token, budget *par
 }
 
 func (roles *selectorTokenRoles) isPostfixCandidate(token antlr.Token) bool {
-	return token.GetTokenType() == KQLLexerQUOTED_IDENTIFIER && selectorBaseToken(roles.previous, roles.lastClosedConstructor) &&
+	return token.GetTokenType() == KQLLexerQUOTED_IDENTIFIER && selectorBaseToken(roles.previous, roles.lastClosedConstructorIsConstructor()) &&
 		!selectorHintSourceName(roles.previous, roles.beforePrevious)
+}
+
+func (roles *selectorTokenRoles) lastClosedConstructorIsConstructor() bool {
+	return roles.lastClosedConstructor == KQLLexerDATATABLE || roles.lastClosedConstructor == KQLLexerEXTERNALDATA
+}
+
+func (roles *selectorTokenRoles) isExternalDataBracketCandidate(token antlr.Token) bool {
+	return token.GetTokenType() == KQLLexerQUOTED_IDENTIFIER && roles.previous != nil &&
+		roles.previous.GetTokenType() == KQLLexerRPAREN && roles.lastClosedConstructor == KQLLexerEXTERNALDATA
 }
 
 // The required raw preflight already distinguishes syntax from hidden trivia.
@@ -73,14 +87,14 @@ func (inventory *kqlSelectorPreflight) observe(token antlr.Token, budget *parseB
 	inventory.preparePublished(token, budget)
 	kind := token.GetTokenType()
 	previous := inventory.previous
-	selectorBase := selectorBaseToken(previous, inventory.lastClosedConstructor)
+	selectorBase := selectorBaseToken(previous, inventory.lastClosedConstructorIsConstructor())
 	// The token after `as hint.materialized=true` can be a bracket-quoted
 	// source name. It is not a postfix selector even though TRUE is normally a
 	// valid scalar base.
 	if selectorHintSourceName(previous, inventory.beforePrevious) {
 		selectorBase = false
 	}
-	if inventory.indexStart == nil && (indexBaseToken(previous, inventory.lastClosedConstructor) || selectorBase) {
+	if inventory.indexStart == nil && (indexBaseToken(previous, inventory.lastClosedConstructorIsConstructor()) || selectorBase) {
 		switch kind {
 		case KQLLexerLBRACKET:
 			inventory.indexStart, inventory.indexDepth = token, 1
@@ -116,14 +130,14 @@ func (inventory *kqlSelectorPreflight) observe(token antlr.Token, budget *parseB
 			}
 		}
 	}
-	if !inventory.emptyIndex && emptyIndexToken(token, previous, inventory.beforePrevious, inventory.lastClosedConstructor, budget) {
+	if !inventory.emptyIndex && emptyIndexToken(token, previous, inventory.beforePrevious, inventory.lastClosedConstructorIsConstructor(), budget) {
 		inventory.emptyIndex = true
 	}
 	if !inventory.malformedIndex || !inventory.indexBlockComment {
 		hintSourceName := selectorHintSourceName(previous, inventory.beforePrevious)
 		malformed, block := false, false
 		if !hintSourceName {
-			malformed, block = malformedIndexToken(token, previous, inventory.lastClosedConstructor, budget)
+			malformed, block = malformedIndexToken(token, previous, inventory.lastClosedConstructorIsConstructor(), budget)
 		}
 		inventory.malformedIndex = inventory.malformedIndex || malformed
 		inventory.indexBlockComment = inventory.indexBlockComment || block

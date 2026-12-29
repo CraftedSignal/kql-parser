@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "725a9b81ee17443e0ccf9bf451522e39507fc02ed981eeaf2a2b9e8dfc5afea6",
+    "README.md": "7255a6fe75db1a5b30c32624104f24beee9ed3787fad75214d52ac6d53474c71",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -153,11 +153,12 @@
     "dataflow_row_count_test.go": "a5609297a89e6f2af9c65c08ad4b79da3c5cb804f3425ac76c330261af6c2c87",
     "syntax_walk.go": "5538785b6c1a38a3c6b8d59a13517cb5e82fcd9919b75f16ac7f5dfffda652f4",
     "syntax_walk_test.go": "b0d10142d4804846e325f22836242bcc71c46c03599ed33f89163100c3887ff2",
-    "selector_trivia.go": "de604657dfaa5cf23ec4b0f15d5f75b64ea49a7bc0a0a2c9b03df9d28603d6d4",
-    "syntax_index_tokens.go": "004194669fcc5531a5357a6b8a090b9e554980af42293437ba49e9e3f6a7bf49",
-    "syntax_index_tokens_test.go": "69f98a32eb6f194e1804ec128e23005a4a49085ddd2dd02079d38ce03c34e961",
+    "selector_trivia.go": "10463ad9d28eeeddfdf673712535465ced6852b98faa944de68a3c51b831ddd9",
+    "syntax_index_tokens.go": "16f23c14b3c626532448f0aeca693d86b753e989a66a742142f3220554825f47",
+    "syntax_index_tokens_test.go": "b78458edfab383543d06943a3f68503b18d6e733fd0be08f936fd2bd0d9b9d35",
     "tabular_udf.go": "1d81400aa3110288bf6a6dcb57a6402144d2c39a6fa10826d128d146b3814706",
-    "tabular_udf_test.go": "fba2e8f7cd62754f9a180b276b1e8a9e398b94b6426a0e8755f6ab9f68d993c4"
+    "tabular_udf_test.go": "fba2e8f7cd62754f9a180b276b1e8a9e398b94b6426a0e8755f6ab9f68d993c4",
+    "externaldata_brackets_syntax_test.go": "00a9427598e07d415ac149148c1e7d36da696d1a2ecc84418799a08badbc21d7"
   },
   "capabilities": [
     {
@@ -1249,7 +1250,7 @@
     },
     {
       "id": "kql.resource",
-      "contract": "Shared per-call budgets and cancellation reject resource failures without partial authoritative output. Independent semantic RootSource copies reserve a separate output item. WalkSyntaxContext synchronously exposes typed native nodes using the same per-call input, nesting, token, work and timeout budget; its opt-in native lexical disambiguation represents coalesced scalar postfix brackets as typed index Expressions while preserving authored spans and quoted-name/constructor roles. ErrSyntaxResource classifies native budget/cancellation failures and wraps context causes so errors.Is remains true, while malformed syntax and invalid UTF-8 match ErrInvalidSyntax only. Listener callbacks may observe a prefix before failure, and callback work is trusted and cooperative. Native simple braced scalar function bodies without local lets or a final semicolon use direct LetStatement.Expression; local-let/general bodies retain FunctionBody, and direct tabular/call-shaped bodies retain their direct TabularExpression. This typed carrier expansion preserves authored spans and header ownership and does not infer a semantic return type.",
+      "contract": "Shared per-call budgets and cancellation reject resource failures without partial authoritative output. Independent semantic RootSource copies reserve a separate output item. WalkSyntaxContext synchronously exposes typed native nodes using the same per-call input, nesting, token, work and timeout budget; its opt-in native lexical disambiguation represents coalesced scalar postfix brackets as typed index Expressions while preserving authored spans and quoted-name/constructor roles. ErrSyntaxResource classifies native budget/cancellation failures and wraps context causes so errors.Is remains true, while malformed syntax and invalid UTF-8 match ErrInvalidSyntax only. Listener callbacks may observe a prefix before failure, and callback work is trusted and cooperative. Native simple braced scalar function bodies without local lets or a final semicolon use direct LetStatement.Expression; local-let/general bodies retain FunctionBody, and direct tabular/call-shaped bodies retain their direct TabularExpression. This typed carrier expansion preserves authored spans and header ownership and does not infer a semantic return type. After an externaldata schema, the same native cursor disambiguates literal URI-list brackets into generated delimiters and ordered ExternalDataUri nodes; the existing grammar still validates their contents and malformed tails.",
       "declared_status": "supported",
       "doc_ref": "PARSING_LIMITS.md; README.md:1914",
       "evidence": [
@@ -1352,12 +1353,22 @@
           "path": "syntax_walk_test.go",
           "symbol": "TestNativeOrdinaryParenthesizedScalarLetIsNotFunctionHeader",
           "what_it_asserts": "An ordinary parenthesized scalar let has no direct function-header LPAREN and is not classified as a function by the new direct scalar carrier."
+        },
+        {
+          "path": "externaldata_brackets_syntax_test.go",
+          "symbol": "TestWalkSyntaxContextExternalDataURIListControls",
+          "what_it_asserts": "Fifteen authored literal-list cases preserve typed schema/list/URI roles, URI order, raw rune spans and coordinates, with CRLF/Unicode closing-bracket and following-semicolon coordinates. Seven independently reference-invalid forms reject before callbacks; observations are owned during listener callbacks."
+        },
+        {
+          "path": "externaldata_brackets_syntax_test.go",
+          "symbol": "TestWalkSyntaxContextExternalDataURIListResourceControls",
+          "what_it_asserts": "Cancellation and small token/work limits reject before callbacks with ErrSyntaxResource; context identity remains available. A zero-capacity nesting control proves overall delimiter rejection before the schema/list, not list-specific overflow."
         }
       ],
       "evidence_strength": [
         "robustness"
       ],
-      "remaining_gap": "Cooperative bounds are not hard process isolation or backend execution guarantees. Native syntax walking does not establish binding, type, completeness, semantic translation, or backend behavior; nodes are borrowed and valid only during callbacks. Unexpected native parse faults remain ordinary errors, and unexpected listener panics propagate."
+      "remaining_gap": "Cooperative bounds are not hard process isolation or backend execution guarantees. Native syntax walking does not establish binding, type, completeness, semantic translation, or backend behavior; nodes are borrowed and valid only during callbacks. Unexpected native parse faults remain ordinary errors, and unexpected listener panics propagate. Native externaldata URI lists remain bounded to the existing ordinary/verbatim literal grammar: empty lists, trailing commas, URI parameters, adjacent string literals, multiline strings and calls are reference-valid forms that remain unsupported. Raw generated lexer/parser callers do not receive syntax-walk cursor disambiguation."
     },
     {
       "id": "kql.automation",

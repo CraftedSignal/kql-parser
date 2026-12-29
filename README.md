@@ -1918,7 +1918,8 @@ tree synchronously under the parser's existing input, nesting, token, work, and
 time bounds; listener code must return cooperatively because callbacks are
 trusted application code. Use it when a caller needs grammar nodes such as
 function formals, body-local lets, expressions, or calls. `ErrInvalidSyntax`
-identifies malformed syntax and invalid UTF-8. `ErrSyntaxResource` identifies
+identifies invalid UTF-8 or input rejected by the supported native grammar.
+`ErrSyntaxResource` identifies
 parser limits and cancellation/deadline failures, while `errors.Is` retains the
 underlying context cause. Callbacks receive borrowed read-only nodes valid only
 during the callback. A failed walk may have delivered a callback prefix, so callers
@@ -1942,6 +1943,19 @@ a scalar expression. This represents documented forms such as `parts[0]`,
 `parts[index]`, parenthesized arithmetic subscripts, and quoted string keys;
 the fragment lexer shares the same work, token, nesting, and cancellation
 budget and retains authored rune coordinates. Standalone quoted names,
-qualified names, entity-group selectors, and constructor payloads keep their
+qualified names, entity-group selectors, and datatable payloads keep their
 existing roles. This is syntax representation only and makes no binding,
 evaluation, or backend claim.
+
+After an `externaldata` schema, the same native cursor disambiguates a
+coalesced URI-list bracket. The generated grammar receives real list delimiters
+and ordered `ExternalDataUriContext` children containing the authored ordinary
+or verbatim string tokens, including their supported `h`/`H` prefixes. URI
+contents remain string data. The cursor shares the existing parsing budget and
+preserves authored rune coordinates; it does not fetch or validate storage.
+
+This literal-list support does not add empty lists, trailing commas, URI
+parameters, adjacent string literals, multiline strings, or call expressions.
+Microsoft Kusto accepts these broader syntax forms; rejection by this bounded
+native grammar is not proof that a query is invalid in Kusto. Raw generated
+lexer/parser callers do not receive the syntax-walk cursor's disambiguation.

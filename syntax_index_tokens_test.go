@@ -272,10 +272,10 @@ func TestWalkSyntaxContextNestedConstructorRoleClosesInOrder(t *testing.T) {
 			continue
 		}
 		closed++
-		if closed == 1 && !roles.lastClosedConstructor {
+		if closed == 1 && !roles.lastClosedConstructorIsConstructor() {
 			t.Fatal("outer datatable closing parenthesis lost constructor role")
 		}
-		if closed == 2 && roles.lastClosedConstructor {
+		if closed == 2 && roles.lastClosedConstructorIsConstructor() {
 			t.Fatal("nested dynamic call inherited datatable constructor role")
 		}
 	}
