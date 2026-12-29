@@ -149,7 +149,8 @@
     "relative_time_predicate.go": "adda1fc94f103597c2f435516cf7c96bb082dbe15cef5d28fa57ae10902fd7ad",
     "partition_scopes.go": "cb9fa2ee45e6a7b3902b63ff08038a28c1b4f836bf3eba9f62a37e27da5b99f2",
     "native_relative_field_binding_contract_test.go": "3526a83fe7af28ea0b10b865f49da416d8448d05cb030b23663be0895c0f7f31",
-    "testdata/native_relative_field_binding_expectations.json": "00084942a6352a554b46460739fc4dffdf57c607e9900e3bdb6c4234bbddd0a8"
+    "testdata/native_relative_field_binding_expectations.json": "00084942a6352a554b46460739fc4dffdf57c607e9900e3bdb6c4234bbddd0a8",
+    "dataflow_row_count_test.go": "a5609297a89e6f2af9c65c08ad4b79da3c5cb804f3425ac76c330261af6c2c87"
   },
   "capabilities": [
     {
@@ -1153,6 +1154,16 @@
           "path": "testdata/kusto_constructor_contract.json",
           "symbol": "multiple unnamed print scalars get ordered reference generated names",
           "what_it_asserts": "The retained @kusto/language-service-next 12.4.1 oracle independently expects the documented print x, x, y, y example to produce ordered print_0 through print_3 columns, each real."
+        },
+        {
+          "path": "dataflow_row_count_test.go",
+          "symbol": "TestDataflowRowCountLiteralNativeSourceShapes",
+          "what_it_asserts": "Independently authored source-shape cases retain exact native direct unsigned-decimal take/limit token spelling, including zero, leading zeros and overflow spelling, on each owning stage; parentheses, arithmetic, signs, alternate token kinds, functions and fields withhold the fact. Multiple stages and a nested join child retain their own pipeline/stage ownership. This establishes source structure only, not count execution or consumer validation."
+        },
+        {
+          "path": "dataflow_row_count_test.go",
+          "symbol": "TestDataflowRowCountLiteralSurvivesPublicCopiesAndJSON",
+          "what_it_asserts": "A direct count source spelling survives semantic dataflow cloning and typed public JSON round-trip; unavailable facts are omitted. No row-count execution or consumer validation is established."
         }
       ],
       "evidence_strength": [
