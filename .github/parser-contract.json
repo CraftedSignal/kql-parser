@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "cb0cf07b478d563ff4eba9430623c3e355578516a1131f7c5c989ace3713ce6b",
+    "README.md": "6925c9bfe8078e21c1eb923dd0055d7e554c5068a4fba5d440bc3b1bb1ff2157",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -150,7 +150,9 @@
     "partition_scopes.go": "cb9fa2ee45e6a7b3902b63ff08038a28c1b4f836bf3eba9f62a37e27da5b99f2",
     "native_relative_field_binding_contract_test.go": "3526a83fe7af28ea0b10b865f49da416d8448d05cb030b23663be0895c0f7f31",
     "testdata/native_relative_field_binding_expectations.json": "00084942a6352a554b46460739fc4dffdf57c607e9900e3bdb6c4234bbddd0a8",
-    "dataflow_row_count_test.go": "a5609297a89e6f2af9c65c08ad4b79da3c5cb804f3425ac76c330261af6c2c87"
+    "dataflow_row_count_test.go": "a5609297a89e6f2af9c65c08ad4b79da3c5cb804f3425ac76c330261af6c2c87",
+    "syntax_walk.go": "d4690e6f041c2b468b5af954e060cd8207d3c596198126be7bae4f522321d68c",
+    "syntax_walk_test.go": "8c5a9bbe6b4be294d9f8da17244ff839e0b0c8496642c58cec720cd6f55e9c13"
   },
   "capabilities": [
     {
@@ -1232,9 +1234,9 @@
     },
     {
       "id": "kql.resource",
-      "contract": "Shared per-call budgets and cancellation reject resource failures without partial authoritative output. Independent semantic RootSource copies reserve a separate output item.",
+      "contract": "Shared per-call budgets and cancellation reject resource failures without partial authoritative output. Independent semantic RootSource copies reserve a separate output item. WalkSyntaxContext synchronously exposes typed native nodes using the same per-call input, nesting, token, work and timeout budget; ErrSyntaxResource classifies native budget/cancellation failures and wraps context causes so errors.Is remains true, while malformed syntax and invalid UTF-8 match ErrInvalidSyntax only. Listener callbacks may observe a prefix before failure, and callback work is trusted and cooperative.",
       "declared_status": "supported",
-      "doc_ref": "PARSING_LIMITS.md",
+      "doc_ref": "PARSING_LIMITS.md; README.md:1914",
       "evidence": [
         {
           "path": "limits_test.go",
@@ -1275,12 +1277,37 @@
           "path": "root_source_clone_budget_test.go",
           "symbol": "TestSemanticRootSourceCloneReservesOutputBudget",
           "what_it_asserts": "The independent expectation freezes a one-item semantic budget: SemanticQuery consumes the first item, a nonnil RootSource clone must fail on its own output reservation, and failed reservation leaves output used at one."
+        },
+        {
+          "path": "syntax_walk_test.go",
+          "symbol": "TestWalkSyntaxContextPreservesNativeFunctionStructureAndRuneOffsets",
+          "what_it_asserts": "Independent nested-local-function expectation retains native formal/type, body-local binding text, comparison, invocation actual and authored Unicode rune coordinate; embedded generic callbacks remain visible."
+        },
+        {
+          "path": "syntax_walk_test.go",
+          "symbol": "TestWalkSyntaxContextPreservesSimpleAndChainedFunctionStructure",
+          "what_it_asserts": "Simple function and two ordered local bindings retain their native typed callback structure."
+        },
+        {
+          "path": "syntax_walk_test.go",
+          "symbol": "TestWalkSyntaxContextRejectsInvalidInputBeforeCallbacks",
+          "what_it_asserts": "Malformed/incomplete syntax and invalid UTF-8 match ErrInvalidSyntax only; input-byte, token and nesting rejection match ErrSyntaxResource only; all reject before listener callbacks."
+        },
+        {
+          "path": "syntax_walk_test.go",
+          "symbol": "TestWalkSyntaxContextContextAndListenerFailureOwnership",
+          "what_it_asserts": "Pre-cancellation, callback cancellation, and deadline failures match ErrSyntaxResource plus their context cause; no completed root callback follows cancellation; listener panic propagates; nil listener is rejected."
+        },
+        {
+          "path": "syntax_walk_test.go",
+          "symbol": "TestWalkSyntaxContextBudgetAbortIdentity",
+          "what_it_asserts": "After a successful parse, constraining remaining work on that exact parse budget makes the native listener walk fail with ErrSyntaxResource on the shared work allowance."
         }
       ],
       "evidence_strength": [
         "robustness"
       ],
-      "remaining_gap": "Cooperative bounds are not hard process isolation or backend execution guarantees."
+      "remaining_gap": "Cooperative bounds are not hard process isolation or backend execution guarantees. Native syntax walking does not establish binding, type, completeness, semantic translation, or backend behavior; nodes are borrowed and valid only during callbacks. Unexpected native parse faults remain ordinary errors, and unexpected listener panics propagate."
     },
     {
       "id": "kql.automation",

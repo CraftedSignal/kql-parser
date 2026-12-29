@@ -1910,3 +1910,17 @@ input type, runtime value, null or missing behavior, arrays, rows, or backend
 results ([`replace_string()`](https://learn.microsoft.com/en-us/kusto/query/replace-string-function?view=microsoft-fabric)).
 Other calls and argument shapes remain opaque. Downstream predicate coverage
 remains positive equality with grouped AND/OR only.
+
+## Native syntax walking
+
+`WalkSyntaxContext(ctx, query, listener)` walks the generated, typed KQL parse
+tree synchronously under the parser's existing input, nesting, token, work, and
+time bounds; listener code must return cooperatively because callbacks are
+trusted application code. Use it when a caller needs grammar nodes such as
+function formals, body-local lets, expressions, or calls. `ErrInvalidSyntax`
+identifies malformed syntax and invalid UTF-8. `ErrSyntaxResource` identifies
+parser limits and cancellation/deadline failures, while `errors.Is` retains the
+underlying context cause. Callbacks receive borrowed read-only nodes valid only
+during the callback. A failed walk may have delivered a callback prefix, so callers
+must discard any derived result on error. Syntax traversal does not resolve
+bindings or types, establish completeness, or guarantee backend behavior.
