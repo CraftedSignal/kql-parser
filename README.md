@@ -1948,6 +1948,14 @@ to native walking; ordinary semantic parsing and global identifier compatibility
 keep their existing rules. These nodes establish syntax ownership, with table
 existence, physical-source authority and backend behavior left to the caller.
 
+Native union operands can also begin with an unquoted identifier function call,
+such as `union F()`, and retain existing dotted call or property suffixes. A call
+root belongs directly to `UnionTableContext`; its arguments and path suffixes
+keep their existing native owners and authored spans. Existing qualified table
+names keep their table owners. Wildcards and quoted or keyword call roots remain
+outside this bounded addition. Syntax admission does not resolve a function, its
+return type, table existence or backend behavior.
+
 Native `union` headers also preserve unsigned-decimal `hint.concurrency` and
 `hint.spread` values in their existing `UnionParameterContext` owners. The direct
 `HINT_DOT`, name `IDENTIFIER`, `ASSIGN` and `INT_NUMBER` terminals retain authored

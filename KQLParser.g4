@@ -826,7 +826,9 @@ unionTables
 unionTable
     : {p.searchPredicateDepth > 0}? searchTableSource
     | LPAREN tabularExpression RPAREN
-    | tableName ({p.GetTokenStream().LA(1) == KQLParserDOT}? postfixOperator)*
+    | (tableName
+       | {p.nativeSyntaxExpressions && p.GetTokenStream().LA(1) == KQLParserIDENTIFIER && p.GetTokenStream().LA(2) == KQLParserLPAREN}? functionCall)
+      ({p.GetTokenStream().LA(1) == KQLParserDOT}? postfixOperator)*
     | WITH_SOURCE
     ;
 
