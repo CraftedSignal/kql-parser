@@ -1,0 +1,661 @@
+{
+  "schema_version": 1,
+  "explicitly_ignored_provenance_fields": [
+    "observations"
+  ],
+  "cases": [
+    {
+      "id": "call-root",
+      "query": "union F()",
+      "expected_syntax_valid": true,
+      "expected_error": null,
+      "expected_root_completions": 1,
+      "expected_error_node_callbacks": 0,
+      "expected_callbacks_balanced": true,
+      "union_count": 1,
+      "union": {
+        "kind": "UnionOperator",
+        "parent": "TabularSource",
+        "raw": "union F()",
+        "rune_start": 0,
+        "rune_stop_inclusive": 8,
+        "line": 1,
+        "column": 0
+      },
+      "union_tables": {
+        "kind": "UnionTables",
+        "parent": "UnionOperator",
+        "raw": "F()",
+        "rune_start": 6,
+        "rune_stop_inclusive": 8,
+        "line": 1,
+        "column": 6
+      },
+      "ordered_arms": [
+        {
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "raw": "F()",
+            "rune_start": 6,
+            "rune_stop_inclusive": 8,
+            "line": 1,
+            "column": 6
+          },
+          "table_name": null,
+          "direct_function_call": {
+            "kind": "FunctionCall",
+            "parent": "UnionTable",
+            "raw": "F()",
+            "rune_start": 6,
+            "rune_stop_inclusive": 8,
+            "line": 1,
+            "column": 6
+          },
+          "postfix_operators": [],
+          "argument_list": null,
+          "argument_count": 0
+        }
+      ],
+      "observations": null
+    },
+    {
+      "id": "argument-commas",
+      "query": "union F(1,2),G()",
+      "expected_syntax_valid": true,
+      "expected_error": null,
+      "expected_root_completions": 1,
+      "expected_error_node_callbacks": 0,
+      "expected_callbacks_balanced": true,
+      "union_count": 1,
+      "union": {
+        "kind": "UnionOperator",
+        "parent": "TabularSource",
+        "raw": "union F(1,2),G()",
+        "rune_start": 0,
+        "rune_stop_inclusive": 15,
+        "line": 1,
+        "column": 0
+      },
+      "union_tables": {
+        "kind": "UnionTables",
+        "parent": "UnionOperator",
+        "raw": "F(1,2),G()",
+        "rune_start": 6,
+        "rune_stop_inclusive": 15,
+        "line": 1,
+        "column": 6
+      },
+      "ordered_arms": [
+        {
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "raw": "F(1,2)",
+            "rune_start": 6,
+            "rune_stop_inclusive": 11,
+            "line": 1,
+            "column": 6
+          },
+          "table_name": null,
+          "direct_function_call": {
+            "kind": "FunctionCall",
+            "parent": "UnionTable",
+            "raw": "F(1,2)",
+            "rune_start": 6,
+            "rune_stop_inclusive": 11,
+            "line": 1,
+            "column": 6
+          },
+          "postfix_operators": [],
+          "argument_list": {
+            "kind": "ArgumentList",
+            "parent": "FunctionCall",
+            "raw": "1,2",
+            "rune_start": 8,
+            "rune_stop_inclusive": 10,
+            "line": 1,
+            "column": 8
+          },
+          "argument_count": 2
+        },
+        {
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "raw": "G()",
+            "rune_start": 13,
+            "rune_stop_inclusive": 15,
+            "line": 1,
+            "column": 13
+          },
+          "table_name": null,
+          "direct_function_call": {
+            "kind": "FunctionCall",
+            "parent": "UnionTable",
+            "raw": "G()",
+            "rune_start": 13,
+            "rune_stop_inclusive": 15,
+            "line": 1,
+            "column": 13
+          },
+          "postfix_operators": [],
+          "argument_list": null,
+          "argument_count": 0
+        }
+      ],
+      "observations": null
+    },
+    {
+      "id": "dot-call",
+      "query": "union F().G()",
+      "expected_syntax_valid": true,
+      "expected_error": null,
+      "expected_root_completions": 1,
+      "expected_error_node_callbacks": 0,
+      "expected_callbacks_balanced": true,
+      "union_count": 1,
+      "union": {
+        "kind": "UnionOperator",
+        "parent": "TabularSource",
+        "raw": "union F().G()",
+        "rune_start": 0,
+        "rune_stop_inclusive": 12,
+        "line": 1,
+        "column": 0
+      },
+      "union_tables": {
+        "kind": "UnionTables",
+        "parent": "UnionOperator",
+        "raw": "F().G()",
+        "rune_start": 6,
+        "rune_stop_inclusive": 12,
+        "line": 1,
+        "column": 6
+      },
+      "ordered_arms": [
+        {
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "raw": "F().G()",
+            "rune_start": 6,
+            "rune_stop_inclusive": 12,
+            "line": 1,
+            "column": 6
+          },
+          "table_name": null,
+          "direct_function_call": {
+            "kind": "FunctionCall",
+            "parent": "UnionTable",
+            "raw": "F()",
+            "rune_start": 6,
+            "rune_stop_inclusive": 8,
+            "line": 1,
+            "column": 6
+          },
+          "postfix_operators": [
+            {
+              "kind": "PostfixOperator",
+              "parent": "UnionTable",
+              "raw": ".G()",
+              "rune_start": 9,
+              "rune_stop_inclusive": 12,
+              "line": 1,
+              "column": 9,
+              "function_call": {
+                "kind": "FunctionCall",
+                "parent": "PostfixOperator",
+                "raw": "G()",
+                "rune_start": 10,
+                "rune_stop_inclusive": 12,
+                "line": 1,
+                "column": 10
+              }
+            }
+          ],
+          "argument_list": null,
+          "argument_count": 0
+        }
+      ],
+      "observations": null
+    },
+    {
+      "id": "dot-property",
+      "query": "union F().T",
+      "expected_syntax_valid": true,
+      "expected_error": null,
+      "expected_root_completions": 1,
+      "expected_error_node_callbacks": 0,
+      "expected_callbacks_balanced": true,
+      "union_count": 1,
+      "union": {
+        "kind": "UnionOperator",
+        "parent": "TabularSource",
+        "raw": "union F().T",
+        "rune_start": 0,
+        "rune_stop_inclusive": 10,
+        "line": 1,
+        "column": 0
+      },
+      "union_tables": {
+        "kind": "UnionTables",
+        "parent": "UnionOperator",
+        "raw": "F().T",
+        "rune_start": 6,
+        "rune_stop_inclusive": 10,
+        "line": 1,
+        "column": 6
+      },
+      "ordered_arms": [
+        {
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "raw": "F().T",
+            "rune_start": 6,
+            "rune_stop_inclusive": 10,
+            "line": 1,
+            "column": 6
+          },
+          "table_name": null,
+          "direct_function_call": {
+            "kind": "FunctionCall",
+            "parent": "UnionTable",
+            "raw": "F()",
+            "rune_start": 6,
+            "rune_stop_inclusive": 8,
+            "line": 1,
+            "column": 6
+          },
+          "postfix_operators": [
+            {
+              "kind": "PostfixOperator",
+              "parent": "UnionTable",
+              "raw": ".T",
+              "rune_start": 9,
+              "rune_stop_inclusive": 10,
+              "line": 1,
+              "column": 9,
+              "property_member_name": {
+                "kind": "PropertyMemberName",
+                "parent": "PostfixOperator",
+                "raw": "T",
+                "rune_start": 10,
+                "rune_stop_inclusive": 10,
+                "line": 1,
+                "column": 10
+              }
+            }
+          ],
+          "argument_list": null,
+          "argument_count": 0
+        }
+      ],
+      "observations": null
+    },
+    {
+      "id": "qualified-call",
+      "query": "union database(\"d\").F()",
+      "expected_syntax_valid": true,
+      "expected_error": null,
+      "expected_root_completions": 1,
+      "expected_error_node_callbacks": 0,
+      "expected_callbacks_balanced": true,
+      "union_count": 1,
+      "union": {
+        "kind": "UnionOperator",
+        "parent": "TabularSource",
+        "raw": "union database(\"d\").F()",
+        "rune_start": 0,
+        "rune_stop_inclusive": 22,
+        "line": 1,
+        "column": 0
+      },
+      "union_tables": {
+        "kind": "UnionTables",
+        "parent": "UnionOperator",
+        "raw": "database(\"d\").F()",
+        "rune_start": 6,
+        "rune_stop_inclusive": 22,
+        "line": 1,
+        "column": 6
+      },
+      "ordered_arms": [
+        {
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "raw": "database(\"d\").F()",
+            "rune_start": 6,
+            "rune_stop_inclusive": 22,
+            "line": 1,
+            "column": 6
+          },
+          "table_name": null,
+          "direct_function_call": {
+            "kind": "FunctionCall",
+            "parent": "UnionTable",
+            "raw": "database(\"d\")",
+            "rune_start": 6,
+            "rune_stop_inclusive": 18,
+            "line": 1,
+            "column": 6
+          },
+          "postfix_operators": [
+            {
+              "kind": "PostfixOperator",
+              "parent": "UnionTable",
+              "raw": ".F()",
+              "rune_start": 19,
+              "rune_stop_inclusive": 22,
+              "line": 1,
+              "column": 19,
+              "function_call": {
+                "kind": "FunctionCall",
+                "parent": "PostfixOperator",
+                "raw": "F()",
+                "rune_start": 20,
+                "rune_stop_inclusive": 22,
+                "line": 1,
+                "column": 20
+              }
+            }
+          ],
+          "argument_list": {
+            "kind": "ArgumentList",
+            "parent": "FunctionCall",
+            "raw": "\"d\"",
+            "rune_start": 15,
+            "rune_stop_inclusive": 17,
+            "line": 1,
+            "column": 15
+          },
+          "argument_count": 1
+        }
+      ],
+      "observations": null
+    },
+    {
+      "id": "old-qualified-owner",
+      "query": "union database(\"d\").T,F()",
+      "expected_syntax_valid": true,
+      "expected_error": null,
+      "expected_root_completions": 1,
+      "expected_error_node_callbacks": 0,
+      "expected_callbacks_balanced": true,
+      "union_count": 1,
+      "union": {
+        "kind": "UnionOperator",
+        "parent": "TabularSource",
+        "raw": "union database(\"d\").T,F()",
+        "rune_start": 0,
+        "rune_stop_inclusive": 24,
+        "line": 1,
+        "column": 0
+      },
+      "union_tables": {
+        "kind": "UnionTables",
+        "parent": "UnionOperator",
+        "raw": "database(\"d\").T,F()",
+        "rune_start": 6,
+        "rune_stop_inclusive": 24,
+        "line": 1,
+        "column": 6
+      },
+      "ordered_arms": [
+        {
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "raw": "database(\"d\").T",
+            "rune_start": 6,
+            "rune_stop_inclusive": 20,
+            "line": 1,
+            "column": 6
+          },
+          "table_name": {
+            "kind": "TableName",
+            "parent": "UnionTable",
+            "raw": "database(\"d\").T",
+            "rune_start": 6,
+            "rune_stop_inclusive": 20,
+            "line": 1,
+            "column": 6
+          },
+          "direct_function_call": null,
+          "postfix_operators": [],
+          "qualified_table_name": {
+            "kind": "QualifiedTableName",
+            "parent": "TableName",
+            "raw": "database(\"d\").T",
+            "rune_start": 6,
+            "rune_stop_inclusive": 20,
+            "line": 1,
+            "column": 6
+          }
+        },
+        {
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "raw": "F()",
+            "rune_start": 22,
+            "rune_stop_inclusive": 24,
+            "line": 1,
+            "column": 22
+          },
+          "table_name": null,
+          "direct_function_call": {
+            "kind": "FunctionCall",
+            "parent": "UnionTable",
+            "raw": "F()",
+            "rune_start": 22,
+            "rune_stop_inclusive": 24,
+            "line": 1,
+            "column": 22
+          },
+          "postfix_operators": [],
+          "argument_list": null,
+          "argument_count": 0
+        }
+      ],
+      "observations": null
+    },
+    {
+      "id": "piped-call",
+      "query": "T | union F()",
+      "expected_syntax_valid": true,
+      "expected_error": null,
+      "expected_root_completions": 1,
+      "expected_error_node_callbacks": 0,
+      "expected_callbacks_balanced": true,
+      "union_count": 1,
+      "union": {
+        "kind": "UnionOperator",
+        "parent": "TabularOperator",
+        "raw": "union F()",
+        "rune_start": 4,
+        "rune_stop_inclusive": 12,
+        "line": 1,
+        "column": 4
+      },
+      "union_tables": {
+        "kind": "UnionTables",
+        "parent": "UnionOperator",
+        "raw": "F()",
+        "rune_start": 10,
+        "rune_stop_inclusive": 12,
+        "line": 1,
+        "column": 10
+      },
+      "ordered_arms": [
+        {
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "raw": "F()",
+            "rune_start": 10,
+            "rune_stop_inclusive": 12,
+            "line": 1,
+            "column": 10
+          },
+          "table_name": null,
+          "direct_function_call": {
+            "kind": "FunctionCall",
+            "parent": "UnionTable",
+            "raw": "F()",
+            "rune_start": 10,
+            "rune_stop_inclusive": 12,
+            "line": 1,
+            "column": 10
+          },
+          "postfix_operators": [],
+          "argument_list": null,
+          "argument_count": 0
+        }
+      ],
+      "observations": null,
+      "pipeline_source": {
+        "kind": "TableName",
+        "parent": "TabularSource",
+        "raw": "T",
+        "rune_start": 0,
+        "rune_stop_inclusive": 0,
+        "line": 1,
+        "column": 0
+      }
+    },
+    {
+      "id": "authored-runes",
+      "query": "//é\nunion F(1,\n2)",
+      "expected_syntax_valid": true,
+      "expected_error": null,
+      "expected_root_completions": 1,
+      "expected_error_node_callbacks": 0,
+      "expected_callbacks_balanced": true,
+      "union_count": 1,
+      "union": {
+        "kind": "UnionOperator",
+        "parent": "TabularSource",
+        "raw": "union F(1,\n2)",
+        "rune_start": 4,
+        "rune_stop_inclusive": 16,
+        "line": 2,
+        "column": 0
+      },
+      "union_tables": {
+        "kind": "UnionTables",
+        "parent": "UnionOperator",
+        "raw": "F(1,\n2)",
+        "rune_start": 10,
+        "rune_stop_inclusive": 16,
+        "line": 2,
+        "column": 6
+      },
+      "ordered_arms": [
+        {
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "raw": "F(1,\n2)",
+            "rune_start": 10,
+            "rune_stop_inclusive": 16,
+            "line": 2,
+            "column": 6
+          },
+          "table_name": null,
+          "direct_function_call": {
+            "kind": "FunctionCall",
+            "parent": "UnionTable",
+            "raw": "F(1,\n2)",
+            "rune_start": 10,
+            "rune_stop_inclusive": 16,
+            "line": 2,
+            "column": 6
+          },
+          "postfix_operators": [],
+          "argument_list": {
+            "kind": "ArgumentList",
+            "parent": "FunctionCall",
+            "raw": "1,\n2",
+            "rune_start": 12,
+            "rune_stop_inclusive": 15,
+            "line": 2,
+            "column": 8
+          },
+          "argument_count": 2
+        }
+      ],
+      "observations": null
+    },
+    {
+      "id": "missing-close",
+      "query": "union F(",
+      "expected_syntax_valid": false,
+      "expected_error": {
+        "errors_Is_ErrInvalidSyntax": true,
+        "errors_Is_ErrSyntaxResource": false
+      },
+      "expected_callbacks": {
+        "enter_every_rule": 0,
+        "exit_every_rule": 0,
+        "terminal": 0,
+        "error_node": 0
+      },
+      "expected_root_completions": 0,
+      "observations": null
+    },
+    {
+      "id": "missing-arm",
+      "query": "union F(),",
+      "expected_syntax_valid": false,
+      "expected_error": {
+        "errors_Is_ErrInvalidSyntax": true,
+        "errors_Is_ErrSyntaxResource": false
+      },
+      "expected_callbacks": {
+        "enter_every_rule": 0,
+        "exit_every_rule": 0,
+        "terminal": 0,
+        "error_node": 0
+      },
+      "expected_root_completions": 0,
+      "observations": null
+    },
+    {
+      "id": "infix-not-operand",
+      "query": "union F()+1",
+      "expected_syntax_valid": false,
+      "expected_error": {
+        "errors_Is_ErrInvalidSyntax": true,
+        "errors_Is_ErrSyntaxResource": false
+      },
+      "expected_callbacks": {
+        "enter_every_rule": 0,
+        "exit_every_rule": 0,
+        "terminal": 0,
+        "error_node": 0
+      },
+      "expected_root_completions": 0,
+      "observations": null
+    },
+    {
+      "id": "numeric-root",
+      "query": "union 1()",
+      "expected_syntax_valid": false,
+      "expected_error": {
+        "errors_Is_ErrInvalidSyntax": true,
+        "errors_Is_ErrSyntaxResource": false
+      },
+      "expected_callbacks": {
+        "enter_every_rule": 0,
+        "exit_every_rule": 0,
+        "terminal": 0,
+        "error_node": 0
+      },
+      "expected_root_completions": 0,
+      "observations": null
+    }
+  ]
+}
