@@ -1948,6 +1948,15 @@ to native walking; ordinary semantic parsing and global identifier compatibility
 keep their existing rules. These nodes establish syntax ownership, with table
 existence, physical-source authority and backend behavior left to the caller.
 
+Native `union` headers also preserve unsigned-decimal `hint.concurrency` and
+`hint.spread` values in their existing `UnionParameterContext` owners. The direct
+`HINT_DOT`, name `IDENTIFIER`, `ASSIGN` and `INT_NUMBER` terminals retain authored
+spans; parameter order remains visible alongside options such as `kind=outer`.
+This bounded syntax addition leaves ordinary semantic parsing unchanged. Other
+Microsoft `WordOrNumber` value forms remain outside this hint contract; their
+absence does not establish vendor invalidity. Syntax ownership does not resolve
+the hint's execution type, range, performance effect or backend behavior.
+
 For native syntax walking, a bracket token coalesced by the generated lexer is
 split into typed `LBRACKET`, `Expression`, and `RBRACKET` nodes when it follows
 a scalar expression. This represents documented forms such as `parts[0]`,

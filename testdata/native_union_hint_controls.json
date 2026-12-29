@@ -1,0 +1,635 @@
+{
+  "schema_version": 1,
+  "explicitly_ignored_provenance_fields": [
+    "expectation_authority",
+    "predicted_current_native"
+  ],
+  "cases": [
+    {
+      "id": "leading-concurrency",
+      "query": "union hint.concurrency=2 T",
+      "expected_syntax_valid": true,
+      "expectation_authority": "Public union syntax plus existing native owner model; independently authored before any new run.",
+      "predicted_current_native": "reject; source-derived prediction only",
+      "expected_error": null,
+      "expected_root_completions": 1,
+      "expected_error_node_callbacks": 0,
+      "expected_balanced_rule_callbacks": true,
+      "union_count": 1,
+      "union": {
+        "kind": "UnionOperator",
+        "parent": "TabularSource",
+        "raw": "union hint.concurrency=2 T",
+        "rune_start": 0,
+        "rune_stop_inclusive": 25,
+        "line": 1,
+        "column": 0
+      },
+      "owner_chain": [
+        "Query",
+        "TabularExpression",
+        "TabularSource",
+        "UnionOperator"
+      ],
+      "root_source": null,
+      "direct_tabular_operator_count": 0,
+      "parameters": [
+        {
+          "kind": "UnionParameter",
+          "parent": "UnionParameters",
+          "raw": "hint.concurrency=2",
+          "rune_start": 6,
+          "rune_stop_inclusive": 23,
+          "line": 1,
+          "column": 6,
+          "assignment": {
+            "kind": "ASSIGN",
+            "parent": "UnionParameter",
+            "raw": "=",
+            "rune_start": 22,
+            "rune_stop_inclusive": 22,
+            "line": 1,
+            "column": 22
+          },
+          "hint_dot": {
+            "kind": "HINT_DOT",
+            "parent": "UnionParameter",
+            "raw": "hint.",
+            "rune_start": 6,
+            "rune_stop_inclusive": 10,
+            "line": 1,
+            "column": 6
+          },
+          "hint_name": {
+            "kind": "IDENTIFIER",
+            "parent": "UnionParameter",
+            "raw": "concurrency",
+            "rune_start": 11,
+            "rune_stop_inclusive": 21,
+            "line": 1,
+            "column": 11
+          },
+          "value": {
+            "kind": "INT_NUMBER",
+            "parent": "UnionParameter",
+            "raw": "2",
+            "rune_start": 23,
+            "rune_stop_inclusive": 23,
+            "line": 1,
+            "column": 23
+          },
+          "expression": null,
+          "table_name": null
+        }
+      ],
+      "ordered_arms": [
+        {
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "raw": "T",
+            "rune_start": 25,
+            "rune_stop_inclusive": 25,
+            "line": 1,
+            "column": 25
+          },
+          "table_name": {
+            "kind": "TableName",
+            "parent": "UnionTable",
+            "raw": "T",
+            "rune_start": 25,
+            "rune_stop_inclusive": 25,
+            "line": 1,
+            "column": 25
+          },
+          "direct_terminal": null
+        }
+      ],
+      "forbidden_roles": [
+        "SyntheticSource",
+        "JoinHint",
+        "AsMaterializedHint"
+      ],
+      "native_observation": null,
+      "official_observation": null,
+      "union_parameters": {
+        "kind": "UnionParameters",
+        "parent": "UnionOperator",
+        "raw": "hint.concurrency=2",
+        "rune_start": 6,
+        "rune_stop_inclusive": 23,
+        "line": 1,
+        "column": 6
+      },
+      "union_tables": {
+        "kind": "UnionTables",
+        "parent": "UnionOperator",
+        "raw": "T",
+        "rune_start": 25,
+        "rune_stop_inclusive": 25,
+        "line": 1,
+        "column": 25
+      }
+    },
+    {
+      "id": "ordered-hints-and-kind",
+      "query": "union hint.spread=1 kind=outer hint.concurrency=2 T,U",
+      "expected_syntax_valid": true,
+      "expectation_authority": "Public union syntax plus existing native owner model; independently authored before any new run.",
+      "predicted_current_native": "reject; source-derived prediction only",
+      "expected_error": null,
+      "expected_root_completions": 1,
+      "expected_error_node_callbacks": 0,
+      "expected_balanced_rule_callbacks": true,
+      "union_count": 1,
+      "union": {
+        "kind": "UnionOperator",
+        "parent": "TabularSource",
+        "raw": "union hint.spread=1 kind=outer hint.concurrency=2 T,U",
+        "rune_start": 0,
+        "rune_stop_inclusive": 52,
+        "line": 1,
+        "column": 0
+      },
+      "owner_chain": [
+        "Query",
+        "TabularExpression",
+        "TabularSource",
+        "UnionOperator"
+      ],
+      "root_source": null,
+      "direct_tabular_operator_count": 0,
+      "parameters": [
+        {
+          "kind": "UnionParameter",
+          "parent": "UnionParameters",
+          "raw": "hint.spread=1",
+          "rune_start": 6,
+          "rune_stop_inclusive": 18,
+          "line": 1,
+          "column": 6,
+          "assignment": {
+            "kind": "ASSIGN",
+            "parent": "UnionParameter",
+            "raw": "=",
+            "rune_start": 17,
+            "rune_stop_inclusive": 17,
+            "line": 1,
+            "column": 17
+          },
+          "hint_dot": {
+            "kind": "HINT_DOT",
+            "parent": "UnionParameter",
+            "raw": "hint.",
+            "rune_start": 6,
+            "rune_stop_inclusive": 10,
+            "line": 1,
+            "column": 6
+          },
+          "hint_name": {
+            "kind": "IDENTIFIER",
+            "parent": "UnionParameter",
+            "raw": "spread",
+            "rune_start": 11,
+            "rune_stop_inclusive": 16,
+            "line": 1,
+            "column": 11
+          },
+          "value": {
+            "kind": "INT_NUMBER",
+            "parent": "UnionParameter",
+            "raw": "1",
+            "rune_start": 18,
+            "rune_stop_inclusive": 18,
+            "line": 1,
+            "column": 18
+          },
+          "expression": null,
+          "table_name": null
+        },
+        {
+          "kind": "UnionParameter",
+          "parent": "UnionParameters",
+          "raw": "kind=outer",
+          "rune_start": 20,
+          "rune_stop_inclusive": 29,
+          "line": 1,
+          "column": 20,
+          "assignment": {
+            "kind": "ASSIGN",
+            "parent": "UnionParameter",
+            "raw": "=",
+            "rune_start": 24,
+            "rune_stop_inclusive": 24,
+            "line": 1,
+            "column": 24
+          },
+          "kind_token": {
+            "kind": "KIND",
+            "parent": "UnionParameter",
+            "raw": "kind",
+            "rune_start": 20,
+            "rune_stop_inclusive": 23,
+            "line": 1,
+            "column": 20
+          },
+          "value": {
+            "kind": "Identifier",
+            "parent": "UnionParameter",
+            "raw": "outer",
+            "rune_start": 25,
+            "rune_stop_inclusive": 29,
+            "line": 1,
+            "column": 25
+          }
+        },
+        {
+          "kind": "UnionParameter",
+          "parent": "UnionParameters",
+          "raw": "hint.concurrency=2",
+          "rune_start": 31,
+          "rune_stop_inclusive": 48,
+          "line": 1,
+          "column": 31,
+          "assignment": {
+            "kind": "ASSIGN",
+            "parent": "UnionParameter",
+            "raw": "=",
+            "rune_start": 47,
+            "rune_stop_inclusive": 47,
+            "line": 1,
+            "column": 47
+          },
+          "hint_dot": {
+            "kind": "HINT_DOT",
+            "parent": "UnionParameter",
+            "raw": "hint.",
+            "rune_start": 31,
+            "rune_stop_inclusive": 35,
+            "line": 1,
+            "column": 31
+          },
+          "hint_name": {
+            "kind": "IDENTIFIER",
+            "parent": "UnionParameter",
+            "raw": "concurrency",
+            "rune_start": 36,
+            "rune_stop_inclusive": 46,
+            "line": 1,
+            "column": 36
+          },
+          "value": {
+            "kind": "INT_NUMBER",
+            "parent": "UnionParameter",
+            "raw": "2",
+            "rune_start": 48,
+            "rune_stop_inclusive": 48,
+            "line": 1,
+            "column": 48
+          },
+          "expression": null,
+          "table_name": null
+        }
+      ],
+      "ordered_arms": [
+        {
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "raw": "T",
+            "rune_start": 50,
+            "rune_stop_inclusive": 50,
+            "line": 1,
+            "column": 50
+          },
+          "table_name": {
+            "kind": "TableName",
+            "parent": "UnionTable",
+            "raw": "T",
+            "rune_start": 50,
+            "rune_stop_inclusive": 50,
+            "line": 1,
+            "column": 50
+          },
+          "direct_terminal": null
+        },
+        {
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "raw": "U",
+            "rune_start": 52,
+            "rune_stop_inclusive": 52,
+            "line": 1,
+            "column": 52
+          },
+          "table_name": {
+            "kind": "TableName",
+            "parent": "UnionTable",
+            "raw": "U",
+            "rune_start": 52,
+            "rune_stop_inclusive": 52,
+            "line": 1,
+            "column": 52
+          },
+          "direct_terminal": null
+        }
+      ],
+      "forbidden_roles": [
+        "SyntheticSource",
+        "JoinHint",
+        "AsMaterializedHint"
+      ],
+      "native_observation": null,
+      "official_observation": null,
+      "union_parameters": {
+        "kind": "UnionParameters",
+        "parent": "UnionOperator",
+        "raw": "hint.spread=1 kind=outer hint.concurrency=2",
+        "rune_start": 6,
+        "rune_stop_inclusive": 48,
+        "line": 1,
+        "column": 6
+      },
+      "union_tables": {
+        "kind": "UnionTables",
+        "parent": "UnionOperator",
+        "raw": "T,U",
+        "rune_start": 50,
+        "rune_stop_inclusive": 52,
+        "line": 1,
+        "column": 50
+      }
+    },
+    {
+      "id": "piped-spread-owner",
+      "query": "T | union hint.spread=1 U",
+      "expected_syntax_valid": true,
+      "expectation_authority": "Public union syntax plus existing native owner model; independently authored before any new run.",
+      "predicted_current_native": "reject; source-derived prediction only",
+      "expected_error": null,
+      "expected_root_completions": 1,
+      "expected_error_node_callbacks": 0,
+      "expected_balanced_rule_callbacks": true,
+      "union_count": 1,
+      "union": {
+        "kind": "UnionOperator",
+        "parent": "TabularOperator",
+        "raw": "union hint.spread=1 U",
+        "rune_start": 4,
+        "rune_stop_inclusive": 24,
+        "line": 1,
+        "column": 4
+      },
+      "owner_chain": [
+        "Query",
+        "TabularExpression",
+        "TabularOperator",
+        "UnionOperator"
+      ],
+      "root_source": {
+        "kind": "TableName",
+        "parent": "TabularSource",
+        "raw": "T",
+        "rune_start": 0,
+        "rune_stop_inclusive": 0,
+        "line": 1,
+        "column": 0
+      },
+      "direct_tabular_operator_count": 1,
+      "parameters": [
+        {
+          "kind": "UnionParameter",
+          "parent": "UnionParameters",
+          "raw": "hint.spread=1",
+          "rune_start": 10,
+          "rune_stop_inclusive": 22,
+          "line": 1,
+          "column": 10,
+          "assignment": {
+            "kind": "ASSIGN",
+            "parent": "UnionParameter",
+            "raw": "=",
+            "rune_start": 21,
+            "rune_stop_inclusive": 21,
+            "line": 1,
+            "column": 21
+          },
+          "hint_dot": {
+            "kind": "HINT_DOT",
+            "parent": "UnionParameter",
+            "raw": "hint.",
+            "rune_start": 10,
+            "rune_stop_inclusive": 14,
+            "line": 1,
+            "column": 10
+          },
+          "hint_name": {
+            "kind": "IDENTIFIER",
+            "parent": "UnionParameter",
+            "raw": "spread",
+            "rune_start": 15,
+            "rune_stop_inclusive": 20,
+            "line": 1,
+            "column": 15
+          },
+          "value": {
+            "kind": "INT_NUMBER",
+            "parent": "UnionParameter",
+            "raw": "1",
+            "rune_start": 22,
+            "rune_stop_inclusive": 22,
+            "line": 1,
+            "column": 22
+          },
+          "expression": null,
+          "table_name": null
+        }
+      ],
+      "ordered_arms": [
+        {
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "raw": "U",
+            "rune_start": 24,
+            "rune_stop_inclusive": 24,
+            "line": 1,
+            "column": 24
+          },
+          "table_name": {
+            "kind": "TableName",
+            "parent": "UnionTable",
+            "raw": "U",
+            "rune_start": 24,
+            "rune_stop_inclusive": 24,
+            "line": 1,
+            "column": 24
+          },
+          "direct_terminal": null
+        }
+      ],
+      "forbidden_roles": [
+        "SyntheticSource",
+        "JoinHint",
+        "AsMaterializedHint"
+      ],
+      "native_observation": null,
+      "official_observation": null,
+      "union_parameters": {
+        "kind": "UnionParameters",
+        "parent": "UnionOperator",
+        "raw": "hint.spread=1",
+        "rune_start": 10,
+        "rune_stop_inclusive": 22,
+        "line": 1,
+        "column": 10
+      },
+      "union_tables": {
+        "kind": "UnionTables",
+        "parent": "UnionOperator",
+        "raw": "U",
+        "rune_start": 24,
+        "rune_stop_inclusive": 24,
+        "line": 1,
+        "column": 24
+      },
+      "pipe": {
+        "kind": "PIPE",
+        "parent": "TabularExpression",
+        "raw": "|",
+        "rune_start": 2,
+        "rune_stop_inclusive": 2,
+        "line": 1,
+        "column": 2
+      }
+    },
+    {
+      "id": "missing-hint-value",
+      "query": "union hint.concurrency=,T",
+      "expected_syntax_valid": false,
+      "expectation_authority": "Required Name=Value header is incomplete; no valid table list can absorb this header. Exact diagnostics are not asserted.",
+      "predicted_current_native": "reject; source-derived prediction only",
+      "expected_error": "ErrInvalidSyntax",
+      "expected_syntax_resource": false,
+      "expected_callbacks": {
+        "enter_every_rule": 0,
+        "exit_every_rule": 0,
+        "terminal": 0,
+        "error_node": 0
+      },
+      "expected_root_completions": 0,
+      "native_observation": null,
+      "official_observation": null
+    },
+    {
+      "id": "missing-hint-equals",
+      "query": "union hint.spread 1 T",
+      "expected_syntax_valid": false,
+      "expectation_authority": "Required Name=Value header is incomplete; no valid table list can absorb this header. Exact diagnostics are not asserted.",
+      "predicted_current_native": "reject; source-derived prediction only",
+      "expected_error": "ErrInvalidSyntax",
+      "expected_syntax_resource": false,
+      "expected_callbacks": {
+        "enter_every_rule": 0,
+        "exit_every_rule": 0,
+        "terminal": 0,
+        "error_node": 0
+      },
+      "expected_root_completions": 0,
+      "native_observation": null,
+      "official_observation": null
+    },
+    {
+      "id": "quoted-hint-name-is-an-arm",
+      "query": "union ['hint.concurrency'],U",
+      "expected_syntax_valid": true,
+      "expectation_authority": "Public union syntax plus existing native owner model; independently authored before any new run.",
+      "predicted_current_native": "accept",
+      "expected_error": null,
+      "expected_root_completions": 1,
+      "expected_error_node_callbacks": 0,
+      "expected_balanced_rule_callbacks": true,
+      "union_count": 1,
+      "union": {
+        "kind": "UnionOperator",
+        "parent": "TabularSource",
+        "raw": "union ['hint.concurrency'],U",
+        "rune_start": 0,
+        "rune_stop_inclusive": 27,
+        "line": 1,
+        "column": 0
+      },
+      "owner_chain": [
+        "Query",
+        "TabularExpression",
+        "TabularSource",
+        "UnionOperator"
+      ],
+      "root_source": null,
+      "direct_tabular_operator_count": 0,
+      "parameters": [],
+      "ordered_arms": [
+        {
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "raw": "['hint.concurrency']",
+            "rune_start": 6,
+            "rune_stop_inclusive": 25,
+            "line": 1,
+            "column": 6
+          },
+          "table_name": {
+            "kind": "TableName",
+            "parent": "UnionTable",
+            "raw": "['hint.concurrency']",
+            "rune_start": 6,
+            "rune_stop_inclusive": 25,
+            "line": 1,
+            "column": 6
+          },
+          "direct_terminal": "QUOTED_IDENTIFIER"
+        },
+        {
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "raw": "U",
+            "rune_start": 27,
+            "rune_stop_inclusive": 27,
+            "line": 1,
+            "column": 27
+          },
+          "table_name": {
+            "kind": "TableName",
+            "parent": "UnionTable",
+            "raw": "U",
+            "rune_start": 27,
+            "rune_stop_inclusive": 27,
+            "line": 1,
+            "column": 27
+          },
+          "direct_terminal": null
+        }
+      ],
+      "forbidden_roles": [
+        "SyntheticSource",
+        "JoinHint",
+        "AsMaterializedHint"
+      ],
+      "native_observation": null,
+      "official_observation": null,
+      "union_parameters": null,
+      "union_tables": {
+        "kind": "UnionTables",
+        "parent": "UnionOperator",
+        "raw": "['hint.concurrency'],U",
+        "rune_start": 6,
+        "rune_stop_inclusive": 27,
+        "line": 1,
+        "column": 6
+      }
+    }
+  ]
+}
