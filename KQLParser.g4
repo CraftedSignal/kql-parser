@@ -102,6 +102,32 @@ func (p *KQLParser) contextualOperatorAhead(name string) bool {
         token.GetStop()-token.GetStart()+1 == len(name) && token.GetText() == name
 }
 
+// Native union hints admit only the two documented decimal-valued names in this lane.
+func (p *KQLParser) nativeUnionHintNameAhead() bool {
+    const (
+        concurrencyName = "concurrency"
+        spreadName      = "spread"
+    )
+    if !p.nativeSyntaxExpressions {
+        return false
+    }
+    token := p.GetTokenStream().LT(1)
+    if token == nil || token.GetTokenType() != KQLParserIDENTIFIER {
+        return false
+    }
+    switch token.GetStop() - token.GetStart() + 1 {
+    case len(spreadName), len(concurrencyName):
+    default:
+        return false
+    }
+    switch token.GetText() {
+    case concurrencyName, spreadName:
+        return true
+    default:
+        return false
+    }
+}
+
 // This fixed-width check does not materialize arbitrary authored option text.
 // KQL keywords and the documented kind value are case-sensitive.
 func (p *KQLParser) makeSeriesNonemptyAhead() bool {
@@ -789,6 +815,7 @@ unionParameter
     : KIND ASSIGN identifier
     | WITH_SOURCE ASSIGN identifier
     | IS_FUZZY ASSIGN booleanLiteral
+    | {p.nativeSyntaxExpressions}? HINT_DOT {p.nativeUnionHintNameAhead()}? IDENTIFIER ASSIGN INT_NUMBER
     ;
 
 

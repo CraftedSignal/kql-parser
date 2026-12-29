@@ -6,7 +6,7 @@
     "cmd/generated-corpus/go.mod"
   ],
   "evidence_files": {
-    "README.md": "386423b7e1cde1761b581027ab3e893e6f8700559c741335895539b72bf04540",
+    "README.md": "ab2b27baab7c8730a2ff4eb67e6df01b384fe51cd08ae708640b999c049deda1",
     "scalar_scope_conformance_test.go": "d4b4929965576b33dc9330c34f0cffe890a35fbaa2f0fa92c28f76819678c52b",
     "docs/superpowers/specs/2026-12-12-binding-source-contract.md": "897c6318af7f3c39c909d54224bff7470dc6ed2a514b4b98269a12128342d04b",
     "binding_source_contract_test.go": "5129253c0fac9b1fd56ea059aa2dd5cd0e0ea1464046cb66544de56fd178381d",
@@ -89,7 +89,7 @@
     "testdata/mv_expand_lineage_source_expectations.json": "303ec7873e034ee7ea6d0e8dc531226fe5766ee6bb77d46a2ae6cbc0e191754f",
     "legacy_function_body_source_test.go": "06a29410e5edddccb7fed64f6f612547f3f86aa50cb5aa54acca5b55458bc3e4",
     "local_constructor_function_body_test.go": "6a85251864f70aa4e319159627fe6125b95b5a696a636c29a7e92f58d660c8a4",
-    "KQLParser.g4": "ca6233f5c6ea51ad078caf57459fdc30363ac8983282e71cd4a05da054cbc2f5",
+    "KQLParser.g4": "20ea7e01c99934379c0843a3fb7556625b82280539f45c9a18818753f1dbcdc5",
     "binding_analysis.go": "eae8af46fa0b347f0dadbca1499b579ae0e976ce5308fc5f1cf30f1274d35a04",
     "datatable_rows.go": "c06be8ab452d5a1bf44034ef876ad34b8adfd5dbb896b334faf34b49a5cdc827",
     "constructor_source.go": "31b85aac8883402085d7e11661a82eac6561133514f72c444c6ce5b75ae6e7e4",
@@ -163,7 +163,9 @@
     "externaldata_uri_completion_precode_test.go": "d336c8ee299f988530721243aa8a5f38ab162c292c2248204faa74644f430984",
     "testdata/externaldata_uri_grammar_controls.json": "78506c1585306fae6ebcdb99bea5356bbfbf86f7c28654583bc3f2f0493032f2",
     "native_leading_union_test.go": "aa3ea1ab740934d9dccac7627d0597c523c8ea69edc4270d1989e2c070a15fcb",
-    "testdata/native_leading_union_controls.json": "5f14add1690f02d5eb95ab1c2c1483837d7c64b2cebc10a40f6c3945b1efa403"
+    "testdata/native_leading_union_controls.json": "5f14add1690f02d5eb95ab1c2c1483837d7c64b2cebc10a40f6c3945b1efa403",
+    "native_union_hint_test.go": "69a556083bd4e109cfd99e37a4d21eac0304e64988c6b8b8d6f8df4d2c73306b",
+    "testdata/native_union_hint_controls.json": "f764bb3ee506344e1a4d43fcfc1165a119ac782cce80d1b8d456770af70c3ec4"
   },
   "capabilities": [
     {
@@ -1255,7 +1257,7 @@
     },
     {
       "id": "kql.resource",
-      "contract": "Shared per-call budgets and cancellation reject resource failures without partial authoritative output. Independent semantic RootSource copies reserve a separate output item. WalkSyntaxContext synchronously exposes typed native nodes using the same per-call input, nesting, token, work and timeout budget; its opt-in native lexical disambiguation represents coalesced scalar postfix brackets as typed index Expressions while preserving authored spans and quoted-name/constructor roles. ErrSyntaxResource classifies native budget/cancellation failures and wraps context causes so errors.Is remains true, while invalid UTF-8 and input rejected by the supported native grammar match ErrInvalidSyntax only. Listener callbacks may observe a prefix before failure, and callback work is trusted and cooperative. Native simple braced scalar function bodies without local lets or a final semicolon use direct LetStatement.Expression; local-let/general bodies retain FunctionBody, and direct tabular/call-shaped bodies retain their direct TabularExpression. This typed carrier expansion preserves authored spans and header ownership and does not infer a semantic return type. After an externaldata schema, the same native cursor disambiguates URI-list brackets into generated delimiters and ordered ExternalDataUri nodes. Native URI lists support empty lists, one trailing comma, single ordinary/verbatim/multiline tokens, references, calls, indexed expressions and URI-owned pipelines. A distinct native-only NativeCompoundStringLiteral carrier preserves ordered adjacent string tokens without claiming one decoded literal or constant. Native block-comment refusal inspects the shared budgeted token stream. Generated URI grammar admission also expands outside native mode; existing semantic source/constant authority policies and decoders remain unchanged. Native leading union uses the existing TabularSource.UnionOperator and ordered UnionTables/UnionTable children. In native source position, unquoted union requires an arm rather than falling back to TableName; quoted names retain their table role. Direct union lets/function bodies and piped unions retain their existing owners. These native-only source predicates preserve ordinary semantic admission and global identifier compatibility.",
+      "contract": "Shared per-call budgets and cancellation reject resource failures without partial authoritative output. Independent semantic RootSource copies reserve a separate output item. WalkSyntaxContext synchronously exposes typed native nodes using the same per-call input, nesting, token, work and timeout budget; its opt-in native lexical disambiguation represents coalesced scalar postfix brackets as typed index Expressions while preserving authored spans and quoted-name/constructor roles. ErrSyntaxResource classifies native budget/cancellation failures and wraps context causes so errors.Is remains true, while invalid UTF-8 and input rejected by the supported native grammar match ErrInvalidSyntax only. Listener callbacks may observe a prefix before failure, and callback work is trusted and cooperative. Native simple braced scalar function bodies without local lets or a final semicolon use direct LetStatement.Expression; local-let/general bodies retain FunctionBody, and direct tabular/call-shaped bodies retain their direct TabularExpression. This typed carrier expansion preserves authored spans and header ownership and does not infer a semantic return type. After an externaldata schema, the same native cursor disambiguates URI-list brackets into generated delimiters and ordered ExternalDataUri nodes. Native URI lists support empty lists, one trailing comma, single ordinary/verbatim/multiline tokens, references, calls, indexed expressions and URI-owned pipelines. A distinct native-only NativeCompoundStringLiteral carrier preserves ordered adjacent string tokens without claiming one decoded literal or constant. Native block-comment refusal inspects the shared budgeted token stream. Generated URI grammar admission also expands outside native mode; existing semantic source/constant authority policies and decoders remain unchanged. Native leading union uses the existing TabularSource.UnionOperator and ordered UnionTables/UnionTable children. In native source position, unquoted union requires an arm rather than falling back to TableName; quoted names retain their table role. Direct union lets/function bodies and piped unions retain their existing owners. These native-only source predicates preserve ordinary semantic admission and global identifier compatibility. Native union parameters additionally admit the documented concurrency and spread hint names with direct unsigned-decimal INT_NUMBER values. Their existing UnionParameter owners expose direct HINT_DOT, IDENTIFIER name, ASSIGN and INT_NUMBER terminals in authored parameter order alongside existing options. This is native-only bounded syntax admission; ordinary semantic parsing and authority policies remain unchanged.",
       "declared_status": "supported",
       "doc_ref": "PARSING_LIMITS.md; README.md:1914",
       "evidence": [
@@ -1378,6 +1380,11 @@
           "path": "native_leading_union_test.go",
           "symbol": "TestWalkSyntaxContextNativeLeadingUnionControls",
           "what_it_asserts": "Seven independently authored pre-code public controls cover a leading union with two ordered arms, direct union let/function and piped owners, quoted keyword table identity, and bare/malformed union refusal before callbacks. Typed observations are owned during callbacks and checked against exact parent, text, span, coordinate, header and completion expectations; this is syntax and ownership evidence, not execution or semantic authority."
+        },
+        {
+          "path": "native_union_hint_test.go",
+          "symbol": "TestWalkSyntaxContextNativeUnionHintControls",
+          "what_it_asserts": "Six independently authored pre-code public controls cover concurrency/spread decimal headers, ordered mixed parameters, piped union ownership, quoted hint-like table names and two malformed headers. Typed callback observations own exact authored rune intervals, parent roles, ordered parameters and arms, explicit absent roles, root completion and error/callback identity. This is syntax and ownership evidence, not hint execution or type/range validity."
         }
       ],
       "evidence_strength": [
@@ -1385,7 +1392,7 @@
         "syntax",
         "shape"
       ],
-      "remaining_gap": "Cooperative bounds are not hard process isolation or backend execution guarantees. Native syntax walking does not establish binding, type, completeness, semantic translation, or backend behavior; nodes are borrowed and valid only during callbacks. Unexpected native parse faults remain ordinary errors, and unexpected listener panics propagate. URI syntax acceptance does not establish a connection string or physical source. Existing generated rule indexes and single-literal getters are retained, but direct listener/visitor interface implementations need the new compound-rule methods; base embeddings inherit them. Raw generated lexer/parser callers do not receive syntax-walk cursor disambiguation. The leading-union controls do not establish union hints, wildcard operands, table existence, physical source authority or backend row behavior."
+      "remaining_gap": "Cooperative bounds are not hard process isolation or backend execution guarantees. Native syntax walking does not establish binding, type, completeness, semantic translation, or backend behavior; nodes are borrowed and valid only during callbacks. Unexpected native parse faults remain ordinary errors, and unexpected listener panics propagate. URI syntax acceptance does not establish a connection string or physical source. Existing generated rule indexes and single-literal getters are retained, but direct listener/visitor interface implementations need the new compound-rule methods; base embeddings inherit them. Raw generated lexer/parser callers do not receive syntax-walk cursor disambiguation. The leading-union controls do not establish union hints, wildcard operands, table existence, physical source authority or backend row behavior. Native hint support is limited to unsigned-decimal concurrency/spread values. Other Microsoft WordOrNumber forms, recognized words, signed and nondecimal values remain outside this bounded hint contract; their absence does not establish vendor invalidity. Hint execution type, range, performance, table existence and backend behavior are not inferred."
     },
     {
       "id": "kql.automation",
