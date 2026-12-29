@@ -153,9 +153,9 @@
     "dataflow_row_count_test.go": "a5609297a89e6f2af9c65c08ad4b79da3c5cb804f3425ac76c330261af6c2c87",
     "syntax_walk.go": "5538785b6c1a38a3c6b8d59a13517cb5e82fcd9919b75f16ac7f5dfffda652f4",
     "syntax_walk_test.go": "8c5a9bbe6b4be294d9f8da17244ff839e0b0c8496642c58cec720cd6f55e9c13",
-    "selector_trivia.go": "6b7fed6bdd4fcb143662c6df2dd25ac09aef6a6e5713843288448b438034d140",
-    "syntax_index_tokens.go": "a0c0357cab25c2537d445f27d0033ea2c55992dd5343384adde536e02ef4b3a8",
-    "syntax_index_tokens_test.go": "cd0dd7dfb5ed7b9d2acab70b78085886bfd47ef33a242a9dcf37e81a08e66282"
+    "selector_trivia.go": "de604657dfaa5cf23ec4b0f15d5f75b64ea49a7bc0a0a2c9b03df9d28603d6d4",
+    "syntax_index_tokens.go": "004194669fcc5531a5357a6b8a090b9e554980af42293437ba49e9e3f6a7bf49",
+    "syntax_index_tokens_test.go": "69f98a32eb6f194e1804ec128e23005a4a49085ddd2dd02079d38ce03c34e961"
   },
   "capabilities": [
     {

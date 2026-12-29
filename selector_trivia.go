@@ -70,7 +70,7 @@ func (inventory *kqlSelectorPreflight) observe(token antlr.Token, budget *parseB
 	if token.GetChannel() != antlr.TokenDefaultChannel {
 		return
 	}
-	inventory.selectorTokenRoles.preparePublished(token, budget)
+	inventory.preparePublished(token, budget)
 	kind := token.GetTokenType()
 	previous := inventory.previous
 	selectorBase := selectorBaseToken(previous, inventory.lastClosedConstructor)
@@ -145,7 +145,7 @@ func (inventory *kqlSelectorPreflight) observe(token antlr.Token, budget *parseB
 			}
 		}
 	}
-	inventory.selectorTokenRoles.finishPublished(token)
+	inventory.finishPublished(token)
 }
 
 func selectorHintSourceName(previous, before antlr.Token) bool {

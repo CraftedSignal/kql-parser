@@ -154,28 +154,26 @@ func newSyntaxTokenCursor(source *nativeSyntaxSource, lexer *KQLLexer, listener 
 }
 
 func (c *syntaxTokenCursor) next(owner *budgetLexer) antlr.Token {
-	for {
-		c.source.budget.check()
-		part := c.lexer.NextToken()
-		mapped := c.mapToken(owner, part)
-		if part.GetTokenType() != KQLLexerQUOTED_IDENTIFIER || !c.roles.isPostfixCandidate(part) || !c.canReplaceLexer() {
-			return mapped
-		}
-		text := mapped.GetText()
-		if len(text) < 2 || text[0] != '[' {
-			return mapped
-		}
-		if len(owner.delimiters) >= owner.budget.limits.maxNestingDepth {
-			owner.budget.reject("nesting depth")
-		}
-		owner.checkTokenCapacity()
-		owner.budget.check()
-		mapped.kind = KQLLexerLBRACKET
-		mapped.stop = mapped.start
-		mapped.text = "["
-		c.retireAndContinue(owner, mapped.GetStart()+1, mapped.GetLine(), mapped.GetColumn()+1)
+	c.source.budget.check()
+	part := c.lexer.NextToken()
+	mapped := c.mapToken(owner, part)
+	if part.GetTokenType() != KQLLexerQUOTED_IDENTIFIER || !c.roles.isPostfixCandidate(part) || !c.canReplaceLexer() {
 		return mapped
 	}
+	text := mapped.GetText()
+	if len(text) < 2 || text[0] != '[' {
+		return mapped
+	}
+	if len(owner.delimiters) >= owner.budget.limits.maxNestingDepth {
+		owner.budget.reject("nesting depth")
+	}
+	owner.checkTokenCapacity()
+	owner.budget.check()
+	mapped.kind = KQLLexerLBRACKET
+	mapped.stop = mapped.start
+	mapped.text = "["
+	c.retireAndContinue(owner, mapped.GetStart()+1, mapped.GetLine(), mapped.GetColumn()+1)
+	return mapped
 }
 
 func (c *syntaxTokenCursor) canReplaceLexer() bool {

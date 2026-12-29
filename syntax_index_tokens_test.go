@@ -229,15 +229,6 @@ func containsSyntaxIndexObservation(observations []string, expected string) bool
 	return false
 }
 
-func containsSyntaxIndexObservationPrefix(observations []string, prefix string) bool {
-	for _, observation := range observations {
-		if strings.HasPrefix(observation, prefix) {
-			return true
-		}
-	}
-	return false
-}
-
 func TestWalkSyntaxContextContinuationPreservesActualTokenRoles(t *testing.T) {
 	for _, tc := range []struct {
 		name, query string
