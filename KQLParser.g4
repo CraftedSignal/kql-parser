@@ -367,8 +367,9 @@ tabularExpression
 
 tabularSource
     : searchOperator
-    | {p.searchPredicateDepth > 0}? unionOperator
-    | (tableName | functionCall | LPAREN tabularExpression RPAREN) ({p.GetTokenStream().LA(1) == KQLParserDOT}? postfixOperator)*
+    | {p.nativeSyntaxExpressions || p.searchPredicateDepth > 0}? unionOperator
+    | {!p.nativeSyntaxExpressions || p.GetTokenStream().LA(1) != KQLParserUNION}?
+      (tableName | functionCall | LPAREN tabularExpression RPAREN) ({p.GetTokenStream().LA(1) == KQLParserDOT}? postfixOperator)*
     | RANGE identifier FROM expression TO expression STEP expression
     | PRINT printArgList
     | datatable

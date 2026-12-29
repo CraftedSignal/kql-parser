@@ -1,0 +1,412 @@
+{
+  "cases": [
+    {
+      "id": "leading",
+      "query": "union TableA, TableB",
+      "expected_syntax_valid": true,
+      "reference_evidence": "reference-results-v1.json#leading",
+      "expected_error": null,
+      "expected_root_completions": 1,
+      "expected_error_node_callbacks": 0,
+      "union_count": 1,
+      "union": {
+        "kind": "UnionOperator",
+        "parent": "TabularSource",
+        "rune_start": 0,
+        "rune_stop_inclusive": 19,
+        "line": 1,
+        "column": 0
+      },
+      "union_tables": {
+        "kind": "UnionTables",
+        "parent": "UnionOperator",
+        "rune_start": 6,
+        "rune_stop_inclusive": 19,
+        "line": 1,
+        "column": 6
+      },
+      "ordered_arms": [
+        {
+          "raw": "TableA",
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "rune_start": 6,
+            "rune_stop_inclusive": 11,
+            "line": 1,
+            "column": 6
+          },
+          "table_name": {
+            "kind": "TableName",
+            "parent": "UnionTable",
+            "rune_start": 6,
+            "rune_stop_inclusive": 11,
+            "line": 1,
+            "column": 6
+          }
+        },
+        {
+          "raw": "TableB",
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "rune_start": 14,
+            "rune_stop_inclusive": 19,
+            "line": 1,
+            "column": 14
+          },
+          "table_name": {
+            "kind": "TableName",
+            "parent": "UnionTable",
+            "rune_start": 14,
+            "rune_stop_inclusive": 19,
+            "line": 1,
+            "column": 14
+          }
+        }
+      ],
+      "owner_chain": [
+        "Query",
+        "TabularExpression",
+        "TabularSource",
+        "UnionOperator"
+      ],
+      "source_union_count": 1,
+      "source_table_name": null,
+      "source_function_call": null,
+      "implicit_input_operators": null,
+      "direct_tabular_operator_count": 0
+    },
+    {
+      "id": "let",
+      "query": "let U = union TableA, TableB; U",
+      "expected_syntax_valid": true,
+      "reference_evidence": "reference-results-v1.json#let",
+      "expected_error": null,
+      "expected_root_completions": 1,
+      "expected_error_node_callbacks": 0,
+      "union_count": 1,
+      "union": {
+        "kind": "UnionOperator",
+        "parent": "LetStatement",
+        "rune_start": 8,
+        "rune_stop_inclusive": 27,
+        "line": 1,
+        "column": 8
+      },
+      "union_tables": {
+        "kind": "UnionTables",
+        "parent": "UnionOperator",
+        "rune_start": 14,
+        "rune_stop_inclusive": 27,
+        "line": 1,
+        "column": 14
+      },
+      "ordered_arms": [
+        {
+          "raw": "TableA",
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "rune_start": 14,
+            "rune_stop_inclusive": 19,
+            "line": 1,
+            "column": 14
+          },
+          "table_name": {
+            "kind": "TableName",
+            "parent": "UnionTable",
+            "rune_start": 14,
+            "rune_stop_inclusive": 19,
+            "line": 1,
+            "column": 14
+          }
+        },
+        {
+          "raw": "TableB",
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "rune_start": 22,
+            "rune_stop_inclusive": 27,
+            "line": 1,
+            "column": 22
+          },
+          "table_name": {
+            "kind": "TableName",
+            "parent": "UnionTable",
+            "rune_start": 22,
+            "rune_stop_inclusive": 27,
+            "line": 1,
+            "column": 22
+          }
+        }
+      ],
+      "declaration": {
+        "kind": "LetStatement",
+        "span": [
+          0,
+          27
+        ],
+        "union_direct": true,
+        "expression": null,
+        "tabular_expression": null,
+        "function_body": null,
+        "function_header_lparen": null,
+        "statement_semicolon": [
+          28,
+          28
+        ]
+      },
+      "root_source": {
+        "kind": "TableName",
+        "raw": "U",
+        "span": [
+          30,
+          30
+        ],
+        "line": 1,
+        "column": 30
+      }
+    },
+    {
+      "id": "function",
+      "query": "let U=(){ union TableA,TableB }; U()",
+      "expected_syntax_valid": true,
+      "reference_evidence": "reference-results-v1.json#function",
+      "expected_error": null,
+      "expected_root_completions": 1,
+      "expected_error_node_callbacks": 0,
+      "union_count": 1,
+      "union": {
+        "kind": "UnionOperator",
+        "parent": "LetStatement",
+        "rune_start": 10,
+        "rune_stop_inclusive": 28,
+        "line": 1,
+        "column": 10
+      },
+      "union_tables": {
+        "kind": "UnionTables",
+        "parent": "UnionOperator",
+        "rune_start": 16,
+        "rune_stop_inclusive": 28,
+        "line": 1,
+        "column": 16
+      },
+      "ordered_arms": [
+        {
+          "raw": "TableA",
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "rune_start": 16,
+            "rune_stop_inclusive": 21,
+            "line": 1,
+            "column": 16
+          },
+          "table_name": {
+            "kind": "TableName",
+            "parent": "UnionTable",
+            "rune_start": 16,
+            "rune_stop_inclusive": 21,
+            "line": 1,
+            "column": 16
+          }
+        },
+        {
+          "raw": "TableB",
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "rune_start": 23,
+            "rune_stop_inclusive": 28,
+            "line": 1,
+            "column": 23
+          },
+          "table_name": {
+            "kind": "TableName",
+            "parent": "UnionTable",
+            "rune_start": 23,
+            "rune_stop_inclusive": 28,
+            "line": 1,
+            "column": 23
+          }
+        }
+      ],
+      "declaration": {
+        "kind": "LetStatement",
+        "span": [
+          0,
+          30
+        ],
+        "union_direct": true,
+        "expression": null,
+        "tabular_expression": null,
+        "function_body": null,
+        "function_header_lparen": [
+          6,
+          6
+        ],
+        "function_header_rparen": [
+          7,
+          7
+        ],
+        "lbrace": [
+          8,
+          8
+        ],
+        "rbrace": [
+          30,
+          30
+        ],
+        "function_parameter_count": 0,
+        "statement_semicolon": [
+          31,
+          31
+        ]
+      },
+      "root_source": {
+        "kind": "FunctionCall",
+        "raw": "U()",
+        "span": [
+          33,
+          35
+        ],
+        "line": 1,
+        "column": 33
+      }
+    },
+    {
+      "id": "sourced",
+      "query": "TableA | union TableB",
+      "expected_syntax_valid": true,
+      "reference_evidence": "reference-results-v1.json#sourced",
+      "expected_error": null,
+      "expected_root_completions": 1,
+      "expected_error_node_callbacks": 0,
+      "union_count": 1,
+      "union": {
+        "kind": "UnionOperator",
+        "parent": "TabularOperator",
+        "rune_start": 9,
+        "rune_stop_inclusive": 20,
+        "line": 1,
+        "column": 9
+      },
+      "union_tables": {
+        "kind": "UnionTables",
+        "parent": "UnionOperator",
+        "rune_start": 15,
+        "rune_stop_inclusive": 20,
+        "line": 1,
+        "column": 15
+      },
+      "ordered_arms": [
+        {
+          "raw": "TableB",
+          "union_table": {
+            "kind": "UnionTable",
+            "parent": "UnionTables",
+            "rune_start": 15,
+            "rune_stop_inclusive": 20,
+            "line": 1,
+            "column": 15
+          },
+          "table_name": {
+            "kind": "TableName",
+            "parent": "UnionTable",
+            "rune_start": 15,
+            "rune_stop_inclusive": 20,
+            "line": 1,
+            "column": 15
+          }
+        }
+      ],
+      "owner_chain": [
+        "Query",
+        "TabularExpression",
+        "TabularOperator",
+        "UnionOperator"
+      ],
+      "root_source": {
+        "kind": "TableName",
+        "raw": "TableA",
+        "span": [
+          0,
+          5
+        ],
+        "line": 1,
+        "column": 0
+      },
+      "direct_tabular_operator_count": 1,
+      "pipe": [
+        7,
+        7
+      ]
+    },
+    {
+      "id": "missing-arm",
+      "query": "union",
+      "expected_syntax_valid": false,
+      "reference_evidence": "reference-results-v1.json#missing-arm",
+      "expected_error": "ErrInvalidSyntax",
+      "expected_syntax_resource": false,
+      "expected_callbacks": {
+        "enter_every_rule": 0,
+        "exit_every_rule": 0,
+        "terminal": 0,
+        "error_node": 0
+      },
+      "expected_root_completions": 0
+    },
+    {
+      "id": "empty-arm",
+      "query": "union TableA,,TableB",
+      "expected_syntax_valid": false,
+      "reference_evidence": "reference-results-v1.json#empty-arm",
+      "expected_error": "ErrInvalidSyntax",
+      "expected_syntax_resource": false,
+      "expected_callbacks": {
+        "enter_every_rule": 0,
+        "exit_every_rule": 0,
+        "terminal": 0,
+        "error_node": 0
+      },
+      "expected_root_completions": 0
+    },
+    {
+      "id": "quoted-union-source",
+      "query": "['union']",
+      "expected_syntax_valid": true,
+      "expected_error": null,
+      "expectation_authority": "Root requested source-derived pre-code guard. Existing tableName QUOTED_IDENTIFIER alternative and token-kind predicate; NOT oracle/native executed in this lane.",
+      "reference_evidence": null,
+      "native_baseline_executed": false,
+      "expected_root_completions": 1,
+      "expected_error_node_callbacks": 0,
+      "union_count": 0,
+      "owner_chain": [
+        "Query",
+        "TabularExpression",
+        "TabularSource",
+        "TableName"
+      ],
+      "root_source": {
+        "kind": "TableName",
+        "raw": "['union']",
+        "span": [
+          0,
+          8
+        ],
+        "line": 1,
+        "column": 0,
+        "direct_terminal": "QUOTED_IDENTIFIER"
+      },
+      "source_union": null,
+      "source_function_call": null,
+      "implicit_input_operators": null,
+      "direct_tabular_operator_count": 0
+    }
+  ]
+}

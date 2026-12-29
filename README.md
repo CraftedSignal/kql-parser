@@ -1937,6 +1937,17 @@ expands the direct scalar carrier to simple bodies previously delivered under
 `FunctionBody`, including `{n>0}`. Zero-argument functions still have the direct
 header parentheses even though `FunctionParameters()` is nil.
 
+A leading `union TableA, TableB` has a native
+`TabularSourceContext.UnionOperator()` owner with ordered `UnionTables` and
+`UnionTable` children. Direct union lets and function bodies retain their
+`LetStatementContext.UnionOperator()` owner; a piped union remains a
+`TabularOperatorContext.UnionOperator()`. In native source position, unquoted
+`union` belongs to the operator and requires an arm. The quoted table name
+`['union']` retains its ordinary table-name role. This source admission applies
+to native walking; ordinary semantic parsing and global identifier compatibility
+keep their existing rules. These nodes establish syntax ownership, with table
+existence, physical-source authority and backend behavior left to the caller.
+
 For native syntax walking, a bracket token coalesced by the generated lexer is
 split into typed `LBRACKET`, `Expression`, and `RBRACKET` nodes when it follows
 a scalar expression. This represents documented forms such as `parts[0]`,
