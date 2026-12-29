@@ -1249,3 +1249,11 @@ func (s *BaseKQLParserListener) EnterReduceOperator(ctx *ReduceOperatorContext) 
 
 // ExitReduceOperator is called when production reduceOperator is exited.
 func (s *BaseKQLParserListener) ExitReduceOperator(ctx *ReduceOperatorContext) {}
+
+// EnterNativeCompoundStringLiteral is called when production nativeCompoundStringLiteral is entered.
+func (s *BaseKQLParserListener) EnterNativeCompoundStringLiteral(ctx *NativeCompoundStringLiteralContext) {
+}
+
+// ExitNativeCompoundStringLiteral is called when production nativeCompoundStringLiteral is exited.
+func (s *BaseKQLParserListener) ExitNativeCompoundStringLiteral(ctx *NativeCompoundStringLiteralContext) {
+}

@@ -7,6 +7,7 @@ entityGroupExpressionDepth int
 dynamicCallDepth int
 searchPredicateDepth int
 authoredDatatableSource bool
+nativeSyntaxExpressions bool
 }
 
 @members {
@@ -43,6 +44,23 @@ func (p *KQLParser) validateDynamicLiteral(ctx interface {
 
 func (p *KQLParser) validateDynamicCall(ctx interface { GetStart() antlr.Token; GetStop() antlr.Token }) {
 	p.validateDynamicSource(ctx, KQLParserTYPE_DYNAMIC)
+}
+
+func (p *KQLParser) validateNativeExternalData(ctx *ExternalDataContext) {
+    if !p.nativeSyntaxExpressions { return }
+    if ctx == nil || ctx.LBRACKET() == nil || ctx.RBRACKET() == nil {
+        p.NotifyErrorListeners("invalid externaldata URI list interval", p.GetTokenStream().LT(1), nil)
+        return
+    }
+    if nativeSyntaxIntervalHasBlockComment(p.GetTokenStream(), ctx.LBRACKET().GetSymbol(), ctx.RBRACKET().GetSymbol()) {
+        p.NotifyErrorListeners("block comment inside externaldata URI list", ctx.LBRACKET().GetSymbol(), nil)
+    }
+}
+
+func (p *KQLParser) validateNativeCompoundString(ctx *NativeCompoundStringLiteralContext) {
+    if nativeSyntaxIntervalHasBlockComment(p.GetTokenStream(), ctx.GetStart(), ctx.GetStop()) {
+        p.NotifyErrorListeners("block comment inside compound string", ctx.GetStart(), nil)
+    }
 }
 
 func (p *KQLParser) validateEntityGroupMember(ctx *EntityGroupMemberContext) {
@@ -1186,12 +1204,16 @@ datatableRows
 // -----------------------------------------------------------------------------
 
 externalData
-    : EXTERNALDATA LPAREN datatableSchema RPAREN LBRACKET externalDataUri (COMMA externalDataUri)* RBRACKET externalDataOptions?
+@after {p.validateNativeExternalData($ctx)}
+    : EXTERNALDATA LPAREN datatableSchema RPAREN LBRACKET (externalDataUri (COMMA externalDataUri)* COMMA?)? RBRACKET externalDataOptions?
     ;
 
 externalDataUri
     : STRING_LITERAL
     | VERBATIM_STRING
+    | MULTILINE_STRING
+    | expression (PIPE tabularOperator)*
+    | tabularExpression
     ;
 
 externalDataOptions
@@ -1327,6 +1349,7 @@ propertyMemberName
 
 primaryExpression
     : literal
+    | {p.nativeSyntaxExpressions}? nativeCompoundStringLiteral
     | identifier
     | QUOTED_IDENTIFIER
     | CLIENT_PARAMETER
@@ -1527,4 +1550,13 @@ implicitInputOperators
 reduceOperator
     : {p.contextualOperatorAhead("reduce")}? IDENTIFIER (KIND ASSIGN identifier)? BY expression
       (WITH externalDataOption (COMMA externalDataOption)*)?
+    ;
+
+// Appended at the grammar end to preserve every established rule index.
+// Native syntax owns each authored token without presenting the run as one
+// literal to semantic consumers.
+nativeCompoundStringLiteral
+@after {p.validateNativeCompoundString($ctx)}
+    : (STRING_LITERAL | VERBATIM_STRING | MULTILINE_STRING)
+      (STRING_LITERAL | VERBATIM_STRING | MULTILINE_STRING)+
     ;

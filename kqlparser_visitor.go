@@ -618,4 +618,7 @@ type KQLParserVisitor interface {
 
 	// Visit a parse tree produced by KQLParser#reduceOperator.
 	VisitReduceOperator(ctx *ReduceOperatorContext) interface{}
+
+	// Visit a parse tree produced by KQLParser#nativeCompoundStringLiteral.
+	VisitNativeCompoundStringLiteral(ctx *NativeCompoundStringLiteralContext) interface{}
 }

@@ -12752,6 +12752,7 @@ func parseKQLQueryMode(expression string, budget *parseBudget, syntaxIndex bool)
 		stream = preflight(expression, budget, true, lexerErrors)
 	}
 	parser := NewKQLParser(&budgetTokenStream{CommonTokenStream: stream, budget: budget})
+	parser.nativeSyntaxExpressions = syntaxIndex
 	parser.RemoveErrorListeners()
 	parserErrors := &errorListener{budget: budget}
 	parser.AddErrorListener(parserErrors)

@@ -1,0 +1,289 @@
+{
+  "status": "independent shape/error expectations frozen during design; no production implementation exists for this lane",
+  "source_candidate": "bd6454609cf77bede917160fc447397c2a21f280",
+  "cases": [
+    {
+      "name": "empty",
+      "query": "let T = externaldata (x:string) []; T",
+      "expected_syntax_valid": true,
+      "expected_error": "none",
+      "expected_native_shape": {
+        "uris": 0,
+        "list_commas": 0
+      },
+      "reference_evidence": "../reference-discovery-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    },
+    {
+      "name": "trailing_comma",
+      "query": "let T = externaldata (x:string) [\"u\",]; T",
+      "expected_syntax_valid": true,
+      "expected_error": "none",
+      "expected_native_shape": {
+        "uris": 1,
+        "direct_string_tokens": 1,
+        "list_commas": 1
+      },
+      "reference_evidence": "../reference-discovery-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    },
+    {
+      "name": "bare_parameter",
+      "query": "let T = externaldata (x:string) [URI]; T",
+      "expected_syntax_valid": true,
+      "expected_error": "none",
+      "expected_native_shape": {
+        "uris": 1,
+        "expression_identifiers": [
+          "URI"
+        ]
+      },
+      "reference_evidence": "../reference-discovery-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    },
+    {
+      "name": "adjacent_literals",
+      "query": "let T = externaldata (x:string) [\"u\" \"v\"]; T",
+      "expected_syntax_valid": true,
+      "expected_error": "none",
+      "expected_native_shape": {
+        "uris": 1,
+        "compound_string_parts": [
+          "\"u\"",
+          "\"v\""
+        ]
+      },
+      "reference_evidence": "../reference-discovery-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    },
+    {
+      "name": "multiline_literal",
+      "query": "let T = externaldata (x:string) [```u```]; T",
+      "expected_syntax_valid": true,
+      "expected_error": "none",
+      "expected_native_shape": {
+        "uris": 1,
+        "direct_multiline_tokens": [
+          "```u```"
+        ]
+      },
+      "reference_evidence": "../reference-discovery-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    },
+    {
+      "name": "call_expression",
+      "query": "let T = externaldata (x:string) [strcat(\"u\",\"v\")]; T",
+      "expected_syntax_valid": true,
+      "expected_error": "none",
+      "expected_native_shape": {
+        "uris": 1,
+        "function_names": [
+          "strcat"
+        ],
+        "positional_arguments": 2
+      },
+      "reference_evidence": "../reference-discovery-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    },
+    {
+      "name": "compound_nested_call",
+      "query": "externaldata(x:string)[strcat(\"u\" @'v', URI),]",
+      "expected_syntax_valid": true,
+      "expected_error": "none",
+      "expected_native_shape": {
+        "uris": 1,
+        "function_names": [
+          "strcat"
+        ],
+        "positional_arguments": 2,
+        "compound_string_parts": [
+          "\"u\"",
+          "@'v'"
+        ],
+        "list_commas": 1
+      },
+      "reference_evidence": "new-boundary-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    },
+    {
+      "name": "compound_line_comment",
+      "query": "externaldata(x:string)[\"u\" // join\n ```v```]",
+      "expected_syntax_valid": true,
+      "expected_error": "none",
+      "expected_native_shape": {
+        "uris": 1,
+        "compound_string_parts": [
+          "\"u\"",
+          "```v```"
+        ]
+      },
+      "reference_evidence": "new-boundary-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    },
+    {
+      "name": "compound_block_comment",
+      "query": "externaldata(x:string)[\"u\" /* join */ \"v\"]",
+      "expected_syntax_valid": false,
+      "expected_error": "ErrInvalidSyntax only, zero listener callbacks",
+      "expected_native_shape": {},
+      "reference_evidence": "new-boundary-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    },
+    {
+      "name": "triple_double",
+      "query": "externaldata(x:string)[\"\"\"u\"\"\"]",
+      "expected_syntax_valid": true,
+      "expected_error": "none",
+      "expected_native_shape": {
+        "uris": 1,
+        "direct_multiline_tokens": [
+          "\"\"\"u\"\"\""
+        ]
+      },
+      "reference_evidence": "new-boundary-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    },
+    {
+      "name": "named_uri",
+      "query": "externaldata(x:string)[name=\"u\"]",
+      "expected_syntax_valid": false,
+      "expected_error": "ErrInvalidSyntax only, zero listener callbacks",
+      "expected_native_shape": {},
+      "reference_evidence": "new-boundary-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    },
+    {
+      "name": "pipe_uri",
+      "query": "externaldata(x:string)[T | project x]",
+      "expected_syntax_valid": true,
+      "expected_error": "none",
+      "expected_native_shape": {
+        "uris": 1,
+        "uri_expression_source": "T",
+        "uri_pipeline_operators": [
+          "project"
+        ],
+        "outer_pipeline_operators": 0
+      },
+      "reference_evidence": "new-boundary-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    },
+    {
+      "name": "empty_comma",
+      "query": "externaldata(x:string)[,]",
+      "expected_syntax_valid": false,
+      "expected_error": "ErrInvalidSyntax only, zero listener callbacks",
+      "expected_native_shape": {},
+      "reference_evidence": "new-boundary-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    },
+    {
+      "name": "duplicate_trailing_comma",
+      "query": "externaldata(x:string)[\"u\",,]",
+      "expected_syntax_valid": false,
+      "expected_error": "ErrInvalidSyntax only, zero listener callbacks",
+      "expected_native_shape": {},
+      "reference_evidence": "new-boundary-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    },
+    {
+      "name": "missing_separator_before_name",
+      "query": "externaldata(x:string)[\"u\" URI]",
+      "expected_syntax_valid": false,
+      "expected_error": "ErrInvalidSyntax only, zero listener callbacks",
+      "expected_native_shape": {},
+      "reference_evidence": "new-boundary-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    },
+    {
+      "name": "missing_separator_after_name",
+      "query": "externaldata(x:string)[URI \"u\"]",
+      "expected_syntax_valid": false,
+      "expected_error": "ErrInvalidSyntax only, zero listener callbacks",
+      "expected_native_shape": {},
+      "reference_evidence": "new-boundary-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    },
+    {
+      "name": "incomplete_call",
+      "query": "externaldata(x:string)[strcat(\"u\",)]",
+      "expected_syntax_valid": false,
+      "expected_error": "ErrInvalidSyntax only, zero listener callbacks",
+      "expected_native_shape": {},
+      "reference_evidence": "new-boundary-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    },
+    {
+      "name": "compound_parenthesized",
+      "query": "externaldata(x:string)[(\"u\" \"v\")]",
+      "expected_syntax_valid": true,
+      "expected_error": "none",
+      "expected_native_shape": {
+        "uris": 1,
+        "compound_string_parts": [
+          "\"u\"",
+          "\"v\""
+        ],
+        "parenthesized": true
+      },
+      "reference_evidence": "new-boundary-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    },
+    {
+      "name": "quoted_uri_reference",
+      "query": "externaldata(x:string)[[\"URI\"]]",
+      "expected_syntax_valid": true,
+      "expected_error": "none",
+      "expected_native_shape": {
+        "uris": 1,
+        "quoted_reference_tokens": [
+          "[\"URI\"]"
+        ]
+      },
+      "reference_evidence": "new-boundary-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    },
+    {
+      "name": "indexed_uri",
+      "query": "externaldata(x:string)[URIs[0]]",
+      "expected_syntax_valid": true,
+      "expected_error": "none",
+      "expected_native_shape": {
+        "uris": 1,
+        "postfix_expressions": [
+          "0"
+        ],
+        "outer_list_is_postfix": false
+      },
+      "reference_evidence": "new-boundary-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    },
+    {
+      "name": "block_after_uri_parameter",
+      "query": "externaldata(x:string)[URI /* gap */]",
+      "expected_syntax_valid": false,
+      "expected_error": "ErrInvalidSyntax only, zero listener callbacks",
+      "expected_native_shape": {},
+      "reference_evidence": "trivia-boundary-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    },
+    {
+      "name": "block_between_uri_items",
+      "query": "externaldata(x:string)[\"u\", /* gap */ \"v\"]",
+      "expected_syntax_valid": false,
+      "expected_error": "ErrInvalidSyntax only, zero listener callbacks",
+      "expected_native_shape": {},
+      "reference_evidence": "trivia-boundary-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    },
+    {
+      "name": "block_within_uri_call",
+      "query": "externaldata(x:string)[strcat(\"u\" /* gap */,\"v\")]",
+      "expected_syntax_valid": false,
+      "expected_error": "ErrInvalidSyntax only, zero listener callbacks",
+      "expected_native_shape": {},
+      "reference_evidence": "trivia-boundary-results.json",
+      "scope": "native syntax only; no constant, connection string, source binding, or runtime claim"
+    }
+  ]
+}

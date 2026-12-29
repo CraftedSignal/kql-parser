@@ -619,6 +619,9 @@ type KQLParserListener interface {
 	// EnterReduceOperator is called when entering the reduceOperator production.
 	EnterReduceOperator(c *ReduceOperatorContext)
 
+	// EnterNativeCompoundStringLiteral is called when entering the nativeCompoundStringLiteral production.
+	EnterNativeCompoundStringLiteral(c *NativeCompoundStringLiteralContext)
+
 	// ExitQuery is called when exiting the query production.
 	ExitQuery(c *QueryContext)
 
@@ -1230,4 +1233,7 @@ type KQLParserListener interface {
 
 	// ExitReduceOperator is called when exiting the reduceOperator production.
 	ExitReduceOperator(c *ReduceOperatorContext)
+
+	// ExitNativeCompoundStringLiteral is called when exiting the nativeCompoundStringLiteral production.
+	ExitNativeCompoundStringLiteral(c *NativeCompoundStringLiteralContext)
 }
